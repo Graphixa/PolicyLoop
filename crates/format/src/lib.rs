@@ -1,4 +1,4 @@
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -17,7 +17,11 @@ pub enum Block {
 pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     // Reference definitions are consumed by the parser without emitting events.
     // Reject them rather than silently omitting unsupported source semantics.
-    let parser = Parser::new(body);
+    // Recognise extensions so unsupported structures cannot degrade into plain text.
+    let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_HEADING_ATTRIBUTES;
+    let parser = Parser::new_ext(body, options);
     if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
@@ -26,7 +30,7 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     for event in parser {
         match event {
             Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, String::new())),
-            Event::Start(Tag::Heading { level, .. }) if current.is_none() => {
+            Event::Start(Tag::Heading { level, id, classes, attrs }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
                 current = Some((Some(level as u8), String::new()));
             }
             Event::Text(text) => current.as_mut().ok_or("Text outside block")?.1.push_str(&text),
@@ -62,7 +66,7 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["**bold**", "- item", "<script>bad</script>", "![image](a.png)", "a  \nb"] {
+        for source in ["**bold**", "- item", "<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
     }

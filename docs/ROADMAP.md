@@ -59,10 +59,12 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
   - [x] Side-by-side comparison compiles (CI 46269777561).
   - [x] Bounded positional line comparison (CI 46271102375).
-  - [ ] Desktop changed-line view (awaiting CI); aligned diff, supersede and withdrawal remain open.
+  - [x] Desktop changed-line view compiles (CI 46272911918).
+  - [ ] Runtime comparison acceptance, aligned diff, supersede and withdrawal.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
   - [x] Private basic CSV register and IPC (CI 46271102375).
-  - [ ] Desktop register preview/download (awaiting CI); review dates and dashboard remain open.
+  - [x] Desktop register preview/download compiles (CI 46272911918).
+  - [ ] Runtime WebView download acceptance, review dates and dashboard.
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 
 ## Phase 4 — publishing and design (0.5)

@@ -33,3 +33,7 @@ Run 46259489083: frontend tests and build passed. Windows frontend build passed;
 ## Fourth CI follow-up
 
 Run 46259885169: frontend tests/build and native parser tests (2) passed; both Markdown-to-JSON conversions passed. Typst failed on contextual page counter; Windows Cargo reached application build script but required icon.ico. Added contextual footer and deterministic placeholder icon generation. Desktop CI now uploads lockfiles for inspection. No claim of PDF or native build success until next run.
+
+## Fifth CI follow-up
+
+Run 46261075641: frontend and format jobs passed, including two actual Typst PDF compilations and recompilations after theme changes; both Markdown hashes stayed unchanged and both PDF hashes changed. PDF artefacts uploaded. Windows Cargo check was still running at inspection. Added shared expected semantic fixtures consumed by both Rust and Tiptap tests to begin cross-engine parity verification. This corpus covers only simple headings, paragraphs and Unicode; full extension conformance, visual PDF inspection and lockfile capture remain open.

@@ -54,3 +54,16 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod parity {
+    use super::*;
+    #[test]
+    fn shared_editor_corpus() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json")).unwrap();
+        for fixture in fixtures {
+            let actual = parse(fixture["title"].as_str().unwrap(), fixture["body"].as_str().unwrap()).unwrap();
+            assert_eq!(serde_json::to_value(actual).unwrap()["blocks"], fixture["blocks"]);
+        }
+    }
+}

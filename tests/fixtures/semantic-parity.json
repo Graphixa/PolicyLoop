@@ -1,0 +1,46 @@
+[
+  {
+    "title": "Policy",
+    "body": "## Purpose\n\nA simple policy.",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "Purpose"
+      },
+      {
+        "type": "paragraph",
+        "text": "A simple policy."
+      }
+    ]
+  },
+  {
+    "title": "Policy",
+    "body": "First paragraph.\n\nSecond paragraph.",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "First paragraph."
+      },
+      {
+        "type": "paragraph",
+        "text": "Second paragraph."
+      }
+    ]
+  },
+  {
+    "title": "Policy",
+    "body": "### Café\n\nAustralian English – example.",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 3,
+        "text": "Café"
+      },
+      {
+        "type": "paragraph",
+        "text": "Australian English – example."
+      }
+    ]
+  }
+]

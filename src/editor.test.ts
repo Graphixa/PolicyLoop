@@ -29,3 +29,13 @@ describe('visual editor conformance spike', () => {
     } finally { editor.destroy(); }
   });
 });
+
+import fixtures from '../tests/fixtures/semantic-parity.json';
+import { toSemantic } from './semantic';
+describe('shared native/editor parity corpus', () => {
+  it.each(fixtures)('matches expected semantic model: $body', fixture => {
+    const editor = create(fixture.body);
+    try { expect(toSemantic(fixture.title, editor.getJSON())).toEqual({title:fixture.title,blocks:fixture.blocks}); }
+    finally { editor.destroy(); }
+  });
+});

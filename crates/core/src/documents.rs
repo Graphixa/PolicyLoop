@@ -59,7 +59,9 @@ impl WriterGuard {
         if text.len() > LIMIT { return Err(invalid("Document exceeds size limit")); }
         let path = document_path(self, relative)?;
         let conflict = || io::Error::new(io::ErrorKind::WouldBlock, "Document changed externally");
-        if read(&path)?.hash != expected { return Err(conflict()); }
+        let original = read(&path)?;
+        if original.hash != expected { return Err(conflict()); }
+        self.recovery_copy(relative, &original.text)?;
         let mut staged = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Missing parent"))?)?;
         staged.write_all(text.as_bytes())?;
         staged.as_file().set_permissions(fs::metadata(&path)?.permissions())?;
@@ -89,6 +91,9 @@ mod tests {
         let initial = guard.read_document(relative).unwrap();
         let saved = guard.replace_document(relative, initial.hash, "Updated").unwrap();
         assert_eq!(guard.read_document(relative).unwrap().hash, saved.hash);
+        let records: Vec<_> = fs::read_dir(source.join(".policyloop/journal")).unwrap().collect();
+        assert_eq!(records.len(), 1);
+        assert!(fs::read_to_string(records[0].as_ref().unwrap().path()).unwrap().contains("Original"));
         fs::write(&path, "External edit").unwrap();
         assert_eq!(guard.replace_document(relative, saved.hash, "Overwrite").unwrap_err().kind(), io::ErrorKind::WouldBlock);
         assert_eq!(fs::read_to_string(&path).unwrap(), "External edit");

@@ -61,3 +61,7 @@ Run 46263306387 passed all jobs, including Windows and Linux local writer exclus
 ## Eleventh CI follow-up
 
 Run 46263829594 passed all jobs, including guarded replacement and external-edit preservation. Added guarded document creation using same-directory staging and persist_noclobber, with regression coverage for existing files, invalid paths and untouched publication output. Existing parent directories are required. This is a preliminary primitive, not yet a collection-aware creation workflow; journal, hostile path race protection, shared path validator refactoring and desktop integration remain open. Phase 0 gate remains open.
+
+## Twelfth CI follow-up
+
+Run 46264304342 passed all jobs. Added preliminary pre-replacement recovery records (original bytes encoded in YAML; manual inspection only), bounded in-memory library discovery and title extraction, a provisional collection schema validator, and typed desktop open/close/list/read commands with searchable React library. Desktop editing still exports copies; no save/create IPC enabled. Recovery records are not a transactional journal, collection validation is not wired to creation, library has no persistent index or watcher, and native UI runtime has not been tested. Phase 0 remains open; all new work awaits CI.

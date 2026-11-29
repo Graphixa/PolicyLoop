@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
+import { WorkspacePanel } from './WorkspacePanel';
 
 const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDescribe the purpose of this policy.\n\n## Scope\n\nDescribe who this policy applies to.\n';
 
@@ -37,6 +38,7 @@ function App() {
   return <main>
     <header><h1>PolicyLoop</h1><span>Phase 0 · Authoring spike</span></header>
     <p>Experimental editor. No approval, publication or workspace writes. Use synthetic documents only.</p>
+    <WorkspacePanel disabled={visual} onRead={setSource}/>
     <nav className="toolbar">
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;

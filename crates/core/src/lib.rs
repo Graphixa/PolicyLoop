@@ -62,3 +62,7 @@ pub mod workspace;
 pub mod locking;
 
 pub mod documents;
+
+pub mod library;
+pub mod collections;
+pub mod recovery;

@@ -18,7 +18,7 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     // Reference definitions are consumed by the parser without emitting events.
     // Reject them rather than silently omitting unsupported source semantics.
     let parser = Parser::new(body);
-    if !parser.reference_definitions().is_empty() {
+    if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
     let mut blocks = Vec::new();

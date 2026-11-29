@@ -2,14 +2,25 @@
 use policyloop_core::{workspace::Workspace, locking::WriterGuard, library::Entry};
 use std::{path::Path, sync::Mutex};
 #[derive(Default)]
-struct Session(Mutex<Option<WriterGuard>>);
+struct Session(Mutex<Option<ActiveWorkspace>>);
+struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache }
+impl std::ops::Deref for ActiveWorkspace {
+ type Target=WriterGuard;
+ fn deref(&self)->&WriterGuard { &self.guard }
+}
+impl ActiveWorkspace {
+ fn open(workspace:&Workspace)->Result<Self,String>{
+  let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
+  let cache=policyloop_core::index::LibraryCache::new(&workspace.roots.source.join("content")).map_err(|e|e.to_string())?;
+  Ok(Self{guard,cache})
+ }
+}
 #[tauri::command]
 fn open_workspace(source: String, output: String, state: tauri::State<'_, Session>) -> Result<String, String> {
     let mut session = state.0.lock().map_err(|_| "Session unavailable".to_string())?;
     if session.is_some() { return Err("Close the existing workspace first".into()); }
     let workspace = Workspace::open(Path::new(&source), Path::new(&output)).map_err(|e| e.to_string())?;
-    let guard = WriterGuard::acquire(&workspace).map_err(|e| e.to_string())?;
-    *session = Some(guard);
+    *session = Some(ActiveWorkspace::open(&workspace)?);
     Ok(workspace.manifest.name)
 }
 #[tauri::command]
@@ -17,7 +28,7 @@ fn initialise_workspace(source: String, output: String, name: String, state: tau
     let mut session = state.0.lock().map_err(|_| "Session unavailable".to_string())?;
     if session.is_some() { return Err("Close the existing workspace first".into()); }
     let workspace = Workspace::initialise(Path::new(&source), Path::new(&output), &name).map_err(|e| e.to_string())?;
-    *session = Some(WriterGuard::acquire(&workspace).map_err(|e| e.to_string())?);
+    *session = Some(ActiveWorkspace::open(&workspace)?);
     Ok(workspace.manifest.name)
 }
 #[tauri::command]
@@ -26,8 +37,10 @@ fn close_workspace(state: tauri::State<'_, Session>) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-fn list_documents(state: tauri::State<'_, Session>) -> Result<Vec<Entry>, String> {
-    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.list_documents().map_err(|e| e.to_string())
+fn list_documents(force: Option<bool>, state: tauri::State<'_, Session>) -> Result<Vec<Entry>, String> {
+    let mut session=state.0.lock().map_err(|_| "Session unavailable".to_string())?;
+    let active=session.as_mut().ok_or("No open workspace".to_string())?;
+    active.cache.entries(&active.guard,force.unwrap_or(true)).map_err(|e|e.to_string())
 }
 #[tauri::command]
 fn read_document(path: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {

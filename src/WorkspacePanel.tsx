@@ -13,20 +13,23 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
+  const [reports,setReports]=useState<{record:string;path:string;status:string}[]>([]);
   const [newPath, setNewPath] = useState('');
   useEffect(()=>{const detach=()=>setActive(null);window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
-  const refresh = async () => setEntries(await invoke<Entry[]>('list_documents'));
-  useEffect(()=>{if(!name || busy || disabled)return;const timer=window.setInterval(()=>{void refresh().catch(e=>setError(String(e)));},5000);return()=>window.clearInterval(timer);},[name,busy,disabled]);
+  const refresh = async () => setEntries(await invoke<Entry[]>('list_documents',{force:true}));
+  useEffect(()=>{if(!name || busy || disabled)return;let cancelled=false;let running=false;const timer=window.setInterval(()=>{if(running)return;running=true;void invoke<Entry[]>('list_documents',{force:false}).then(rows=>{if(!cancelled)setEntries(rows);}).catch(e=>{if(!cancelled)setError(String(e));}).finally(()=>{running=false;});},5000);return()=>{cancelled=true;window.clearInterval(timer);};},[name,busy,disabled]);
   return <section><h2>Workspace library (experimental)</h2>
     {!name ? <><label>Private directory <input value={source} onChange={e=>setSource(e.target.value)}/></label>
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
       <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
-      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setActive(null);})}>Close workspace</button>
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setReports([]);setActive(null);})}>Close workspace</button>
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{setReports(await invoke('inspect_recovery'));})}>Inspect recovery records</button>
+      {reports.length>0&&<ul>{reports.map(r=><li key={r.record}>{r.path}: {r.status}</li>)}</ul>}
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);onRead(text);}}/>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>

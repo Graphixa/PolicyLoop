@@ -7,6 +7,7 @@ use std::{fs::{self, File, OpenOptions}, io};
 /// file on release: another process may already hold an open handle to it.
 pub struct WriterGuard {
     file: File,
+    pub(crate) source: std::path::PathBuf,
 }
 
 impl WriterGuard {
@@ -29,7 +30,7 @@ impl WriterGuard {
             Err(e) => return Err(e),
         };
         FileExt::try_lock_exclusive(&file)?;
-        Ok(Self { file })
+        Ok(Self { file, source: workspace.roots.source.clone() })
     }
 }
 

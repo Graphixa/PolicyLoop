@@ -53,3 +53,7 @@ Run 46262149606 passed all jobs. Added preliminary exclusive-marker workspace in
 ## Ninth CI follow-up
 
 Run 46262654120 passed all jobs, including initialisation tests. Added preliminary cooperative OS file-lock guard using fs2, retained lock file, release on guard drop, and tests for second-writer exclusion and symlink rejection. Core tests now also run on Windows. This is local advisory locking only; no distributed exclusion, hostile path race protection or write integration yet. Dependency selection remains provisional. Phase 0 remains open.
+
+## Tenth CI follow-up
+
+Run 46263306387 passed all jobs, including Windows and Linux local writer exclusion tests. Added preliminary guarded existing-document read/replacement, SHA-256 byte snapshots, bounded UTF-8 reads, relative Markdown path validation, same-directory temporary staging and final hash recheck. Tests cover successful replacement and preservation of external edits. This is not yet a production persistence contract: non-cooperating external writers can race the final check, directory durability and recovery journal are not implemented, and Windows reparse-point/ACL handling needs further verification. No desktop save integration yet. Phase 0 remains open.

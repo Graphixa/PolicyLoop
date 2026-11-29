@@ -60,3 +60,5 @@ mod tests {
 pub mod workspace;
 
 pub mod locking;
+
+pub mod documents;

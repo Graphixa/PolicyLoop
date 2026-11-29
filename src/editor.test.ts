@@ -39,3 +39,17 @@ describe('shared native/editor parity corpus', () => {
     finally { editor.destroy(); }
   });
 });
+
+ describe('conservative visual entry safety', () => {
+  it.each(['- - -', 'Title\n--', 'Title\n-', '## ', 'Text  \nNext'])('blocks ambiguous source: %s', body => {
+    expect(visualEligibility(body)).toBe(false);
+  });
+  it('preserves CRLF metadata and unknown keys byte for byte', () => {
+    const source = '---\r\nid: TEST-002\r\ncustom: [one, two]\r\n---\r\n## Scope\r\n\r\nExample.';
+    const doc = splitSource(source);
+    expect(joinSource(doc)).toBe(source);
+    const editor = create(doc.body);
+    try { expect(splitSource(joinSource({...doc, body: editor.getMarkdown()})).frontmatter).toBe(doc.frontmatter); }
+    finally { editor.destroy(); }
+  });
+});

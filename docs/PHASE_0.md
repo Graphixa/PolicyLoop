@@ -121,3 +121,7 @@ CI 46270273171 passed; recursive component prototype checked off. Added parser c
 ## Desktop comparison and register controls
 
 CI 46271102375 passed; prior comparison, register and code exclusion subtasks reconciled. Added desktop changed-line view tied to the exact working buffer, cleared comparison when history changes, and private CSV preview/download. Browser/WebView download behaviour requires runtime acceptance testing; positional comparison is not aligned. Approval remains disabled. New frontend build awaits CI.
+
+## P0-01 lockfile retrieval evidence
+
+CI run 46272911918 completed successfully (frontend, desktop and format jobs). Retrieved desktop-lockfiles (15314816901) and native-format-lock (15315330198); archive SHA-256 digests match GitHub metadata. Archives contain package-lock.json, crates/core/Cargo.lock, src-tauri/Cargo.lock and format/Cargo.lock (destination crates/format/Cargo.lock), plus a second core lockfile. Direct Git access from the execution environment fails DNS resolution; the connected GitHub text-write API cannot directly ingest the local archive files. Lockfiles are not yet committed, locked CI has not run, and GPL-3.0 dependency compatibility remains unverified. P0-01 remains open. Do not enable approval or publication on this evidence.

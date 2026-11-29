@@ -99,9 +99,19 @@ fn return_to_draft(id:String,number:u64,reason:String,state:tauri::State<'_,Sess
 fn returned(id:String,number:u64,state:tauri::State<'_,Session>)->Result<bool,String>{
  state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.returned(&id,number).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn compare_revision(before:String,after:String)->Result<Vec<policyloop_core::comparison::Change>,String>{
+ policyloop_core::comparison::compare(&before,&after)
+}
+#[tauri::command]
+fn document_register(state:tauri::State<'_,Session>)->Result<String,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ let entries=session.as_ref().ok_or("No open workspace".to_string())?.list_documents().map_err(|e|e.to_string())?;
+ Ok(policyloop_core::register::csv(&entries))
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

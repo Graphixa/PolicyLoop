@@ -13,3 +13,5 @@ serde_yaml = "0.9"
 
 rusqlite = { version = "0.32", features = ["bundled"] }
 notify = "8"
+
+pulldown-cmark = "0.13"

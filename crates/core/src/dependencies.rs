@@ -39,6 +39,7 @@ mod tests{
  fs::write(s.join("components/a.md"),"{{include:components/b.md}}").unwrap();
  fs::write(s.join("components/b.md"),"Text").unwrap();
  assert_eq!(g.discover_components("{{include:components/a.md}}").unwrap().len(),2);
+ assert!(g.discover_components("```\n{{include:components/missing.md}}\n```").unwrap().is_empty());
  fs::write(s.join("components/b.md"),"{{include:components/a.md}}").unwrap();
  assert!(g.discover_components("{{include:components/a.md}}").is_err());
  }
@@ -50,7 +51,12 @@ impl WriterGuard {
  pub fn discover_components(&self,body:&str)->io::Result<Vec<PinnedDependency>>{
   fn visit(g:&WriterGuard,body:&str,stack:&mut Vec<String>,pins:&mut Vec<PinnedDependency>,total:&mut usize)->io::Result<()>{
    if stack.len()>16{return Err(io::Error::other("Component nesting limit"));}
-   for line in body.lines(){
+   let code_ranges:Vec<_>=pulldown_cmark::Parser::new(body).into_offset_iter().filter_map(|(event,range)|match event {pulldown_cmark::Event::Start(pulldown_cmark::Tag::CodeBlock(_))=>Some(range),_=>None}).collect();
+   let mut offset=0;
+   for raw in body.split_inclusive('\n'){
+    let start=offset;offset+=raw.len();
+    if code_ranges.iter().any(|r|r.contains(&start)){continue;}
+    let line=raw;
     let line=line.trim();
     if !line.contains("{{include:"){continue;}
     let path=line.strip_prefix("{{include:").and_then(|s|s.strip_suffix("}}")).ok_or_else(||io::Error::other("Malformed component directive"))?;

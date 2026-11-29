@@ -113,3 +113,7 @@ CI 46269231694 passed. Added bounded explicit asset/component byte pinning helpe
 ## Recursive component discovery spike
 
 CI 46269777561 passed; return decisions, explicit pinning and comparison compilation checked off. Added recursive component discovery from pinned UTF-8 bytes with cycle and resource bounds. Line-based prototype is not Markdown-aware and does not discover images or other references; approval remains disabled. Tests await CI. No parent gate closed.
+
+## Comparison and register foundations
+
+CI 46270273171 passed; recursive component prototype checked off. Added parser code-block exclusion, bounded positional line comparison and basic private CSV register with formula-prefix neutralisation, tests and IPC. No aligned diff, review date dashboard, export UI or complete dependency discovery yet. Approval remains disabled. New tests await CI.

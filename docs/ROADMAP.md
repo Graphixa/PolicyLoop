@@ -51,13 +51,15 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
   - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
   - [x] Explicit dependency byte/hash snapshot helper (CI 46269777561).
-  - [ ] Component discovery and cycle detection (awaiting CI); asset discovery, complete dependency closure and approval metadata remain open.
+  - [x] Prototype recursive component discovery and cycle detection (CI 46270273171).
+  - [ ] Markdown-aware code exclusion (awaiting CI); asset discovery, complete dependency closure and approval metadata remain open.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
   - [x] Private history browser compiles (CI 46268041689).
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
   - [x] Side-by-side comparison compiles (CI 46269777561).
-  - [ ] Structured diff, supersede and withdrawal.
+  - [ ] Bounded positional line comparison (awaiting CI); aligned diff, supersede and withdrawal remain open.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
+  - [ ] Private basic CSV register and IPC (awaiting CI); review dates, dashboard and export UI remain open.
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 
 ## Phase 4 — publishing and design (0.5)

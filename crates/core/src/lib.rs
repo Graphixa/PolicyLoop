@@ -76,3 +76,6 @@ pub mod revisions;
 pub mod review;
 
 pub mod dependencies;
+
+pub mod comparison;
+pub mod register;

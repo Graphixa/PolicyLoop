@@ -56,3 +56,5 @@ mod tests {
         assert!(WorkspaceRoots::open(&source, &alias).is_err());
     }
 }
+
+pub mod workspace;

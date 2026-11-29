@@ -41,3 +41,7 @@ Run 46261075641: frontend and format jobs passed, including two actual Typst PDF
 ## Sixth CI follow-up
 
 Runs 46261075641 and 46261297184 completed successfully, including Windows Cargo check and shared editor/native parity fixtures. Added multipage Typst fixture with automated page count and final paragraph checks. Began non-mutating workspace root validation in a separate core crate as preparatory P1 work; no workspace creation or publication writes enabled. Canonical root comparison is preliminary, not a complete defence against filesystem races, Windows aliases or symlink traversal. Phase 0 remains open pending lockfiles, licence review, full required conformance and visual PDF checks.
+
+## Seventh CI follow-up
+
+Run 46261757622 completed successfully, including core root tests and multipage PDF page-count/final-paragraph checks. Added preliminary read-only workspace manifest loader with bounded UTF-8 reads, strict schema version and name validation, and tests for invalid manifests and symlink rejection. YAML library selection is provisional pending maintenance/licence review; manifest fields are intentionally minimal. No production writes or race-safe path guarantees yet. Phase 0 gate remains open.

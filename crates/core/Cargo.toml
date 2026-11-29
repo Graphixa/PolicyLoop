@@ -3,5 +3,9 @@ name = "policyloop-core"
 version = "0.0.1"
 edition = "2021"
 
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+
 [dev-dependencies]
 tempfile = "3"

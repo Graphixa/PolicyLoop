@@ -57,3 +57,7 @@ Run 46262654120 passed all jobs, including initialisation tests. Added prelimina
 ## Tenth CI follow-up
 
 Run 46263306387 passed all jobs, including Windows and Linux local writer exclusion tests. Added preliminary guarded existing-document read/replacement, SHA-256 byte snapshots, bounded UTF-8 reads, relative Markdown path validation, same-directory temporary staging and final hash recheck. Tests cover successful replacement and preservation of external edits. This is not yet a production persistence contract: non-cooperating external writers can race the final check, directory durability and recovery journal are not implemented, and Windows reparse-point/ACL handling needs further verification. No desktop save integration yet. Phase 0 remains open.
+
+## Eleventh CI follow-up
+
+Run 46263829594 passed all jobs, including guarded replacement and external-edit preservation. Added guarded document creation using same-directory staging and persist_noclobber, with regression coverage for existing files, invalid paths and untouched publication output. Existing parent directories are required. This is a preliminary primitive, not yet a collection-aware creation workflow; journal, hostile path race protection, shared path validator refactoring and desktop integration remain open. Phase 0 gate remains open.

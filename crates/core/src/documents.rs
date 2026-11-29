@@ -96,3 +96,63 @@ mod tests {
         assert!(guard.read_document(Path::new("../outside.md")).is_err());
     }
 }
+
+impl WriterGuard {
+    /// Create a new document in an existing content directory, without replacing
+    /// any existing file. Directory creation is deliberately a separate operation.
+    pub fn create_document(&self, relative: &Path, text: &str) -> io::Result<DocumentSnapshot> {
+        if text.len() > LIMIT { return Err(invalid("Document exceeds size limit")); }
+        if relative.extension().and_then(|s| s.to_str()) != Some("md") {
+            return Err(invalid("Expected a Markdown document"));
+        }
+        let root = self.source.join("content");
+        let mut path = root.clone();
+        let meta = fs::symlink_metadata(&root)?;
+        if !meta.is_dir() || meta.file_type().is_symlink() { return Err(invalid("Invalid content directory")); }
+        let mut parts = relative.components().peekable();
+        while let Some(part) = parts.next() {
+            let Component::Normal(name) = part else { return Err(invalid("Invalid relative path")); };
+            let name = name.to_str().ok_or_else(|| invalid("Non-UTF-8 path"))?;
+            if name.contains(':') || name.contains('\\') || name.ends_with('.') || name.ends_with(' ') {
+                return Err(invalid("Ambiguous path component"));
+            }
+            path.push(name);
+            if parts.peek().is_some() {
+                let meta = fs::symlink_metadata(&path)?;
+                if !meta.is_dir() || meta.file_type().is_symlink() { return Err(invalid("Invalid parent directory")); }
+            }
+        }
+        let parent = path.parent().ok_or_else(|| invalid("Missing parent"))?;
+        if !fs::canonicalize(parent)?.starts_with(&root) { return Err(invalid("Document escapes content directory")); }
+        let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+        staged.write_all(text.as_bytes())?;
+        staged.as_file().sync_all()?;
+        staged.persist_noclobber(&path).map_err(|e| e.error)?;
+        Ok(DocumentSnapshot { text: text.into(), hash: Sha256::digest(text.as_bytes()).into() })
+    }
+}
+
+#[cfg(test)]
+mod creation_tests {
+    use super::*;
+    use crate::workspace::Workspace;
+    #[test]
+    fn creates_without_clobbering_and_rejects_unsafe_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace = Workspace::initialise(&source, &output, "Test").unwrap();
+        let guard = WriterGuard::acquire(&workspace).unwrap();
+        let relative = Path::new("policy.md");
+        let created = guard.create_document(relative, "Original").unwrap();
+        assert_eq!(guard.read_document(relative).unwrap().hash, created.hash);
+        assert!(guard.create_document(relative, "Replacement").is_err());
+        assert_eq!(guard.read_document(relative).unwrap().text, "Original");
+        for path in ["../outside.md", "missing/policy.md", "policy.pdf", "file:stream.md"] {
+            assert!(guard.create_document(Path::new(path), "Rejected").is_err(), "{path}");
+        }
+        assert_eq!(fs::read_dir(output).unwrap().count(), 0);
+    }
+}

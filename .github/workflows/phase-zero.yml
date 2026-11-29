@@ -10,7 +10,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+      - run: npm install --global npm@10.9.2
+      - run: node --version && npm --version
       - run: npm install --no-audit --no-fund
+      - run: npm ls --all --json > npm-dependency-tree.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-dependency-inventory
+          path: |
+            npm-dependency-tree.json
+            package-lock.json
       - run: npm test
       - run: npm run build
   desktop:
@@ -20,9 +29,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
+      - run: npm install --global npm@10.9.2
+      - run: node --version && npm --version
       - run: npm install --no-audit --no-fund
       - run: npm run build
       - run: node scripts/generate-spike-icon.mjs
+      - run: rustc --version && cargo --version
       - run: cargo test --manifest-path crates/core/Cargo.toml
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
@@ -32,6 +44,7 @@ jobs:
           path: |
             package-lock.json
             src-tauri/Cargo.lock
+            crates/core/Cargo.lock
   format:
     runs-on: ubuntu-latest
     steps:
@@ -71,4 +84,6 @@ jobs:
         if: always()
         with:
           name: native-format-lock
-          path: crates/format/Cargo.lock
+          path: |
+            crates/format/Cargo.lock
+            crates/core/Cargo.lock

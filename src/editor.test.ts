@@ -32,10 +32,19 @@ describe('visual editor conformance spike', () => {
 
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
+import { assertRoundTrip } from './roundtrip';
 describe('shared native/editor parity corpus', () => {
   it.each(fixtures)('matches expected semantic model: $body', fixture => {
     const editor = create(fixture.body);
-    try { expect(toSemantic(fixture.title, editor.getJSON())).toEqual({title:fixture.title,blocks:fixture.blocks}); }
+    try {
+      const expected = {title:fixture.title,blocks:fixture.blocks};
+      expect(toSemantic(fixture.title, editor.getJSON())).toEqual(expected);
+      const output = assertRoundTrip(editor);
+      expect(visualEligibility(output)).toBe(true);
+      const reopened = create(output);
+      try { expect(toSemantic(fixture.title, reopened.getJSON())).toEqual(expected); }
+      finally { reopened.destroy(); }
+    }
     finally { editor.destroy(); }
   });
 });

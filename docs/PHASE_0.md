@@ -77,3 +77,7 @@ Added experimental typed snapshot IPC for native read/save/create and frontend s
 ## Phase 1 coordinated increment
 
 Run 46265391028 passed all jobs. Added native workspace initialisation UI, duplicate ID diagnostics in library listing, required string metadata validation helper, preliminary recovery hash classification and five-second library polling. Polling is not Notify monitoring and may race an in-flight refresh; no SQLite cache yet. Recovery classification is not connected to persisted records, collection validation is not yet enforced by save/create, and native runtime tests remain outstanding. No roadmap gates closed.
+
+## Managed document enforcement
+
+Run 46265705930 passed all jobs. Desktop create/save now require id, title, collection, existing validated collection YAML and its required string fields. Duplicate IDs and changes to existing IDs are rejected before persistence. Added integrated core regression test. Collection files currently require manual setup under collections/<identifier>.yaml; no collection editor yet. Raw persistence primitives remain available internally. Validation uses a fresh scan, not SQLite; external writers can still race checks. Phase 0/1 gates remain open.

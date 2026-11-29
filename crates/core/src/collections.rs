@@ -52,3 +52,73 @@ mod metadata_tests {
         assert!(schema.validate_document("---\nid: P001\n---").is_err());
     }
 }
+
+use crate::{locking::WriterGuard, documents::DocumentSnapshot, library::metadata_field};
+use std::{fs, io::{self, Read}, path::Path};
+impl WriterGuard {
+    pub fn validate_managed_document(&self, path: &Path, source: &str, replacing: bool) -> io::Result<()> {
+        let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
+        let required = |field: &str| metadata_field(source, field).filter(|s| !s.trim().is_empty()).ok_or_else(|| invalid(format!("Missing metadata: {field}")));
+        let id = required("id")?;
+        required("title")?;
+        let collection = required("collection")?;
+        if collection.len() > 80 || !collection.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            return Err(invalid("Invalid collection identifier".into()));
+        }
+        let directory = self.source.join("collections");
+        let meta = fs::symlink_metadata(&directory)?;
+        if !meta.is_dir() || meta.file_type().is_symlink() { return Err(invalid("Invalid collection directory".into())); }
+        let config = directory.join(format!("{collection}.yaml"));
+        let meta = fs::symlink_metadata(&config)?;
+        if !meta.is_file() || meta.file_type().is_symlink() || !fs::canonicalize(&config)?.starts_with(&directory) {
+            return Err(invalid("Invalid collection configuration path".into()));
+        }
+        let mut yaml = String::new();
+        fs::File::open(config)?.take(65537).read_to_string(&mut yaml)?;
+        Collection::parse(&yaml).and_then(|schema| schema.validate_document(source)).map_err(invalid)?;
+        if replacing {
+            let previous = self.read_document(path)?;
+            if let Some(previous_id) = metadata_field(&previous.text, "id") {
+                if previous_id != id { return Err(invalid("Existing document ID cannot change".into())); }
+            }
+        }
+        for entry in self.list_documents()? {
+            if entry.id.as_deref() == Some(id.as_str()) && !(replacing && entry.path == path) {
+                return Err(invalid("Duplicate document ID".into()));
+            }
+        }
+        Ok(())
+    }
+    pub fn create_managed_document(&self, path: &Path, source: &str) -> io::Result<DocumentSnapshot> {
+        self.validate_managed_document(path, source, false)?;
+        self.create_document(path, source)
+    }
+    pub fn replace_managed_document(&self, path: &Path, expected: [u8;32], source: &str) -> io::Result<DocumentSnapshot> {
+        self.validate_managed_document(path, source, true)?;
+        self.replace_document(path, expected, source)
+    }
+}
+#[cfg(test)]
+mod managed_tests {
+    use super::*;
+    use crate::workspace::Workspace;
+    #[test]
+    fn enforces_collection_and_identity_before_writing() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace = Workspace::initialise(&source, &output, "Test").unwrap();
+        fs::write(source.join("collections/policies.yaml"), "schema_version: 1\nname: Policies\nrequired_metadata: [owner]\nreview_interval_months: 12").unwrap();
+        let guard = WriterGuard::acquire(&workspace).unwrap();
+        let text = "---\nid: P001\ntitle: Policy\ncollection: policies\nowner: Admin\n---\nBody";
+        let first = guard.create_managed_document(Path::new("first.md"), text).unwrap();
+        assert!(guard.create_managed_document(Path::new("second.md"), text).is_err());
+        assert!(guard.create_managed_document(Path::new("second.md"), &text.replace("P001","P002").replace("owner: Admin","")).is_err());
+        assert!(guard.replace_managed_document(Path::new("first.md"), first.hash, &text.replace("P001","P003")).is_err());
+        assert_eq!(guard.read_document(Path::new("first.md")).unwrap().text, text);
+        assert!(!source.join("content/second.md").exists());
+        assert!(guard.replace_managed_document(Path::new("first.md"), first.hash, &text.replace("Body","Updated")).is_ok());
+    }
+}

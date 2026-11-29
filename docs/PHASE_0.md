@@ -25,3 +25,7 @@ Initial run 46257399299: npm install succeeded on Linux and Windows. Three of fo
 ## Second CI follow-up
 
 Run 46258139521: Windows frontend build passed, original format suite passed (4 tests). Editor suite failed to load @tiptap/markdown under Vitest. Windows Cargo check failed because resolved Tauri transitive dependencies require Rust 1.92. Updated candidate toolchain to 1.92.0 and configured Vitest browser/module resolution and dependency inlining; effectiveness awaits CI. Added a renderer-neutral semantic subset with explicit rejection of unsupported blocks/marks and unit tests. This is an exploratory TypeScript adapter, not the final Rust parser. No roadmap gate completed.
+
+## Third CI follow-up
+
+Run 46259489083: frontend tests and build passed. Windows frontend build passed; Cargo failed compiling tauri-build 2.2 against newer transitive tauri-utils APIs. Changed Tauri Rust requirements to compatible major ranges as an exploratory resolution; lockfiles must be captured and committed before P0-01 completion. Added independent pulldown-cmark parser candidate and CLI with strict paragraph/heading subset, synthetic Markdown fixtures and CI rendering/theme regression. Parser consumes body only, not frontmatter, and does not yet implement the full dialect or parity corpus. CI now attempts Typst rendering and checks both PDFs change while Markdown hashes remain unchanged. PDF visual verification and reproducible locks remain outstanding. No roadmap gates marked complete.

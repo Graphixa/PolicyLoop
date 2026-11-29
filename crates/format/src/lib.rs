@@ -1,0 +1,56 @@
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Document {
+    pub title: String,
+    pub blocks: Vec<Block>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Block {
+    Heading { level: u8, text: String },
+    Paragraph { text: String },
+}
+
+/// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
+pub fn parse(title: &str, body: &str) -> Result<Document, String> {
+    let mut blocks = Vec::new();
+    let mut current: Option<(Option<u8>, String)> = None;
+    for event in Parser::new(body) {
+        match event {
+            Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, String::new())),
+            Event::Start(Tag::Heading { level, .. }) if current.is_none() => {
+                current = Some((Some(level as u8), String::new()));
+            }
+            Event::Text(text) => current.as_mut().ok_or("Text outside block")?.1.push_str(&text),
+            Event::SoftBreak => current.as_mut().ok_or("Break outside block")?.1.push(' '),
+            Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
+                let (level, text) = current.take().ok_or("Unexpected block end")?;
+                blocks.push(match level {
+                    Some(level) => Block::Heading { level, text },
+                    None => Block::Paragraph { text },
+                });
+            }
+            other => return Err(format!("Unsupported Markdown event: {other:?}")),
+        }
+    }
+    if current.is_some() { return Err("Unclosed block".into()); }
+    Ok(Document { title: title.into(), blocks })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parses_unicode_and_heading_levels() {
+        let doc = parse("Policy", "## Café\n\nExample – text.").unwrap();
+        assert_eq!(doc.blocks, vec![Block::Heading { level: 2, text: "Café".into() }, Block::Paragraph { text: "Example – text.".into() }]);
+    }
+    #[test]
+    fn rejects_unsupported_markup() {
+        for source in ["**bold**", "- item", "<script>bad</script>", "![image](a.png)", "a  \nb"] {
+            assert!(parse("Policy", source).is_err(), "{source}");
+        }
+    }
+}

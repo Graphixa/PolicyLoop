@@ -23,3 +23,36 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --manifest-path crates/format/Cargo.toml
+      - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example policy" spikes/typst/example.md > spikes/typst/example.json
+      - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example procedure" spikes/typst/second.md > spikes/typst/second.json
+      - uses: typst-community/setup-typst@v4
+        with:
+          typst-version: '0.13.1'
+      - run: |
+          cd spikes/typst
+          typst compile example.typ
+          typst compile second.typ
+          sha256sum example.md second.md > /tmp/source-hashes
+          sha256sum example.pdf second.pdf > /tmp/first-pdfs
+          sed -i 's/#245b59/#234e83/; s/heading_size: 18/heading_size: 22/' theme.yaml
+          typst compile example.typ
+          typst compile second.typ
+          sha256sum -c /tmp/source-hashes
+          while read -r hash file; do
+            test "$(sha256sum "$file" | cut -d' ' -f1)" != "$hash" || exit 1
+          done < /tmp/first-pdfs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: themed-render-spike
+          path: spikes/typst/*.pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-format-lock
+          path: crates/format/Cargo.lock

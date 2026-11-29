@@ -6,7 +6,7 @@
   parbreak()
   for block in doc.blocks {
     if block.type == "heading" {
-      heading(level: 2, block.text)
+      heading(level: block.at("level", default: 2), block.text)
     } else if block.type == "paragraph" {
       par(block.text)
     } else {

@@ -61,11 +61,27 @@ jobs:
           typst compile example.typ
           typst compile second.typ
           typst compile pagination.typ
+          typst compile table-pagination.typ
           sudo apt-get update -qq
           sudo apt-get install -y poppler-utils
           test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
           pdftotext pagination.pdf pagination.txt
           grep -q 'Synthetic paragraph 100' pagination.txt
+          for file in pagination.pdf table-pagination.pdf; do
+            pages=$(pdfinfo "$file" | awk '/^Pages:/ {print $2}')
+            test "$pages" -gt 1
+            pdfinfo "$file" | awk '/^Page size:/ { if ($3 < 594 || $3 > 596 || $5 < 841 || $5 > 843) exit 1; found=1 } END { if (!found) exit 1 }'
+            for page in $(seq 1 "$pages"); do
+              pdftotext -f "$page" -l "$page" -layout "$file" /tmp/page-text
+              grep -q 'PolicyLoop' /tmp/page-text
+              grep -Eq "^[[:space:]]*${page}[[:space:]]*$" /tmp/page-text
+              if [ "$file" = table-pagination.pdf ]; then
+                grep -q 'Record identifier' /tmp/page-text
+              fi
+            done
+          done
+          pdftotext table-pagination.pdf table-pagination.txt
+          grep -q 'Record 100' table-pagination.txt
           sha256sum example.md second.md > /tmp/source-hashes
           sha256sum example.pdf second.pdf > /tmp/first-pdfs
           sed -i 's/#245b59/#234e83/; s/heading_size: 18/heading_size: 22/' theme.yaml

@@ -1,0 +1,74 @@
+# Roadmap to 1.0
+
+All tasks initially unchecked. IDs are stable. Complete phases in order unless dependency evidence permits parallel work. Each checkbox requires tests and acceptance evidence in the PR. No calendar estimates until phase 0.
+
+## Phase 0 — feasibility (gate before product scaffolding)
+
+- [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
+- [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
+- [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
+- [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
+- [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
+- [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
+Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
+
+## Phase 1 — foundation (0.1)
+
+- [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
+- [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
+- [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
+- [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
+- [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
+Gate: offline workspace survives restart, external edits and index deletion.
+
+## Phase 2 — authoring (0.2)
+
+- [ ] P2-01 Production format adapter, semantic model and conformance fixtures.
+- [ ] P2-02 Visual/source editor, undo/redo, autosave draft, unsaved-change handling (US-03/04).
+- [ ] P2-03 Asset import, relative links, table editing and safe paste.
+- [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
+- [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
+- [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
+Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
+
+## Phase 3 — governance (0.3)
+
+- [ ] P3-01 Revision state machine and immutable approved snapshots (US-06).
+- [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
+- [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
+- [ ] P3-04 Review dashboard and CSV register (US-12).
+Gate: draft never replaces published revision; approved snapshot remains unchanged.
+
+## Phase 4 — publishing and design (0.5)
+
+- [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
+- [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
+- [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
+- [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
+- [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
+- [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
+Gate: approved-only batch rebrand; archived bytes unchanged; failure injection passes.
+
+## Phase 5 — automation and migration (0.8)
+
+- [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
+- [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
+- [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
+- [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
+- [ ] P5-05 Portable export and backup/restore verification (US-15/17).
+Gate: end-to-end migration and automation using synthetic documents.
+
+## Phase 6 — release candidate to 1.0
+
+- [ ] P6-01 Windows installer, bundled renderer, clean-machine offline test (US-18).
+- [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
+- [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
+- [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
+- [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
+- [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.
+- [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
+Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.
+
+## Post-1.0
+
+CrabMark adapter and migration, advanced tables/diagrams if deferred, additional platforms, richer workflow builder, optional cloud API, staff acknowledgements and DOCX export. No multi-user commitment.

@@ -37,3 +37,7 @@ Run 46259885169: frontend tests/build and native parser tests (2) passed; both M
 ## Fifth CI follow-up
 
 Run 46261075641: frontend and format jobs passed, including two actual Typst PDF compilations and recompilations after theme changes; both Markdown hashes stayed unchanged and both PDF hashes changed. PDF artefacts uploaded. Windows Cargo check was still running at inspection. Added shared expected semantic fixtures consumed by both Rust and Tiptap tests to begin cross-engine parity verification. This corpus covers only simple headings, paragraphs and Unicode; full extension conformance, visual PDF inspection and lockfile capture remain open.
+
+## Sixth CI follow-up
+
+Runs 46261075641 and 46261297184 completed successfully, including Windows Cargo check and shared editor/native parity fixtures. Added multipage Typst fixture with automated page count and final paragraph checks. Began non-mutating workspace root validation in a separate core crate as preparatory P1 work; no workspace creation or publication writes enabled. Canonical root comparison is preliminary, not a complete defence against filesystem races, Windows aliases or symlink traversal. Phase 0 remains open pending lockfiles, licence review, full required conformance and visual PDF checks.

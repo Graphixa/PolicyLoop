@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cargo test --manifest-path crates/core/Cargo.toml
       - run: cargo test --manifest-path crates/format/Cargo.toml
       - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example policy" spikes/typst/example.md > spikes/typst/example.json
       - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example procedure" spikes/typst/second.md > spikes/typst/second.json
@@ -45,6 +46,12 @@ jobs:
           cd spikes/typst
           typst compile example.typ
           typst compile second.typ
+          typst compile pagination.typ
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils
+          test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
+          pdftotext pagination.pdf pagination.txt
+          grep -q 'Synthetic paragraph 100' pagination.txt
           sha256sum example.md second.md > /tmp/source-hashes
           sha256sum example.pdf second.pdf > /tmp/first-pdfs
           sed -i 's/#245b59/#234e83/; s/heading_size: 18/heading_size: 22/' theme.yaml

@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from '@tiptap/markdown';
+import { describe, expect, it } from 'vitest';
+import { splitSource, joinSource, visualEligibility } from './format';
+
+const create = (body: string) => new Editor({
+  extensions: [StarterKit, Markdown], content: body, contentType: 'markdown',
+});
+describe('visual editor conformance spike', () => {
+  it.each(['## Purpose\n\nA simple policy.', 'First paragraph.\n\nSecond paragraph.', '## Café\n\nAustralian English – example.'])('preserves semantic nodes: %s', body => {
+    const first = create(body);
+    try {
+      const output = first.getMarkdown();
+      expect(visualEligibility(output)).toBe(true);
+      const second = create(output);
+      try { expect(second.getJSON()).toEqual(first.getJSON()); }
+      finally { second.destroy(); }
+    } finally { first.destroy(); }
+  });
+  it('preserves metadata after editing body', () => {
+    const source = '---\nid: TEST-001\ncustom: true\n---\n## Purpose\n\nExample.';
+    const doc = splitSource(source);
+    const editor = create(doc.body);
+    try {
+      editor.commands.insertContent('Updated ');
+      expect(splitSource(joinSource({...doc, body: editor.getMarkdown()})).frontmatter).toBe(doc.frontmatter);
+    } finally { editor.destroy(); }
+  });
+});

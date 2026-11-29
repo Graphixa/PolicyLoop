@@ -17,3 +17,7 @@ This implementation was authored via GitHub integration. Local environment had N
 ## Next actions
 
 P0-01: resolve and lock dependencies, inspect licence tree and run checks. P0-02: add actual Tiptap round-trip tests including paste and unsupported nodes, verify native window and export. P0-03: compare native parsers and establish typed adapter. P0-04: connect semantic model to Typst and test pagination/tables/fonts/logo. P0-05: verify two-document theme rebuild and offline distribution. P0-06: record conformance and gate decision.
+
+## CI follow-up
+
+Initial run 46257399299: npm install succeeded on Linux and Windows. Three of four format tests passed; the directive eligibility test failed. Windows TypeScript compilation failed due to duplicate incompatible Tiptap core versions; Cargo was skipped. Follow-up pins Tiptap transitive packages, rejects directive lines, adds diagnostic labels and real editor round-trip tests. These changes await CI confirmation. Roadmap remains unchecked.

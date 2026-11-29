@@ -12,7 +12,7 @@ describe('source preservation', () => {
     expect(() => splitSource('---\ntitle: A\ntitle: B\n---\n')).toThrow();
   });
   it('gates unsupported structures', () => {
-    for (const body of ['| A | B |', '::: warning', '<script>', '![x](a.png)', '- item', '**bold**', '    code']) expect(visualEligibility(body)).toBe(false);
+    for (const body of ['| A | B |', '::: warning', '<script>', '![x](a.png)', '- item', '**bold**', '    code']) expect(visualEligibility(body), body).toBe(false);
     expect(visualEligibility('## Purpose\n\nA simple policy.')).toBe(true);
   });
 });

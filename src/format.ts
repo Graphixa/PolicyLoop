@@ -19,5 +19,6 @@ export function visualEligibility(body: string): boolean {
   return body.split(/\r?\n/).every(line =>
     /^(?:#{1,6} )?[\p{L}\p{N} .,;:!?()'’–—-]*$/u.test(line)
     && !/^\s*(?:[-+] |\d+[.)] | {4}|---+$)/.test(line)
-    && !/^\s/.test(line));
+    && !/^\s/.test(line)
+    && !/^:::/.test(line));
 }

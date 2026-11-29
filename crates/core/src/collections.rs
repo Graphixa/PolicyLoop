@@ -122,3 +122,59 @@ mod managed_tests {
         assert!(guard.replace_managed_document(Path::new("first.md"), first.hash, &text.replace("Body","Updated")).is_ok());
     }
 }
+
+#[derive(Serialize)]
+pub struct CollectionEntry { pub id: String, pub schema: Collection }
+impl WriterGuard {
+    fn collection_directory(&self) -> io::Result<std::path::PathBuf> {
+        let directory = self.source.join("collections");
+        let meta = fs::symlink_metadata(&directory)?;
+        if !meta.is_dir() || meta.file_type().is_symlink() || !fs::canonicalize(&directory)?.starts_with(&self.source) { return Err(io::Error::other("Invalid collection directory")); }
+        Ok(directory)
+    }
+    pub fn list_collections(&self) -> io::Result<Vec<CollectionEntry>> {
+        let mut result = Vec::new();
+        for (index, entry) in fs::read_dir(self.collection_directory()?)?.enumerate() {
+            if index >= 1000 { return Err(io::Error::other("Collection limit exceeded")); }
+            let entry = entry?;
+            let path = entry.path();
+            if !entry.file_type()?.is_file() || path.extension().and_then(|s|s.to_str()) != Some("yaml") { continue; }
+            let id = path.file_stem().and_then(|s|s.to_str()).ok_or_else(||io::Error::other("Invalid collection name"))?.to_owned();
+            let mut yaml = String::new();
+            fs::File::open(path)?.take(65537).read_to_string(&mut yaml)?;
+            result.push(CollectionEntry { id, schema: Collection::parse(&yaml).map_err(io::Error::other)? });
+        }
+        result.sort_by(|a,b|a.id.cmp(&b.id));
+        Ok(result)
+    }
+    pub fn create_collection(&self, id: &str, schema: Collection) -> io::Result<()> {
+        use std::io::Write;
+        if id.is_empty() || id.len()>80 || !id.bytes().all(|b|b.is_ascii_alphanumeric() || b==b'-' || b==b'_') { return Err(io::Error::other("Invalid collection identifier")); }
+        let yaml = serde_yaml::to_string(&schema).map_err(io::Error::other)?;
+        Collection::parse(&yaml).map_err(io::Error::other)?;
+        let directory = self.collection_directory()?;
+        let mut file = tempfile::NamedTempFile::new_in(&directory)?;
+        file.write_all(yaml.as_bytes())?;
+        file.as_file().sync_all()?;
+        file.persist_noclobber(directory.join(format!("{id}.yaml"))).map_err(|e|e.error)?;
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod collection_creation_tests {
+    use super::*;
+    #[test]
+    fn creates_and_lists_without_overwriting() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap(); fs::create_dir(&output).unwrap();
+        let workspace = crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();
+        let guard = WriterGuard::acquire(&workspace).unwrap();
+        let schema = || Collection { schema_version:1,name:"Policies".into(),required_metadata:vec!["owner".into()],review_interval_months:12 };
+        guard.create_collection("policies",schema()).unwrap();
+        assert!(guard.create_collection("policies",schema()).is_err());
+        assert!(guard.create_collection("../escape",schema()).is_err());
+        assert_eq!(guard.list_collections().unwrap()[0].id,"policies");
+    }
+}

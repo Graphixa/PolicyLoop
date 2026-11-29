@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { CollectionPanel } from './CollectionPanel';
 import { invoke } from '@tauri-apps/api/core';
 type Snapshot = { text: string; hash: number[] };
 type Entry = { path: string; title: string; id: string | null; duplicate_id: boolean };
@@ -26,6 +27,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setActive(null);})}>Close workspace</button>
+      <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);onRead(text);}}/>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
       <label>New document path <input value={newPath} onChange={e=>setNewPath(e.target.value)} placeholder="policy.md"/></label>

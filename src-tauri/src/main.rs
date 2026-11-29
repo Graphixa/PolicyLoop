@@ -46,9 +46,17 @@ fn save_document(path: String, expected: [u8; 32], text: String, state: tauri::S
 fn create_document(path: String, text: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
     state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.create_managed_document(Path::new(&path), &text).map(Snapshot::from).map_err(|e| e.to_string())
 }
+#[tauri::command]
+fn list_collections(state: tauri::State<'_, Session>) -> Result<Vec<policyloop_core::collections::CollectionEntry>, String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.list_collections().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_collection(id: String, schema: policyloop_core::collections::Collection, state: tauri::State<'_, Session>) -> Result<(), String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.create_collection(&id,schema).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

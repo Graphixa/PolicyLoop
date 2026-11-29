@@ -81,3 +81,7 @@ Run 46265391028 passed all jobs. Added native workspace initialisation UI, dupli
 ## Managed document enforcement
 
 Run 46265705930 passed all jobs. Desktop create/save now require id, title, collection, existing validated collection YAML and its required string fields. Duplicate IDs and changes to existing IDs are rejected before persistence. Added integrated core regression test. Collection files currently require manual setup under collections/<identifier>.yaml; no collection editor yet. Raw persistence primitives remain available internally. Validation uses a fresh scan, not SQLite; external writers can still race checks. Phase 0/1 gates remain open.
+
+## Collection authoring interface
+
+Run 46266172732 passed all jobs. Added guarded no-clobber collection creation, bounded collection discovery, typed IPC and dynamic required-string metadata form with a generic Purpose/Scope draft starter. Draft preparation does not save automatically. Added core collection creation regression. Collection editing, typed fields, configurable templates, SQLite, Notify and transactional recovery remain open. No phase gates closed; native UI runtime not verified.

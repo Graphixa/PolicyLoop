@@ -45,3 +45,7 @@ Runs 46261075641 and 46261297184 completed successfully, including Windows Cargo
 ## Seventh CI follow-up
 
 Run 46261757622 completed successfully, including core root tests and multipage PDF page-count/final-paragraph checks. Added preliminary read-only workspace manifest loader with bounded UTF-8 reads, strict schema version and name validation, and tests for invalid manifests and symlink rejection. YAML library selection is provisional pending maintenance/licence review; manifest fields are intentionally minimal. No production writes or race-safe path guarantees yet. Phase 0 gate remains open.
+
+## Eighth CI follow-up
+
+Run 46262149606 passed all jobs. Added preliminary exclusive-marker workspace initialisation for existing empty private roots, creating the documented directory skeleton and manifest without touching staff output. Partial failures retain the marker and created entries for inspection; no automatic deletion. Opening rejects incomplete initialisation markers. Caller must ensure exclusive access; full locking, race-safe filesystem operations and crash recovery remain outstanding. This is not exposed through desktop IPC yet.

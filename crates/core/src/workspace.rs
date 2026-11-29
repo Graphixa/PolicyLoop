@@ -40,6 +40,9 @@ pub struct Workspace {
 impl Workspace {
     pub fn open(source: &Path, output: &Path) -> io::Result<Self> {
         let roots = WorkspaceRoots::open(source, output)?;
+        if roots.source.join(".policyloop-initialising").symlink_metadata().is_ok() {
+            return Err(invalid("Incomplete workspace initialisation; inspect before recovery"));
+        }
         let path = roots.source.join("workspace.yaml");
         let metadata = fs::symlink_metadata(&path)?;
         if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -89,5 +92,75 @@ mod tests {
         fs::write(&external, "schema_version: 1\nname: Test").unwrap();
         std::os::unix::fs::symlink(external, source.join("workspace.yaml")).unwrap();
         assert!(Workspace::open(&source, &output).is_err());
+    }
+}
+
+impl Workspace {
+    /// Initialise only an existing empty private directory. Never adopt or
+    /// overwrite an existing workspace. On partial failure leave created
+    /// entries intact for inspection rather than recursively deleting data.
+    /// Caller must ensure exclusive access to both roots during this operation.
+    pub fn initialise(source: &Path, output: &Path, name: &str) -> io::Result<Self> {
+        use std::io::Write;
+        let roots = WorkspaceRoots::open(source, output)?;
+        let manifest = WorkspaceManifest { schema_version: 1, name: name.into() };
+        let yaml = serde_yaml::to_string(&manifest).map_err(|e| invalid(e.to_string()))?;
+        WorkspaceManifest::parse(&yaml)?;
+        if fs::read_dir(&roots.source)?.next().transpose()?.is_some() {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Private workspace directory must be empty"));
+        }
+        // Reserve the initialisation marker exclusively before creating folders.
+        let marker = roots.source.join(".policyloop-initialising");
+        let reservation = fs::OpenOptions::new().write(true).create_new(true).open(&marker)?;
+        reservation.sync_all()?;
+        for directory in ["content", "collections", "themes", "layouts", "components", "assets", "automations", "history", "publications", ".policyloop"] {
+            fs::create_dir(roots.source.join(directory))?;
+        }
+        for directory in ["publications/manifests", "publications/archives", ".policyloop/journal"] {
+            fs::create_dir(roots.source.join(directory))?;
+        }
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(roots.source.join("workspace.yaml"))?;
+        file.write_all(yaml.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        drop(reservation);
+        fs::remove_file(marker)?;
+        Ok(Self { roots, manifest })
+    }
+}
+
+#[cfg(test)]
+mod initialisation_tests {
+    use super::*;
+    #[test]
+    fn initialises_empty_private_root_without_touching_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        fs::write(output.join("existing.pdf"), b"existing").unwrap();
+        Workspace::initialise(&source, &output, "Example").unwrap();
+        assert_eq!(Workspace::open(&source, &output).unwrap().manifest.name, "Example");
+        assert!(source.join(".policyloop/journal").is_dir());
+        assert!(source.join("publications/archives").is_dir());
+        assert!(!source.join(".policyloop-initialising").exists());
+        assert_eq!(fs::read(output.join("existing.pdf")).unwrap(), b"existing");
+        assert!(Workspace::initialise(&source, &output, "Replacement").is_err());
+        assert_eq!(Workspace::open(&source, &output).unwrap().manifest.name, "Example");
+    }
+    #[test]
+    fn refuses_nonempty_source_and_invalid_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        assert!(Workspace::initialise(&source, &output, " ").is_err());
+        assert_eq!(fs::read_dir(&source).unwrap().count(), 0);
+        fs::write(source.join("existing.md"), b"preserve").unwrap();
+        assert!(Workspace::initialise(&source, &output, "Example").is_err());
+        assert_eq!(fs::read(source.join("existing.md")).unwrap(), b"preserve");
+        assert!(!source.join("workspace.yaml").exists());
     }
 }

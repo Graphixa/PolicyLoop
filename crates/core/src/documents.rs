@@ -61,7 +61,7 @@ impl WriterGuard {
         let conflict = || io::Error::new(io::ErrorKind::WouldBlock, "Document changed externally");
         let original = read(&path)?;
         if original.hash != expected { return Err(conflict()); }
-        self.recovery_copy(relative, &original.text)?;
+        self.recovery_copy(relative, &original.text, text)?;
         let mut staged = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Missing parent"))?)?;
         staged.write_all(text.as_bytes())?;
         staged.as_file().set_permissions(fs::metadata(&path)?.permissions())?;
@@ -93,6 +93,7 @@ mod tests {
         assert_eq!(guard.read_document(relative).unwrap().hash, saved.hash);
         let records: Vec<_> = fs::read_dir(source.join(".policyloop/journal")).unwrap().collect();
         assert_eq!(records.len(), 1);
+        assert_eq!(guard.inspect_recovery().unwrap()[0].status, "ReplacementPresent");
         assert!(fs::read_to_string(records[0].as_ref().unwrap().path()).unwrap().contains("Original"));
         fs::write(&path, "External edit").unwrap();
         assert_eq!(guard.replace_document(relative, saved.hash, "Overwrite").unwrap_err().kind(), io::ErrorKind::WouldBlock);

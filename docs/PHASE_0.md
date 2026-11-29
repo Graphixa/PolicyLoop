@@ -85,3 +85,7 @@ Run 46265705930 passed all jobs. Desktop create/save now require id, title, coll
 ## Collection authoring interface
 
 Run 46266172732 passed all jobs. Added guarded no-clobber collection creation, bounded collection discovery, typed IPC and dynamic required-string metadata form with a generic Purpose/Scope draft starter. Draft preparation does not save automatically. Added core collection creation regression. Collection editing, typed fields, configurable templates, SQLite, Notify and transactional recovery remain open. No phase gates closed; native UI runtime not verified.
+
+## Cross-group foundations
+
+Run 46266577687 passed. Added recovery record intended hashes and read-only reconciliation IPC, SQLite projection rebuild helper (in-memory test only), Notify invalidation wrapper, pure lifecycle transition rules, and editor model round-trip guard. SQLite and Notify are not yet connected to desktop sessions; no persistent index or end-to-end UI test. Lifecycle rules do not create approvals or snapshots. Existing visual syntax restrictions remain. New dependencies provisional pending lock/licence audit. No phase gates closed.

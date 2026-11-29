@@ -2,7 +2,7 @@
 use crate::locking::WriterGuard;
 use std::{fs, io, path::{Path, PathBuf}};
 #[derive(Debug, serde::Serialize)]
-pub struct Entry { pub path: PathBuf, pub title: String }
+pub struct Entry { pub path: PathBuf, pub title: String, pub id: Option<String>, pub duplicate_id: bool }
 impl WriterGuard {
     pub fn list_documents(&self) -> io::Result<Vec<Entry>> {
         let root = self.source.join("content");
@@ -25,22 +25,27 @@ impl WriterGuard {
                     let relative = path.strip_prefix(&root).map_err(io::Error::other)?.to_path_buf();
                     let snapshot = self.read_document(&relative)?;
                     let title = title(&snapshot.text).unwrap_or_else(|| relative.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-                    entries.push(Entry { path: relative, title });
+                    let id = metadata_field(&snapshot.text, "id");
+                    entries.push(Entry { path: relative, title, id, duplicate_id: false });
                 }
             }
         }
+        let mut counts = std::collections::HashMap::new();
+        for entry in &entries { if let Some(id) = &entry.id { *counts.entry(id.clone()).or_insert(0usize) += 1; } }
+        for entry in &mut entries { entry.duplicate_id = entry.id.as_ref().is_some_and(|id| counts.get(id).copied().unwrap_or(0) > 1); }
         entries.sort_by(|a,b| a.path.cmp(&b.path));
         Ok(entries)
     }
 }
-fn title(text: &str) -> Option<String> {
+fn title(text: &str) -> Option<String> { metadata_field(text, "title") }
+pub(crate) fn metadata_field(text: &str, field: &str) -> Option<String> {
     let mut lines = text.lines();
     if lines.next()? != "---" { return None; }
     let mut yaml = String::new();
     for line in lines {
         if line == "---" {
             let value: serde_yaml::Value = serde_yaml::from_str(&yaml).ok()?;
-            return value.get("title")?.as_str().map(str::to_owned);
+            return value.get(field)?.as_str().map(str::to_owned);
         }
         yaml.push_str(line); yaml.push('\n');
         if yaml.len() > 65536 { return None; }

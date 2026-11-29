@@ -31,3 +31,24 @@ mod tests {
         assert!(Collection::parse(&valid.replace("months: 12", "months: 0")).is_err());
     }
 }
+
+impl Collection {
+    pub fn validate_document(&self, source: &str) -> Result<(), String> {
+        for field in &self.required_metadata {
+            if crate::library::metadata_field(source, field).is_none_or(|value| value.trim().is_empty()) {
+                return Err(format!("Missing or invalid metadata: {field}"));
+            }
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod metadata_tests {
+    use super::*;
+    #[test]
+    fn requires_nonempty_string_fields() {
+        let schema = Collection::parse("schema_version: 1\nname: Policies\nrequired_metadata: [id, title]\nreview_interval_months: 12").unwrap();
+        assert!(schema.validate_document("---\nid: P001\ntitle: Policy\n---\nBody").is_ok());
+        assert!(schema.validate_document("---\nid: P001\n---").is_err());
+    }
+}

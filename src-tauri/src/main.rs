@@ -13,6 +13,14 @@ fn open_workspace(source: String, output: String, state: tauri::State<'_, Sessio
     Ok(workspace.manifest.name)
 }
 #[tauri::command]
+fn initialise_workspace(source: String, output: String, name: String, state: tauri::State<'_, Session>) -> Result<String, String> {
+    let mut session = state.0.lock().map_err(|_| "Session unavailable".to_string())?;
+    if session.is_some() { return Err("Close the existing workspace first".into()); }
+    let workspace = Workspace::initialise(Path::new(&source), Path::new(&output), &name).map_err(|e| e.to_string())?;
+    *session = Some(WriterGuard::acquire(&workspace).map_err(|e| e.to_string())?);
+    Ok(workspace.manifest.name)
+}
+#[tauri::command]
 fn close_workspace(state: tauri::State<'_, Session>) -> Result<(), String> {
     *state.0.lock().map_err(|_| "Session unavailable".to_string())? = None;
     Ok(())
@@ -40,7 +48,7 @@ fn create_document(path: String, text: String, state: tauri::State<'_, Session>)
 }
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, close_workspace, list_documents, read_document, save_document, create_document])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

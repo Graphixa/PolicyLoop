@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 type Snapshot = { text: string; hash: number[] };
-type Entry = { path: string; title: string };
+type Entry = { path: string; title: string; id: string | null; duplicate_id: boolean };
 export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; disabled: boolean; buffer: string; dirty: boolean }) {
   const [source, setSource] = useState('');
   const [output, setOutput] = useState('');
+  const [newName, setNewName] = useState('');
   const [name, setName] = useState('');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [query, setQuery] = useState('');
@@ -18,10 +19,11 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
   const refresh = async () => setEntries(await invoke<Entry[]>('list_documents'));
+  useEffect(()=>{if(!name || busy || disabled)return;const timer=window.setInterval(()=>{void refresh().catch(e=>setError(String(e)));},5000);return()=>window.clearInterval(timer);},[name,busy,disabled]);
   return <section><h2>Workspace library (experimental)</h2>
     {!name ? <><label>Private directory <input value={source} onChange={e=>setSource(e.target.value)}/></label>
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
-      <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button></> :
+      <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setActive(null);})}>Close workspace</button>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
@@ -29,7 +31,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>New document path <input value={newPath} onChange={e=>setNewPath(e.target.value)} placeholder="policy.md"/></label>
       <button disabled={busy || disabled || !newPath} onClick={()=>void run(async()=>{if(!window.confirm('Create a new workspace document from the current editor buffer?'))return;const saved=await invoke<Snapshot>('create_document',{path:newPath,text:buffer});setActive({path:newPath,hash:saved.hash});onSaved(saved.text);setNewPath('');await refresh();})}>Create from editor</button>
       <label>Search documents <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});onRead(snapshot.text);})}>{e.title} — {e.path}</button></li>)}</ul></>}
+      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

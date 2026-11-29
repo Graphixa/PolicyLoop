@@ -73,3 +73,7 @@ Run 46264304342 passed all jobs. Added preliminary pre-replacement recovery reco
 ## Desktop persistence integration
 
 Added experimental typed snapshot IPC for native read/save/create and frontend save target tracking, conflict errors, dirty-buffer prompts and beforeunload warning. Existing core lock, staging, hash checks and recovery copies remain mandatory. Native window close behaviour, asynchronous UI interactions, collection-aware creation and transactional recovery require further testing; use synthetic workspaces only. Latest reproducibility CI was still running when this change began. No roadmap gate marked complete.
+
+## Phase 1 coordinated increment
+
+Run 46265391028 passed all jobs. Added native workspace initialisation UI, duplicate ID diagnostics in library listing, required string metadata validation helper, preliminary recovery hash classification and five-second library polling. Polling is not Notify monitoring and may race an in-flight refresh; no SQLite cache yet. Recovery classification is not connected to persisted records, collection validation is not yet enforced by save/create, and native runtime tests remain outstanding. No roadmap gates closed.

@@ -18,3 +18,22 @@ impl WriterGuard {
         Ok(path)
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RecoveryState { OriginalPresent, ReplacementPresent, Diverged }
+/// Classify a pending operation without modifying the document.
+pub fn classify(current: [u8;32], original: [u8;32], replacement: [u8;32]) -> RecoveryState {
+    if current == original { RecoveryState::OriginalPresent }
+    else if current == replacement { RecoveryState::ReplacementPresent }
+    else { RecoveryState::Diverged }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn classifies_without_replaying() {
+        assert_eq!(classify([1;32],[1;32],[2;32]),RecoveryState::OriginalPresent);
+        assert_eq!(classify([2;32],[1;32],[2;32]),RecoveryState::ReplacementPresent);
+        assert_eq!(classify([3;32],[1;32],[2;32]),RecoveryState::Diverged);
+    }
+}

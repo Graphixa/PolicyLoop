@@ -24,17 +24,19 @@ pub fn read_entries(db: &Connection) -> rusqlite::Result<Vec<Entry>> {
  let rows=stmt.query_map([],|r|Ok(Entry{path:std::path::PathBuf::from(r.get::<_,String>(0)?),title:r.get(1)?,id:r.get(2)?,duplicate_id:r.get(3)?}))?;
  rows.collect()
 }
-pub struct LibraryCache { db: Connection, monitor: Option<crate::monitor::Monitor>, valid: bool }
+pub struct LibraryCache { db: Connection, monitor: Option<crate::monitor::Monitor>, valid: bool, last_scan: Option<std::time::Instant> }
 impl LibraryCache {
  pub fn new(root:&std::path::Path)->rusqlite::Result<Self>{
-  Ok(Self{db:Connection::open_in_memory()?,monitor:crate::monitor::Monitor::start(root).ok(),valid:false})
+  Ok(Self{db:Connection::open_in_memory()?,monitor:crate::monitor::Monitor::start(root).ok(),valid:false,last_scan:None})
  }
  pub fn entries(&mut self, guard:&crate::locking::WriterGuard, force:bool)->std::io::Result<Vec<Entry>>{
   let dirty=self.monitor.as_ref().map_or(true,|m|m.take_dirty());
-  if force || dirty || !self.valid {
+  let expired = self.last_scan.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30));
+  if force || dirty || !self.valid || expired {
    self.valid=false;
    rebuild(&mut self.db,&guard.list_documents()?).map_err(std::io::Error::other)?;
    self.valid=true;
+   self.last_scan=Some(std::time::Instant::now());
   }
   read_entries(&self.db).map_err(std::io::Error::other)
  }

@@ -42,5 +42,89 @@
         "text": "Australian English – example."
       }
     ]
+  },
+  {
+    "title": "Heading hierarchy",
+    "body": "# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\nFinal paragraph.",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "One"
+      },
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "Two"
+      },
+      {
+        "type": "heading",
+        "level": 3,
+        "text": "Three"
+      },
+      {
+        "type": "heading",
+        "level": 4,
+        "text": "Four"
+      },
+      {
+        "type": "heading",
+        "level": 5,
+        "text": "Five"
+      },
+      {
+        "type": "heading",
+        "level": 6,
+        "text": "Six"
+      },
+      {
+        "type": "paragraph",
+        "text": "Final paragraph."
+      }
+    ]
+  },
+  {
+    "title": "Windows source",
+    "body": "## Scope\r\n\r\nFirst paragraph.\r\n\r\nSecond paragraph.\r\n",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "Scope"
+      },
+      {
+        "type": "paragraph",
+        "text": "First paragraph."
+      },
+      {
+        "type": "paragraph",
+        "text": "Second paragraph."
+      }
+    ]
+  },
+  {
+    "title": "Unicode",
+    "body": "## 安全\n\nCafé – Māori – Ελληνικά.",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "安全"
+      },
+      {
+        "type": "paragraph",
+        "text": "Café – Māori – Ελληνικά."
+      }
+    ]
+  },
+  {
+    "title": "Punctuation",
+    "body": "Staff must review the policy (version 2.1); changes are recorded.",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Staff must review the policy (version 2.1); changes are recorded."
+      }
+    ]
   }
 ]

@@ -101,3 +101,7 @@ Run 46267608267 passed. Added append-only numbered private source checkpoints, S
 ## Checkpoint restoration and roadmap evidence
 
 Run 46268041689 passed. Added guarded restoration of a historical checkpoint into the working source using managed replacement and recovery backup; prior checkpoints remain unchanged. Added aggregate history read cap (not pagination) and cleared stale history on document detachment/creation/close. Roadmap now records verified subtasks with CI IDs; no parent task or phase gate is fully verified yet. Restoration tests and desktop compilation await CI. Approval and publication remain unavailable.
+
+## Persistent review requests
+
+CI 46268623844 passed; restoration checked off in roadmap. Added append-only checkpoint-bound review requests with local reviewer label, timestamp, content hash, duplicate protection, readback validation and desktop request/status controls. Reviewer label is not authenticated identity. Approval, return-to-draft, dependency pinning, comparison and register remain outstanding. New tests await CI. No parent gate closed.

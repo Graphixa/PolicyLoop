@@ -5,7 +5,7 @@ use std::{fs,io::{self,Read,Write},path::{Path,PathBuf}};
 #[derive(Debug,serde::Serialize,serde::Deserialize)]
 pub struct Revision { pub schema_version:u32,pub id:String,pub number:u64,pub hash:[u8;32],pub summary:String,pub source:String }
 fn key(id:&str)->String { Sha256::digest(id.as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<Vec<_>>().join("") }
-fn directory(guard:&WriterGuard,id:&str,create:bool)->io::Result<PathBuf>{
+pub(crate) fn directory(guard:&WriterGuard,id:&str,create:bool)->io::Result<PathBuf>{
  let root=guard.source.join("history");
  let meta=fs::symlink_metadata(&root)?;
  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&root)?.starts_with(&guard.source){return Err(io::Error::other("Invalid history root"));}
@@ -71,6 +71,12 @@ mod tests{
  assert!(guard.restore_checkpoint(path,first.hash,1).is_err());
  assert_eq!(guard.restore_checkpoint(path,second.hash,1).unwrap().text,original);
  assert_eq!(guard.revisions("A").unwrap().len(),2);
+ assert!(guard.review_request("A",1).unwrap().is_none());
+ let request=guard.request_review("A",1,"Local reviewer").unwrap();
+ assert_eq!(request.hash,first.hash);
+ assert!(guard.request_review("A",1,"Another reviewer").is_err());
+ assert_eq!(guard.review_request("A",1).unwrap().unwrap().reviewer,"Local reviewer");
+ assert!(guard.request_review("A",99,"Local reviewer").is_err());
  assert_eq!(fs::read_dir(output).unwrap().count(),0);
  }
 }

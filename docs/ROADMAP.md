@@ -44,12 +44,16 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
 ## Phase 3 — governance (0.3)
 
 - [ ] P3-01 Revision state machine and immutable approved snapshots (US-06).
+  - [x] Pure lifecycle transition rules and bypass rejection tests (CI 46267078246).
+  - [ ] Persistent checkpoint-bound review request (implemented; awaiting CI).
+  - [ ] Approval with pinned dependencies, return to draft and immutable approved snapshots.
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
   - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
   - [ ] Approval metadata and substantive dependency pinning.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
   - [x] Private history browser compiles (CI 46268041689).
-  - [ ] Guarded checkpoint restoration (implemented; awaiting CI), diff, supersede and withdrawal.
+  - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
+  - [ ] Diff, supersede and withdrawal.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 

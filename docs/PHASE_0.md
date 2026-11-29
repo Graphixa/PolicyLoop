@@ -21,3 +21,7 @@ P0-01: resolve and lock dependencies, inspect licence tree and run checks. P0-02
 ## CI follow-up
 
 Initial run 46257399299: npm install succeeded on Linux and Windows. Three of four format tests passed; the directive eligibility test failed. Windows TypeScript compilation failed due to duplicate incompatible Tiptap core versions; Cargo was skipped. Follow-up pins Tiptap transitive packages, rejects directive lines, adds diagnostic labels and real editor round-trip tests. These changes await CI confirmation. Roadmap remains unchecked.
+
+## Second CI follow-up
+
+Run 46258139521: Windows frontend build passed, original format suite passed (4 tests). Editor suite failed to load @tiptap/markdown under Vitest. Windows Cargo check failed because resolved Tauri transitive dependencies require Rust 1.92. Updated candidate toolchain to 1.92.0 and configured Vitest browser/module resolution and dependency inlining; effectiveness awaits CI. Added a renderer-neutral semantic subset with explicit rejection of unsupported blocks/marks and unit tests. This is an exploratory TypeScript adapter, not the final Rust parser. No roadmap gate completed.

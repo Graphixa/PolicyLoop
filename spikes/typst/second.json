@@ -1,0 +1,13 @@
+{
+  "title": "Example procedure",
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Scope"
+    },
+    {
+      "type": "paragraph",
+      "text": "A second synthetic document sharing the same theme."
+    }
+  ]
+}

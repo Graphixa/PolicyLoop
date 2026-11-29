@@ -1,0 +1,58 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { EditorContent, useEditor } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from '@tiptap/markdown';
+import { splitSource, joinSource, visualEligibility } from './format';
+import './style.css';
+
+const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDescribe the purpose of this policy.\n\n## Scope\n\nDescribe who this policy applies to.\n';
+
+function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
+  const doc = splitSource(source);
+  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown' });
+  const [error, setError] = useState('');
+  if (!editor) return null;
+  return <section>
+    <div className="toolbar">
+      <button onClick={() => editor.chain().focus().setParagraph().run()}>Paragraph</button>
+      <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
+      <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
+      <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
+    </div>
+    <EditorContent editor={editor}/>
+    <div className="toolbar"><button onClick={() => {
+      const body = editor.getMarkdown();
+      if (!visualEligibility(body)) { setError('Unsupported formatting. Remove it or cancel and edit the source.'); return; }
+      onApply(joinSource({...doc, body}));
+    }}>Apply to source</button><button onClick={onCancel}>Cancel visual changes</button></div>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+function App() {
+  const [source, setSource] = useState(initial);
+  const [visual, setVisual] = useState(false);
+  const [error, setError] = useState('');
+  return <main>
+    <header><h1>PolicyLoop</h1><span>Phase 0 · Authoring spike</span></header>
+    <p>Experimental editor. No approval, publication or workspace writes. Use synthetic documents only.</p>
+    <nav className="toolbar">
+      <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual} onChange={async e => {
+        const file = e.target.files?.[0]; if (!file) return;
+        if (file.size > 1024 * 1024) {setError('File exceeds 1 MiB spike limit.'); return;}
+        try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
+      }}/></label>
+      <button disabled={visual} onClick={() => {
+        try { const doc = splitSource(source); if (!visualEligibility(doc.body)) throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.'); setError(''); setVisual(true); } catch(e) {setError(String(e));}
+      }}>Visual editor</button>
+      <button disabled={visual} onClick={() => {
+        const url = URL.createObjectURL(new Blob([source], {type:'text/markdown;charset=utf-8'}));
+        const a = document.createElement('a'); a.href=url; a.download='policy-draft.md'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }}>Export draft copy</button>
+    </nav>
+    {error && <p role="alert">{error}</p>}
+    {visual ? <Visual source={source} onApply={s=>{setSource(s);setVisual(false);}} onCancel={()=>setVisual(false)}/> : <label className="source">Markdown source<textarea value={source} onChange={e=>setSource(e.target.value)} spellCheck={false}/></label>}
+  </main>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);

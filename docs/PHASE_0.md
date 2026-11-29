@@ -1,0 +1,19 @@
+# Phase 0 implementation evidence
+
+Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until verified. No production workspace, approval or publication features.
+
+## Setup (candidate pins, not validated)
+
+Install Node 22.16.0, npm 10.9.2, Rust via rustup (repository toolchain 1.88.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
+
+## Renderer spike
+
+Install Typst CLI (candidate 0.13.1). From spikes/typst run typst compile example.typ and typst compile second.typ. Change accent and heading_size in theme.yaml and repeat. Verify both PDFs visually and confirm JSON inputs unchanged. These are manually prepared semantic fixtures, not yet connected to the Markdown editor. Do not use for real publication.
+
+## Evidence and limitations
+
+This implementation was authored via GitHub integration. Local environment had Node 22.16.0 and npm 10.9.2 but no Cargo or Typst on PATH. Dependency installation, compilation, tests and GUI verification have not been performed. No lockfiles yet. Tiptap visual mode intentionally accepts only a conservative plain-text/heading subset; other syntax remains in source mode. The eligibility check is a preliminary guard, not a proof of lossless round trips. Export creates a draft copy; no overwrite or workspace persistence. No production data. CSS is plain CSS for the spike; Tailwind/shadcn remain planned.
+
+## Next actions
+
+P0-01: resolve and lock dependencies, inspect licence tree and run checks. P0-02: add actual Tiptap round-trip tests including paste and unsupported nodes, verify native window and export. P0-03: compare native parsers and establish typed adapter. P0-04: connect semantic model to Typst and test pagination/tables/fonts/logo. P0-05: verify two-document theme rebuild and offline distribution. P0-06: record conformance and gate decision.

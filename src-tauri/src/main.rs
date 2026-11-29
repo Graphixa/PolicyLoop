@@ -79,9 +79,13 @@ fn checkpoint_document(path:String,expected:[u8;32],summary:String,state:tauri::
 fn list_revisions(id:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::revisions::Revision>,String>{
  state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.revisions(&id).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn restore_checkpoint(path:String,expected:[u8;32],number:u64,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.restore_checkpoint(Path::new(&path),expected,number).map(Snapshot::from).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

@@ -1,6 +1,6 @@
 # Roadmap to 1.0
 
-All tasks initially unchecked. IDs are stable. Complete phases in order unless dependency evidence permits parallel work. Each checkbox requires tests and acceptance evidence in the PR. No calendar estimates until phase 0.
+Parent tasks remain unchecked until every acceptance criterion is verified. Verified implementation subtasks are tracked below. IDs are stable. Complete phases in order unless dependency evidence permits parallel work. Each checkbox requires tests and acceptance evidence in the PR. No calendar estimates until phase 0.
 
 ## Phase 0 — feasibility (gate before product scaffolding)
 
@@ -9,6 +9,8 @@ All tasks initially unchecked. IDs are stable. Complete phases in order unless d
 - [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
 - [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
 - [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
+  - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
+  - [ ] Offline renderer distribution.
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 
@@ -16,8 +18,16 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 
 - [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
+  - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
+  - [ ] Migration and full path safety acceptance.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
+  - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
+  - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
+  - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
+  - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
+  - [x] SQLite projection rebuild regression and desktop watcher integration compile (CI 46267608267).
+  - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
 Gate: offline workspace survives restart, external edits and index deletion.
 
@@ -35,7 +45,11 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
 
 - [ ] P3-01 Revision state machine and immutable approved snapshots (US-06).
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
+  - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
+  - [ ] Approval metadata and substantive dependency pinning.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
+  - [x] Private history browser compiles (CI 46268041689).
+  - [ ] Guarded checkpoint restoration (implemented; awaiting CI), diff, supersede and withdrawal.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 

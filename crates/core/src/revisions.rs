@@ -19,6 +19,7 @@ impl WriterGuard {
  pub fn revisions(&self,id:&str)->io::Result<Vec<Revision>>{
   let dir=match directory(self,id,false){Ok(d)=>d,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(vec![]),Err(e)=>return Err(e)};
   let mut result=Vec::new();
+  let mut total=0usize;
   for (i,entry) in fs::read_dir(dir)?.enumerate(){
    if i>=1000{return Err(io::Error::other("Revision limit exceeded"));}
    let entry=entry?;
@@ -26,6 +27,8 @@ impl WriterGuard {
    if !entry.file_type()?.is_file(){return Err(io::Error::other("Invalid revision file"));}
    let mut yaml=String::new();fs::File::open(entry.path())?.take(32*1024*1024+1).read_to_string(&mut yaml)?;
    if yaml.len()>32*1024*1024{return Err(io::Error::other("Revision too large"));}
+   total=total.checked_add(yaml.len()).ok_or_else(||io::Error::other("History size overflow"))?;
+   if total>64*1024*1024{return Err(io::Error::other("History exceeds aggregate read limit"));}
    let rev:Revision=serde_yaml::from_str(&yaml).map_err(io::Error::other)?;
    let hash:[u8;32]=Sha256::digest(rev.source.as_bytes()).into();
    if rev.schema_version!=1||rev.id!=id||rev.hash!=hash||entry.file_name().to_string_lossy()!=format!("{:020}.yaml",rev.number){return Err(io::Error::other("Revision integrity failure"));}
@@ -65,6 +68,19 @@ mod tests{
  assert!(guard.checkpoint(path,first.hash,"Stale").is_err());
  assert_eq!(guard.checkpoint(path,second.hash,"Update").unwrap().number,2);
  assert_eq!(guard.revisions("A").unwrap()[0].source,original);
+ assert!(guard.restore_checkpoint(path,first.hash,1).is_err());
+ assert_eq!(guard.restore_checkpoint(path,second.hash,1).unwrap().text,original);
+ assert_eq!(guard.revisions("A").unwrap().len(),2);
  assert_eq!(fs::read_dir(output).unwrap().count(),0);
+ }
+}
+
+impl WriterGuard {
+ pub fn restore_checkpoint(&self,path:&Path,expected:[u8;32],number:u64)->io::Result<crate::documents::DocumentSnapshot>{
+  let current=self.read_document(path)?;
+  if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
+  let id=metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
+  let revision=self.revisions(&id)?.into_iter().find(|r|r.number==number).ok_or_else(||io::Error::other("Revision not found"))?;
+  self.replace_managed_document(path,expected,&revision.source)
  }
 }

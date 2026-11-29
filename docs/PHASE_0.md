@@ -97,3 +97,7 @@ Run 46267078246 passed. Desktop sessions now own a disposable in-memory SQLite p
 ## Private revision checkpoints
 
 Run 46267608267 passed. Added append-only numbered private source checkpoints, SHA-256 verification, summary, guarded IPC and history browsing. Regression covers stale hash rejection and preservation of previous source. These are not approved snapshots: dependencies, approval metadata, persistent lifecycle transitions, restoration and publication remain open. History currently loads full source for each revision, bounded per record but not aggregate; pagination required. No phase gates closed.
+
+## Checkpoint restoration and roadmap evidence
+
+Run 46268041689 passed. Added guarded restoration of a historical checkpoint into the working source using managed replacement and recovery backup; prior checkpoints remain unchanged. Added aggregate history read cap (not pagination) and cleared stale history on document detachment/creation/close. Roadmap now records verified subtasks with CI IDs; no parent task or phase gate is fully verified yet. Restoration tests and desktop compilation await CI. Approval and publication remain unavailable.

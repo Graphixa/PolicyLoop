@@ -15,9 +15,15 @@ pub enum Block {
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
 pub fn parse(title: &str, body: &str) -> Result<Document, String> {
+    // Reference definitions are consumed by the parser without emitting events.
+    // Reject them rather than silently omitting unsupported source semantics.
+    let parser = Parser::new(body);
+    if !parser.reference_definitions().is_empty() {
+        return Err("Unsupported Markdown reference definitions".into());
+    }
     let mut blocks = Vec::new();
     let mut current: Option<(Option<u8>, String)> = None;
-    for event in Parser::new(body) {
+    for event in parser {
         match event {
             Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, String::new())),
             Event::Start(Tag::Heading { level, .. }) if current.is_none() => {
@@ -46,6 +52,13 @@ mod tests {
     fn parses_unicode_and_heading_levels() {
         let doc = parse("Policy", "## Café\n\nExample – text.").unwrap();
         assert_eq!(doc.blocks, vec![Block::Heading { level: 2, text: "Café".into() }, Block::Paragraph { text: "Example – text.".into() }]);
+    }
+    #[test]
+    fn rejects_unused_reference_definitions() {
+        for source in ["[unused]: https://example.com", "Paragraph\n\n[unused]: /local", "[used]: /local\n\n[used]"] {
+            assert!(parse("Policy", source).is_err(), "{source}");
+        }
+        assert!(parse("Policy", "Ordinary [bracketed] text.").is_ok());
     }
     #[test]
     fn rejects_unsupported_markup() {

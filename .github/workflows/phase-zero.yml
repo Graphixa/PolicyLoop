@@ -23,6 +23,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build
       - run: node scripts/generate-spike-icon.mjs
+      - run: cargo test --manifest-path crates/core/Cargo.toml
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         if: always()

@@ -49,3 +49,7 @@ Run 46261757622 completed successfully, including core root tests and multipage 
 ## Eighth CI follow-up
 
 Run 46262149606 passed all jobs. Added preliminary exclusive-marker workspace initialisation for existing empty private roots, creating the documented directory skeleton and manifest without touching staff output. Partial failures retain the marker and created entries for inspection; no automatic deletion. Opening rejects incomplete initialisation markers. Caller must ensure exclusive access; full locking, race-safe filesystem operations and crash recovery remain outstanding. This is not exposed through desktop IPC yet.
+
+## Ninth CI follow-up
+
+Run 46262654120 passed all jobs, including initialisation tests. Added preliminary cooperative OS file-lock guard using fs2, retained lock file, release on guard drop, and tests for second-writer exclusion and symlink rejection. Core tests now also run on Windows. This is local advisory locking only; no distributed exclusion, hostile path race protection or write integration yet. Dependency selection remains provisional. Phase 0 remains open.

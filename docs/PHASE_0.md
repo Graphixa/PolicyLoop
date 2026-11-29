@@ -93,3 +93,7 @@ Run 46266577687 passed. Added recovery record intended hashes and read-only reco
 ## Desktop infrastructure integration
 
 Run 46267078246 passed. Desktop sessions now own a disposable in-memory SQLite projection and native Notify watcher. Manual refresh and post-save refresh force a fresh scan; periodic refresh uses invalidation, with full scan fallback when watcher startup fails. Managed write validation still scans authoritative files. Added recovery inspection UI and cancellation of stale periodic refresh responses. Persistent on-disk cache, watcher event loss resilience, native runtime tests and transactional recovery resolution remain outstanding. No phase gates closed.
+
+## Private revision checkpoints
+
+Run 46267608267 passed. Added append-only numbered private source checkpoints, SHA-256 verification, summary, guarded IPC and history browsing. Regression covers stale hash rejection and preservation of previous source. These are not approved snapshots: dependencies, approval metadata, persistent lifecycle transitions, restoration and publication remain open. History currently loads full source for each revision, bounded per record but not aggregate; pagination required. No phase gates closed.

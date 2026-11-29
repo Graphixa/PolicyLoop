@@ -70,3 +70,5 @@ pub mod recovery;
 pub mod index;
 pub mod lifecycle;
 pub mod monitor;
+
+pub mod revisions;

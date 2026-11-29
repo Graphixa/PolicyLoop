@@ -14,8 +14,10 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
   const [reports,setReports]=useState<{record:string;path:string;status:string}[]>([]);
+  const [summary,setSummary]=useState('');
+  const [history,setHistory]=useState<{number:number;summary:string;source:string}[]>([]);
   const [newPath, setNewPath] = useState('');
-  useEffect(()=>{const detach=()=>setActive(null);window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
+  useEffect(()=>{const detach=()=>setActive(null);setHistory([]);window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -33,10 +35,14 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);onRead(text);}}/>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
+      <label>Revision summary <input value={summary} onChange={e=>setSummary(e.target.value)}/></label>
+      <button disabled={busy||disabled||dirty||!active||!summary.trim()} onClick={()=>void run(async()=>{if(!active)return;await invoke('checkpoint_document',{path:active.path,expected:active.hash,summary});setSummary('');setHistory([]);})}>Create private checkpoint</button>
+      <button disabled={busy||disabled||!active||!entries.find(e=>e.path===active.path)?.id} onClick={()=>void run(async()=>{const id=entries.find(e=>e.path===active?.path)?.id;if(id)setHistory(await invoke('list_revisions',{id}));})}>View revision history</button>
+      {history.map(r=><details key={r.number}><summary>Revision {r.number}: {r.summary}</summary><pre>{r.source}</pre></details>)}
       <label>New document path <input value={newPath} onChange={e=>setNewPath(e.target.value)} placeholder="policy.md"/></label>
       <button disabled={busy || disabled || !newPath} onClick={()=>void run(async()=>{if(!window.confirm('Create a new workspace document from the current editor buffer?'))return;const saved=await invoke<Snapshot>('create_document',{path:newPath,text:buffer});setActive({path:newPath,hash:saved.hash});onSaved(saved.text);setNewPath('');await refresh();})}>Create from editor</button>
       <label>Search documents <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
+      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});setHistory([]);onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

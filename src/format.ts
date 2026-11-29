@@ -20,5 +20,9 @@ export function visualEligibility(body: string): boolean {
     /^(?:#{1,6} )?[\p{L}\p{N} .,;:!?()'’–—-]*$/u.test(line)
     && !/^\s*(?:[-+] |\d+[.)] | {4}|---+$)/.test(line)
     && !/^\s/.test(line)
-    && !/^:::/.test(line));
+    && !/^:::/.test(line)
+    && !/^(?:-\s*){3,}$/.test(line)
+    && !/^-\s*$/.test(line)
+    && !/^(?:#{1,6} )?\s*$/.test(line.replace(/^$/, 'blank'))
+    && !/ {2,}$/.test(line));
 }

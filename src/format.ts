@@ -22,7 +22,7 @@ export function visualEligibility(body: string): boolean {
     && !/^\s/.test(line)
     && !/^:::/.test(line)
     && !/^(?:-\s*){3,}$/.test(line)
-    && !/^-\s*$/.test(line)
-    && !/^(?:#{1,6} )?\s*$/.test(line.replace(/^$/, 'blank'))
+    && !/^-+$/.test(line)
+    && !/^#{1,6} $/.test(line)
     && !/ {2,}$/.test(line));
 }

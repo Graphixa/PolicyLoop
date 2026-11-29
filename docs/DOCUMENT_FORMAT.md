@@ -41,3 +41,7 @@ Expose parse, serialise, diagnostics, capability discovery and migration over a 
 ## CrabMark
 
 Future independent format adapter once specification, parser and conformance suite are stable. Prefer compatible conventions now, but do not depend on CrabMark or promise lossless migration until tested. Migration must dry-run, backup, compare semantic trees and retain original archives. Existing workspace profile remains readable.
+
+## Experimental component discovery
+
+A standalone `{{include:components/name.md}}` directive is being tested for recursive component discovery. This is not yet a supported authoring or rendering feature. The prototype rejects traversal, cycles, case ambiguity and excessive nesting or bytes. Markdown-aware parsing (including code fences), asset references and dependency completeness must be established before approval is enabled.

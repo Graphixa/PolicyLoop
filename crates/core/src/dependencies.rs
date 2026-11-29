@@ -36,5 +36,37 @@ mod tests{
  fs::write(s.join("assets/a.txt"),"original").unwrap();let pins=g.pin_dependencies(&["assets/a.txt".into()]).unwrap();
  fs::write(s.join("assets/a.txt"),"changed").unwrap();assert_eq!(pins[0].bytes,b"original");
  assert!(g.pin_dependencies(&["assets/../workspace.yaml".into()]).is_err());
+ fs::write(s.join("components/a.md"),"{{include:components/b.md}}").unwrap();
+ fs::write(s.join("components/b.md"),"Text").unwrap();
+ assert_eq!(g.discover_components("{{include:components/a.md}}").unwrap().len(),2);
+ fs::write(s.join("components/b.md"),"{{include:components/a.md}}").unwrap();
+ assert!(g.discover_components("{{include:components/a.md}}").is_err());
+ }
+}
+
+// Experimental explicit component directive: a standalone line
+// {{include:components/name.md}}. Resolve from pinned bytes, not live rereads.
+impl WriterGuard {
+ pub fn discover_components(&self,body:&str)->io::Result<Vec<PinnedDependency>>{
+  fn visit(g:&WriterGuard,body:&str,stack:&mut Vec<String>,pins:&mut Vec<PinnedDependency>,total:&mut usize)->io::Result<()>{
+   if stack.len()>16{return Err(io::Error::other("Component nesting limit"));}
+   for line in body.lines(){
+    let line=line.trim();
+    if !line.contains("{{include:"){continue;}
+    let path=line.strip_prefix("{{include:").and_then(|s|s.strip_suffix("}}")).ok_or_else(||io::Error::other("Malformed component directive"))?;
+    if !path.starts_with("components/")||!path.ends_with(".md")||!path.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_-.".contains(&b))||path.split('/').any(|p|p.is_empty()||p=="."||p==".."){return Err(io::Error::other("Invalid component reference"));}
+    let key=path.to_ascii_lowercase();
+    if stack.contains(&key){return Err(io::Error::other("Component cycle"));}
+    if pins.iter().any(|p|p.path==path){continue;}
+    if pins.iter().any(|p|p.path.eq_ignore_ascii_case(path)){return Err(io::Error::other("Ambiguous component case"));}
+    if pins.len()>=128{return Err(io::Error::other("Component count limit"));}
+    let pin=g.pin_dependencies(&[path.to_string()])?.pop().ok_or_else(||io::Error::other("Missing component"))?;
+    *total+=pin.bytes.len();if *total>16*1024*1024{return Err(io::Error::other("Component byte limit"));}
+    let text=String::from_utf8(pin.bytes.clone()).map_err(io::Error::other)?;
+    pins.push(pin);stack.push(key);visit(g,&text,stack,pins,total)?;stack.pop();
+   }
+   Ok(())
+  }
+  let mut pins=Vec::new();visit(self,body,&mut Vec::new(),&mut pins,&mut 0)?;Ok(pins)
  }
 }

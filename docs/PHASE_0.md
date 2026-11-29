@@ -109,3 +109,7 @@ CI 46268623844 passed; restoration checked off in roadmap. Added append-only che
 ## Dependency, review decision and comparison increment
 
 CI 46269231694 passed. Added bounded explicit asset/component byte pinning helper, append-only return decision tied to review hash, desktop return/status controls and side-by-side source comparison. Dependency discovery and transitive closure are not implemented; approval remains blocked. Return decision does not mutate working source; resubmission requires a new checkpoint. No structured diff or dashboard yet. New tests await CI. Roadmap reconciled.
+
+## Recursive component discovery spike
+
+CI 46269777561 passed; return decisions, explicit pinning and comparison compilation checked off. Added recursive component discovery from pinned UTF-8 bytes with cycle and resource bounds. Line-based prototype is not Markdown-aware and does not discover images or other references; approval remains disabled. Tests await CI. No parent gate closed.

@@ -29,3 +29,7 @@ Run 46258139521: Windows frontend build passed, original format suite passed (4 
 ## Third CI follow-up
 
 Run 46259489083: frontend tests and build passed. Windows frontend build passed; Cargo failed compiling tauri-build 2.2 against newer transitive tauri-utils APIs. Changed Tauri Rust requirements to compatible major ranges as an exploratory resolution; lockfiles must be captured and committed before P0-01 completion. Added independent pulldown-cmark parser candidate and CLI with strict paragraph/heading subset, synthetic Markdown fixtures and CI rendering/theme regression. Parser consumes body only, not frontmatter, and does not yet implement the full dialect or parity corpus. CI now attempts Typst rendering and checks both PDFs change while Markdown hashes remain unchanged. PDF visual verification and reproducible locks remain outstanding. No roadmap gates marked complete.
+
+## Fourth CI follow-up
+
+Run 46259885169: frontend tests/build and native parser tests (2) passed; both Markdown-to-JSON conversions passed. Typst failed on contextual page counter; Windows Cargo reached application build script but required icon.ico. Added contextual footer and deterministic placeholder icon generation. Desktop CI now uploads lockfiles for inspection. No claim of PDF or native build success until next run.

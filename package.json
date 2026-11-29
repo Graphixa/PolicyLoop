@@ -12,7 +12,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "pretauri": "node scripts/generate-spike-icon.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.5.0",

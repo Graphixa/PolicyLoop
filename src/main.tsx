@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -35,15 +35,21 @@ function App() {
   const [source, setSource] = useState(initial);
   const [visual, setVisual] = useState(false);
   const [error, setError] = useState('');
+  const [baseline, setBaseline] = useState(initial);
+  const dirty = source !== baseline;
+  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty || visual){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty,visual]);
   return <main>
     <header><h1>PolicyLoop</h1><span>Phase 0 · Authoring spike</span></header>
-    <p>Experimental editor. No approval, publication or workspace writes. Use synthetic documents only.</p>
-    <WorkspacePanel disabled={visual} onRead={setSource}/>
+    <p>Experimental editor. Experimental workspace writes; no approval or publication. Use synthetic documents only.</p>
+    <WorkspacePanel disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
     <nav className="toolbar">
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;
+        if (dirty && !window.confirm('Discard unsaved editor changes?')) return;
+        // Standalone imports are not associated with a workspace save target.
+        window.dispatchEvent(new Event('policyloop-detach'));
         if (file.size > 1024 * 1024) {setError('File exceeds 1 MiB spike limit.'); return;}
-        try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
+        try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setBaseline(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
       }}/></label>
       <button disabled={visual} onClick={() => {
         try { const doc = splitSource(source); if (!visualEligibility(doc.body)) throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.'); setError(''); setVisual(true); } catch(e) {setError(String(e));}

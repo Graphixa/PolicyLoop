@@ -22,12 +22,25 @@ fn list_documents(state: tauri::State<'_, Session>) -> Result<Vec<Entry>, String
     state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.list_documents().map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn read_document(path: String, state: tauri::State<'_, Session>) -> Result<String, String> {
-    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.read_document(Path::new(&path)).map(|d| d.text).map_err(|e| e.to_string())
+fn read_document(path: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.read_document(Path::new(&path)).map(Snapshot::from).map_err(|e| e.to_string())
+}
+#[derive(serde::Serialize)]
+struct Snapshot { text: String, hash: [u8; 32] }
+impl From<policyloop_core::documents::DocumentSnapshot> for Snapshot {
+    fn from(value: policyloop_core::documents::DocumentSnapshot) -> Self { Self { text: value.text, hash: value.hash } }
+}
+#[tauri::command]
+fn save_document(path: String, expected: [u8; 32], text: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.replace_document(Path::new(&path), expected, &text).map(Snapshot::from).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn create_document(path: String, text: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.create_document(Path::new(&path), &text).map(Snapshot::from).map_err(|e| e.to_string())
 }
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, close_workspace, list_documents, read_document])
+        .invoke_handler(tauri::generate_handler![open_workspace, close_workspace, list_documents, read_document, save_document, create_document])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

@@ -69,3 +69,7 @@ Run 46264304342 passed all jobs. Added preliminary pre-replacement recovery reco
 ## Thirteenth CI follow-up — P0-01
 
 2026-11-29: inspected logs of run 46264855584 at e2ffa6b: frontend 13 tests passed (3 files), Linux core 14 passed, Windows core 11 passed, native format 3 passed, Windows cargo check completed. All three jobs successful. Earliest unblocked task is P0-01 (pin toolchains/package manager, commit reproducible dependency locks, inspect licence compatibility and document exact setup); no predecessor. Return to Phase 0 gate before expanding product scaffolding. CI now explicitly installs npm 10.9.2, records tool versions, captures core lockfiles and exports npm dependency inventory. This is evidence collection, not a licence audit or locked build. Next: retrieve actual generated lockfiles, commit them and switch to locked installation; inspect transitive licences against repository licence. No task marked complete. New CI changes await execution.
+
+## Desktop persistence integration
+
+Added experimental typed snapshot IPC for native read/save/create and frontend save target tracking, conflict errors, dirty-buffer prompts and beforeunload warning. Existing core lock, staging, hash checks and recovery copies remain mandatory. Native window close behaviour, asynchronous UI interactions, collection-aware creation and transactional recovery require further testing; use synthetic workspaces only. Latest reproducibility CI was still running when this change began. No roadmap gate marked complete.

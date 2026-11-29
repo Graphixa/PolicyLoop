@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+type Snapshot = { text: string; hash: number[] };
 type Entry = { path: string; title: string };
-export function WorkspacePanel({ onRead, disabled }: { onRead: (source: string) => void; disabled: boolean }) {
+export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; disabled: boolean; buffer: string; dirty: boolean }) {
   const [source, setSource] = useState('');
   const [output, setOutput] = useState('');
   const [name, setName] = useState('');
@@ -9,6 +10,9 @@ export function WorkspacePanel({ onRead, disabled }: { onRead: (source: string) 
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
+  const [newPath, setNewPath] = useState('');
+  useEffect(()=>{const detach=()=>setActive(null);window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -19,9 +23,13 @@ export function WorkspacePanel({ onRead, disabled }: { onRead: (source: string) 
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
       <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
-      <button disabled={busy || disabled} onClick={()=>void run(async()=>{await invoke('close_workspace');setName('');setEntries([]);})}>Close workspace</button>
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setActive(null);})}>Close workspace</button>
+      <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
+      <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
+      <label>New document path <input value={newPath} onChange={e=>setNewPath(e.target.value)} placeholder="policy.md"/></label>
+      <button disabled={busy || disabled || !newPath} onClick={()=>void run(async()=>{if(!window.confirm('Create a new workspace document from the current editor buffer?'))return;const saved=await invoke<Snapshot>('create_document',{path:newPath,text:buffer});setActive({path:newPath,hash:saved.hash});onSaved(saved.text);setNewPath('');await refresh();})}>Create from editor</button>
       <label>Search documents <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(window.confirm('Replace the current editor buffer? Export unsaved changes first.')) onRead(await invoke<string>('read_document',{path:e.path}));})}>{e.title} — {e.path}</button></li>)}</ul></>}
+      <ul>{entries.filter(e=>(e.title+' '+e.path).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});onRead(snapshot.text);})}>{e.title} — {e.path}</button></li>)}</ul></>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

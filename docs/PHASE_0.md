@@ -117,3 +117,7 @@ CI 46269777561 passed; return decisions, explicit pinning and comparison compila
 ## Comparison and register foundations
 
 CI 46270273171 passed; recursive component prototype checked off. Added parser code-block exclusion, bounded positional line comparison and basic private CSV register with formula-prefix neutralisation, tests and IPC. No aligned diff, review date dashboard, export UI or complete dependency discovery yet. Approval remains disabled. New tests await CI.
+
+## Desktop comparison and register controls
+
+CI 46271102375 passed; prior comparison, register and code exclusion subtasks reconciled. Added desktop changed-line view tied to the exact working buffer, cleared comparison when history changes, and private CSV preview/download. Browser/WebView download behaviour requires runtime acceptance testing; positional comparison is not aligned. Approval remains disabled. New frontend build awaits CI.

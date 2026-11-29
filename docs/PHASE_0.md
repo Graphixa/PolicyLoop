@@ -105,3 +105,7 @@ Run 46268041689 passed. Added guarded restoration of a historical checkpoint int
 ## Persistent review requests
 
 CI 46268623844 passed; restoration checked off in roadmap. Added append-only checkpoint-bound review requests with local reviewer label, timestamp, content hash, duplicate protection, readback validation and desktop request/status controls. Reviewer label is not authenticated identity. Approval, return-to-draft, dependency pinning, comparison and register remain outstanding. New tests await CI. No parent gate closed.
+
+## Dependency, review decision and comparison increment
+
+CI 46269231694 passed. Added bounded explicit asset/component byte pinning helper, append-only return decision tied to review hash, desktop return/status controls and side-by-side source comparison. Dependency discovery and transitive closure are not implemented; approval remains blocked. Return decision does not mutate working source; resubmission requires a new checkpoint. No structured diff or dashboard yet. New tests await CI. Roadmap reconciled.

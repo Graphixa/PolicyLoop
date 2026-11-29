@@ -74,3 +74,5 @@ pub mod monitor;
 pub mod revisions;
 
 pub mod review;
+
+pub mod dependencies;

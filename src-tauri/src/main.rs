@@ -91,9 +91,17 @@ fn request_review(id:String,number:u64,reviewer:String,state:tauri::State<'_,Ses
 fn review_request(id:String,number:u64,state:tauri::State<'_,Session>)->Result<Option<policyloop_core::review::ReviewRequest>,String>{
  state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.review_request(&id,number).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn return_to_draft(id:String,number:u64,reason:String,state:tauri::State<'_,Session>)->Result<policyloop_core::review::ReturnDecision,String>{
+ state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.return_to_draft(&id,number,&reason).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn returned(id:String,number:u64,state:tauri::State<'_,Session>)->Result<bool,String>{
+ state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.returned(&id,number).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

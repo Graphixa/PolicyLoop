@@ -77,6 +77,11 @@ mod tests{
  assert!(guard.request_review("A",1,"Another reviewer").is_err());
  assert_eq!(guard.review_request("A",1).unwrap().unwrap().reviewer,"Local reviewer");
  assert!(guard.request_review("A",99,"Local reviewer").is_err());
+ assert!(!guard.returned("A",1).unwrap());
+ assert!(guard.return_to_draft("A",2,"Changes needed").is_err());
+ guard.return_to_draft("A",1,"Changes needed").unwrap();
+ assert!(guard.returned("A",1).unwrap());
+ assert!(guard.return_to_draft("A",1,"Again").is_err());
  assert_eq!(fs::read_dir(output).unwrap().count(),0);
  }
 }

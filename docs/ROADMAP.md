@@ -58,6 +58,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Visual-entry preflight compares eligible source with Tiptap serialisation and rejects normalising transitions; regression fixtures added (verification pending).
   - [x] Implementation: preserve original body bytes on unchanged visual apply, with regression cases (verification pending).
   - [x] Implementation: failed standalone file imports retain the current workspace save target (verification pending).
+  - [x] Implementation: preserve uniform CRLF convention on changed visual bodies, with regression case (verification pending).
+  - [x] Implementation: disable unsupported visual mark controls and explain current formatting limits (verification pending; rich mark activation outstanding).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: structured source table builder and imported image insertion with description, bounded dimensions, escaping and regression cases (verification pending; in-place visual editing outstanding).

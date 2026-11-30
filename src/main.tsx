@@ -29,11 +29,12 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <div className="toolbar">
       <button onClick={() => editor.chain().focus().setParagraph().run()}>Paragraph</button>
       <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
-      <button onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
-      <button onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
+      <button disabled title="Bold is not yet supported by the visual round-trip gate">Bold</button>
+      <button disabled title="Italic is not yet supported by the visual round-trip gate">Italic</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
+    <p>Visual mode currently supports plain paragraphs and headings. Use source mode for other formatting.</p>
     <EditorContent editor={editor}/>
     <div className="toolbar"><button onClick={() => {
       let body: string;

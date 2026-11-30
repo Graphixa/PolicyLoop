@@ -92,3 +92,10 @@ describe('visual apply byte preservation', () => {
     finally { editor.destroy(); }
   });
 });
+
+it('retains CRLF convention when visual content changes',()=>{
+ const body='First.\r\n\r\nSecond.';
+ const editor=create(body);
+ try{editor.commands.insertContent('Updated ');const next=applyVisualBody(editor,body);expect(next).toContain('\r\n');expect(next.replace(/\r\n/g,'')).not.toContain('\n');}
+ finally{editor.destroy();}
+});

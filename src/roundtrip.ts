@@ -38,6 +38,8 @@ export function applyVisualBody(editor: Editor, original: string): string {
   const initial = create(original);
   try {
     if (JSON.stringify(initial.getJSON()) === JSON.stringify(editor.getJSON())) return original;
-    return assertRoundTrip(editor);
+    const markdown=assertRoundTrip(editor);
+    // Preserve the original uniform line-ending convention on changed bodies.
+    return original.includes('\r\n')&&!original.replace(/\r\n/g,'').includes('\n')?markdown.replace(/\r?\n/g,'\r\n'):markdown;
   } finally { initial.destroy(); }
 }

@@ -92,6 +92,19 @@ impl crate::locking::WriterGuard{
   let a=self.load_automation(id)?;let plan=a.dry_run(trigger)?;
   if plan.is_empty(){return Err(io::Error::other("Trigger does not match"));}
   let dir=self.run_directory(id,key)?;
+  use sha2::{Digest,Sha256};
+  let config_hash=Sha256::digest(serde_json::to_vec(&a).map_err(io::Error::other)?);
+  let binding=dir.join("configuration.sha256");
+  match fs::OpenOptions::new().write(true).create_new(true).open(&binding){
+   Ok(mut file)=>{file.write_all(&config_hash)?;file.sync_all()?;},
+   Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>{
+    let m=fs::symlink_metadata(&binding)?;
+    if !m.is_file()||m.file_type().is_symlink()||m.len()!=32{return Err(io::Error::other("Invalid run configuration binding"));}
+    let mut bytes=Vec::new();fs::File::open(binding)?.take(33).read_to_end(&mut bytes)?;
+    if bytes.as_slice()!=&config_hash[..]{return Err(io::Error::other("Automation configuration changed; use a new run key"));}
+   },
+   Err(e)=>return Err(e)
+  }
   for attempt in 0..=a.max_retries{
    let result=dir.join(format!("{attempt}.json"));let reservation=dir.join(format!("{attempt}.started"));
    match fs::symlink_metadata(&result){
@@ -136,5 +149,40 @@ mod execution_tests{
   assert_eq!(failed,3);
   let dir=g.run_directory("daily","day-3").unwrap();std::fs::write(dir.join("0.started"),b"").unwrap();
   assert!(g.execute_automation("daily","day-3",Trigger::Manual,|_|panic!("Interrupted run must not replay")).is_err());
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// Execute only built-in report actions. Reports remain private and are
+ /// written as one no-clobber file per action; retries preserve prior reports.
+ pub fn execute_builtin_automation(&self,id:&str,key:&str,trigger:Trigger,today:&str)->io::Result<RunOutcome>{
+  use std::{fs,io::Write};
+  // Validate date before reserving any run.
+  self.review_dashboard(today)?;
+  let dir=self.run_directory(id,key)?;
+  self.execute_automation(id,key,trigger,|action|{
+   let (name,bytes)=match action{
+    Action::Validate=>{
+     self.list_collections()?;let entries=self.list_documents()?;
+     for entry in &entries{let snapshot=self.read_document(&entry.path)?;self.validate_managed_document(&entry.path,&snapshot.text,true)?;}
+     ("validation.txt",format!("Validated {} documents\n",entries.len()).into_bytes())
+    },
+    Action::ExportRegister=>("register.csv",crate::register::csv(&self.list_documents()?).into_bytes()),
+    Action::ReviewReminder=>("reminders.json",serde_json::to_vec_pretty(&self.review_reminders(today)?).map_err(io::Error::other)?)
+   };
+   if bytes.len()>16*1024*1024{return Err(io::Error::other("Automation report size limit"));}
+   let path=dir.join(name);
+   match fs::symlink_metadata(&path){
+    Ok(m) if m.is_file()&&!m.file_type().is_symlink()&&m.len()==bytes.len() as u64=>{
+     if fs::read(&path)?==bytes{return Ok(());}
+     return Err(io::Error::other("Existing report differs"));
+    },
+    Ok(_)=>return Err(io::Error::other("Invalid existing report")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},
+    Err(e)=>return Err(e)
+   }
+   let mut file=tempfile::NamedTempFile::new_in(&dir)?;file.write_all(&bytes)?;file.as_file().sync_all()?;
+   file.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
+  })
  }
 }

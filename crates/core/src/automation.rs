@@ -38,3 +38,27 @@ mod tests{
   assert!(Automation::parse(&yaml.replace("retries: 2","retries: 4")).is_err());
  }
 }
+
+impl crate::locking::WriterGuard {
+ fn automation_dir(&self)->io::Result<std::path::PathBuf>{
+  let dir=self.source.join("automations");let m=std::fs::symlink_metadata(&dir)?;
+  if !m.is_dir()||m.file_type().is_symlink()||!std::fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid automation directory"));}
+  Ok(dir)
+ }
+ pub fn create_automation(&self,a:&Automation)->io::Result<()>{
+  use std::io::Write;
+  a.validate()?;let dir=self.automation_dir()?;
+  let yaml=serde_yaml::to_string(a).map_err(io::Error::other)?;
+  let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(yaml.as_bytes())?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(format!("{}.yaml",a.id))).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn load_automation(&self,id:&str)->io::Result<Automation>{
+  use std::{fs,io::Read};
+  if id.is_empty()||id.len()>80||!id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_'){return Err(io::Error::other("Invalid automation ID"));}
+  let path=self.automation_dir()?.join(format!("{id}.yaml"));let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid automation file"));}
+  let mut yaml=String::new();fs::File::open(path)?.take(65537).read_to_string(&mut yaml)?;
+  let a=Automation::parse(&yaml)?;if a.id!=id{return Err(io::Error::other("Automation identity mismatch"));}Ok(a)
+ }
+}

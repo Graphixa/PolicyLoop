@@ -1,0 +1,88 @@
+//! Renderer-neutral inline semantics. Unsupported block structures fail closed.
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag="type", rename_all="snake_case")]
+pub enum Inline {
+    Text { text: String },
+    Emphasis { children: Vec<Inline> },
+    Strong { children: Vec<Inline> },
+    Strike { children: Vec<Inline> },
+    Code { text: String },
+    Link { destination: String, title: String, children: Vec<Inline> },
+    HardBreak,
+    SoftBreak,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline> }
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock> }
+
+enum Kind { Emphasis, Strong, Strike, Link(String,String) }
+pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
+    if body.len()>4*1024*1024 { return Err("Document exceeds size limit".into()); }
+    if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
+        return Err("Unsupported directive".into());
+    }
+    let parser=Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES);
+    if parser.reference_definitions().iter().next().is_some(){return Err("Unsupported reference definitions".into());}
+    let mut blocks=Vec::new();
+    let mut current:Option<RichBlock>=None;
+    let mut stack:Vec<(Kind,Vec<Inline>)>=Vec::new();
+    fn append(current:&mut Option<RichBlock>,stack:&mut [(Kind,Vec<Inline>)],node:Inline)->Result<(),String>{
+        if let Some((_,children))=stack.last_mut(){children.push(node);}
+        else {current.as_mut().ok_or("Inline outside block")?.children.push(node);}
+        Ok(())
+    }
+    for event in parser {
+        match event {
+            Event::Start(Tag::Paragraph) if current.is_none()=>current=Some(RichBlock{level:None,children:Vec::new()}),
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new()}),
+            Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>blocks.push(current.take().ok_or("Unexpected block end")?),
+            Event::Start(tag) if current.is_some()=>{
+                let kind=match tag{
+                    Tag::Emphasis=>Kind::Emphasis,Tag::Strong=>Kind::Strong,Tag::Strikethrough=>Kind::Strike,
+                    Tag::Link{dest_url,title,..}=>Kind::Link(dest_url.into_string(),title.into_string()),
+                    other=>return Err(format!("Unsupported inline: {other:?}")),
+                };
+                if stack.len()>=64{return Err("Inline nesting limit exceeded".into());}
+                stack.push((kind,Vec::new()));
+            }
+            Event::End(end)=>{
+                let (kind,children)=stack.pop().ok_or("Unexpected inline end")?;
+                let node=match (kind,end){
+                    (Kind::Emphasis,TagEnd::Emphasis)=>Inline::Emphasis{children},
+                    (Kind::Strong,TagEnd::Strong)=>Inline::Strong{children},
+                    (Kind::Strike,TagEnd::Strikethrough)=>Inline::Strike{children},
+                    (Kind::Link(destination,title),TagEnd::Link)=>Inline::Link{destination,title,children},
+                    _=>return Err("Mismatched inline end".into()),
+                };
+                append(&mut current,&mut stack,node)?;
+            }
+            Event::Text(t)=>append(&mut current,&mut stack,Inline::Text{text:t.into_string()})?,
+            Event::Code(t)=>append(&mut current,&mut stack,Inline::Code{text:t.into_string()})?,
+            Event::HardBreak=>append(&mut current,&mut stack,Inline::HardBreak)?,
+            Event::SoftBreak=>append(&mut current,&mut stack,Inline::SoftBreak)?,
+            other=>return Err(format!("Unsupported Markdown event: {other:?}")),
+        }
+    }
+    if current.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
+    Ok(RichDocument{title:title.into(),blocks})
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn preserves_nested_marks_and_link_metadata(){
+        let doc=parse("Test","**a *b*** [link](https://example.com \"Title\")").unwrap();
+        assert!(matches!(&doc.blocks[0].children[0],Inline::Strong{children} if children.iter().any(|n|matches!(n,Inline::Emphasis{..}))));
+        assert!(doc.blocks[0].children.iter().any(|n|matches!(n,Inline::Link{destination,title,..} if destination=="https://example.com"&&title=="Title")));
+    }
+    #[test]
+    fn rejects_unimplemented_blocks(){
+        for source in ["- item","![image](a.png)","<script>bad</script>",":::note","[ref]: /local"]{
+            assert!(parse("Test",source).is_err(),"{source}");
+        }
+    }
+}

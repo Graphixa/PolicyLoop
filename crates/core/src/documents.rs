@@ -315,3 +315,24 @@ impl WriterGuard{
  assert!(g.journalled_move("success",c,a,snap.hash).is_err());
  }
 }
+
+impl WriterGuard{
+ pub fn list_move_records(&self)->io::Result<Vec<(String,MoveRecord,String)>>{
+  let dir=self.move_record_path("probe")?.parent().unwrap().to_path_buf();
+  let mut records=Vec::new();
+  for (i,entry) in fs::read_dir(dir)?.enumerate(){
+   if i>=10000{return Err(invalid("Move journal limit"));}
+   let entry=entry?;let name=entry.file_name();let Some(name)=name.to_str() else{continue};
+   if let Some(id)=name.strip_prefix("move-").and_then(|n|n.strip_suffix(".move.json")){
+    let (record,status)=self.inspect_move(id)?;records.push((id.to_owned(),record,status));
+   }
+  }
+  records.sort_by(|a,b|a.0.cmp(&b.0));Ok(records)
+ }
+ /// Retry only an intact source with an absent destination. Never delete duplicates automatically.
+ pub fn retry_move(&self,id:&str)->io::Result<DocumentSnapshot>{
+  let (record,status)=self.inspect_move(id)?;
+  if status!="SourceOnly"{return Err(invalid("Move retry requires intact source and absent destination"));}
+  self.move_unlinked_document(&record.from,&record.to,record.hash)
+ }
+}

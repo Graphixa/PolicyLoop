@@ -21,7 +21,7 @@ pub enum Inline {
 pub enum ImageAlignment{Left,Centre,Right}
 impl ImageAlignment{pub fn name(self)->&'static str{match self{Self::Left=>"left",Self::Centre=>"centre",Self::Right=>"right"}}}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container>, #[serde(default,skip_serializing_if="Option::is_none")] pub list: Option<ListItem> }
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container>, #[serde(default,skip_serializing_if="Option::is_none")] pub list: Option<ListItem>, #[serde(default,skip_serializing_if="Option::is_none")] pub table: Option<Table> }
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
 pub struct Container{pub id:u32,pub kind:ContainerKind}
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
@@ -40,6 +40,8 @@ fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(
 
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
 pub struct ListItem{pub group:u32,pub start:Option<u64>}
+#[derive(Debug,PartialEq,Serialize,Deserialize)]
+pub struct Table{pub alignments:Vec<String>,pub rows:Vec<Vec<Vec<Inline>>>}
 enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
 pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
  if body.len()>4*1024*1024{return Err("Document exceeds size limit".into());}
@@ -50,7 +52,7 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
   if !stack.is_empty()&&!doc.footnotes.is_empty(){return Err("Footnote definitions inside containers unsupported".into());}
   for note in doc.footnotes{if footnotes.len()>=128||footnotes.iter().any(|f|f.label.eq_ignore_ascii_case(&note.label)){return Err("Invalid or duplicate footnote".into());}footnotes.push(note); }
   let mut max=0;
-  if doc.blocks.iter().any(|b|b.list.is_some()){return Err("Lists within directive documents unsupported".into());}
+  if doc.blocks.iter().any(|b|b.list.is_some()||b.table.is_some()){return Err("Lists within directive documents unsupported".into());}
   for mut block in doc.blocks{if let Some(g)=block.alert_group{max=max.max(g);block.alert_group=Some(g+*offset);}block.containers=stack.to_vec();blocks.push(block);}
   *offset+=max;chunk.clear();Ok(())
  }
@@ -84,6 +86,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
     let mut footnotes:Vec<Footnote>=Vec::new();let mut definition:Option<Footnote>=None;
     let mut references=std::collections::BTreeSet::new();
     let mut current:Option<RichBlock>=None;
+    let mut table:Option<Table>=None;let mut row:Option<Vec<Vec<Inline>>>=None;
     let mut list:Option<ListItem>=None;let mut list_group=0u32;let mut in_item=false;
     let mut alert=None;
     let mut group=0u32;let mut alert_paragraphs=0usize;
@@ -108,12 +111,21 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                 alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
             }
             Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{if alert_paragraphs==0{return Err("Empty alert".into());}alert=None;}
+            Event::Start(Tag::Table(alignments)) if current.is_none()&&table.is_none()&&list.is_none()&&alert.is_none()&&definition.is_none()=>{
+                if alignments.is_empty()||alignments.len()>32{return Err("Table column limit".into());}
+                table=Some(Table{alignments:alignments.iter().map(|a|format!("{a:?}").to_ascii_lowercase()).collect(),rows:vec![]});
+            }
+            Event::Start(Tag::TableHead|Tag::TableRow) if table.is_some()&&row.is_none()=>{row=Some(vec![]);}
+            Event::Start(Tag::TableCell) if row.is_some()&&current.is_none()=>{current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:None,table:None});}
+            Event::End(TagEnd::TableCell) if row.is_some()&&stack.is_empty()=>{row.as_mut().unwrap().push(current.take().ok_or("Missing cell")?.children);}
+            Event::End(TagEnd::TableHead|TagEnd::TableRow) if current.is_none()&&row.is_some()=>{let t=table.as_mut().ok_or("Missing table")?;let r=row.take().unwrap();if r.len()!=t.alignments.len()||t.rows.len()>=512{return Err("Table shape or row limit".into());}t.rows.push(r);}
+            Event::End(TagEnd::Table) if row.is_none()&&current.is_none()=>{let t=table.take().ok_or("Missing table")?;if t.rows.is_empty(){return Err("Empty table".into());}blocks.push(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:None,table:Some(t)});}
             Event::Start(Tag::List(start)) if current.is_none()&&list.is_none()&&alert.is_none()&&definition.is_none()=>{list_group+=1;list=Some(ListItem{group:list_group,start});}
-            Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone()});}
+            Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone(),table:None});}
             Event::End(TagEnd::Item) if in_item&&stack.is_empty()=>{let block=current.take().ok_or("Missing list item")?;if block.children.is_empty(){return Err("Empty list item".into());}blocks.push(block);in_item=false;}
             Event::End(TagEnd::List(_)) if list.is_some()&&!in_item&&current.is_none()=>{list=None;}
-            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![],list:None});},
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![],list:None}),
+            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![],list:None,table:None});},
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![],list:None,table:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
@@ -161,7 +173,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             other=>return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if list.is_some()||in_item||current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
+    if table.is_some()||row.is_some()||list.is_some()||in_item||current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
     if validate_references&&(references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label))){return Err("Missing or unused footnote definition".into());}
     Ok(RichDocument{title:title.into(),blocks,footnotes})
 }
@@ -234,6 +246,16 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
         for container in &block.containers[common..]{blocks.push(format!(":::{}",container.kind.name()));}
         active=block.containers.clone();
         let body=inline(&block.children,0)?;
+        if let Some(table)=&block.table{
+            let mut lines=Vec::new();
+            for (i,row) in table.rows.iter().enumerate(){
+                let cells=row.iter().map(|cell|inline(cell,0)).collect::<Result<Vec<_>,_>>()?;
+                if cells.iter().any(|c|c.contains('\n')){return Err("Multiline table cell".into());}
+                lines.push(format!("| {} |",cells.join(" | ")));
+                if i==0{let marks=table.alignments.iter().map(|a|match a.as_str(){"left"=>Ok(":---"),"right"=>Ok("---:"),"center"=>Ok(":---:"),"none"=>Ok("---"),_=>Err("Invalid alignment")}).collect::<Result<Vec<_>,_>>()?;lines.push(format!("| {} |",marks.join(" | ")));}
+            }
+            blocks.push(lines.join("\n"));previous_list=None;previous_group=None;continue;
+        }
         if let Some(item)=&block.list{
             if block.level.is_some()||block.alert.is_some()||body.contains('\n'){return Err("Unsupported list item".into());}
             let marker=item.start.map(|n|format!("{n}.")).unwrap_or("-".into());
@@ -281,7 +303,7 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None,containers:vec![],list:None}],footnotes:vec![]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None,containers:vec![],list:None,table:None}],footnotes:vec![]};
         assert!(serialise(&doc).is_err());
     }
 }
@@ -391,3 +413,5 @@ fn decode_caption(value:&str)->Result<String,String>{
 }
 
 #[cfg(test)]mod flat_list_tests{use super::*;#[test]fn flat_lists_roundtrip(){for body in ["- One\n- **Two**","3. First\n4. Second"]{let doc=parse("Test",body).unwrap();assert_eq!(doc.blocks.len(),2);assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}}}
+
+#[cfg(test)]mod table_tests{use super::*;#[test]fn table_roundtrip(){let d=parse("Test","| Name | Value |\n| :--- | ---: |\n| **A** | B |").unwrap();assert_eq!(d.blocks[0].table.as_ref().unwrap().rows.len(),2);assert_eq!(parse("Test",&serialise(&d).unwrap()).unwrap(),d);}}

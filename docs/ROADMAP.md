@@ -74,7 +74,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Markdown-aware code exclusion regression (CI 46271102375).
   - [x] Implementation: recursive component and image dependency snapshot with deterministic ordering and regression tests (verification pending).
   - [x] Implementation: approval actor/time and source/candidate hash binding; discovered dependency change gate (verification pending).
-  - [ ] Complete dependency closure validation and approval regression tests.
+  - [x] Implementation: final approval regression cases for identity, digest, duplicate approval, draft edits and withdrawal (verification pending).
+  - [ ] Complete dependency closure validation and runtime acceptance.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
   - [x] Private history browser compiles (CI 46268041689).
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
@@ -94,6 +95,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 ## Phase 4 — publishing and design (0.5)
 
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
+  - [x] Implementation: render active approved snapshots without reading working drafts; reject unsupported pinned dependencies (verification pending).
   - [x] Implementation: restricted semantic HTML renderer with escaping, link validation, CSP and regression tests (3d430e8; verification pending).
   - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
   - [ ] Verified asset resolution, theme integration, remaining block types, renderer execution and PDF acceptance.
@@ -115,7 +117,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: read-only interrupted stage inspection and artifact integrity classification (verification pending).
   - [x] Implementation: persistent private abort records, closed-stage guards and verified sealed-stage archive creation (verification pending).
   - [x] Implementation: publication plan approval identity and output profile validation (verification pending).
-  - [ ] Approved-source rendering provenance, authorised staff commit, committed archive lifecycle, archive verification/restore, recovery actions and failure injection tests.
+  - [x] Implementation: archive integrity inspection and approved-source HTML staging entry point (verification pending).
+  - [ ] Mandatory rendering provenance, authorised staff commit, committed archive lifecycle, archive restore, recovery actions and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.

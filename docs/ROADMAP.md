@@ -119,7 +119,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: publication plan approval identity and output profile validation (verification pending).
   - [x] Implementation: archive integrity inspection and approved-source HTML staging entry point (verification pending).
   - [x] Implementation: HTML provenance records, deterministic approved-source re-render verification and private readiness marker requiring verified archive (verification pending).
-  - [ ] Enforce readiness and revalidation at authorised staff commit, PDF provenance, committed archive lifecycle, archive restore, recovery actions and failure injection tests.
+  - [x] Implementation: first-time HTML staff commit with readiness revalidation, no-clobber distribution, durable reservation/completion records and read-only staff artifact inspection (verification pending).
+  - [ ] Existing-output replacement, PDF provenance, committed archive lifecycle, archive restore, interrupted commit recovery actions and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.

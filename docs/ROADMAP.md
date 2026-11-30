@@ -133,7 +133,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [x] Implementation: working-library dependency impact scan with explicit unresolved-document diagnostics (verification pending).
-  - [ ] Approved-publication impact analysis, batch rebuild and approval gate.
+  - [x] Implementation: committed-publication dependency comparison, presentation rebuild validation gate and private HTML rebuild planning (verification pending).
+  - [ ] Workspace-wide committed publication enumeration, PDF rebuild planning, mandatory gate integration and runtime acceptance.
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).

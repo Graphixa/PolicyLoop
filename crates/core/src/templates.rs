@@ -185,3 +185,24 @@ impl crate::locking::WriterGuard{
   ids.sort();Ok(ids)
  }
 }
+
+impl crate::locking::WriterGuard{
+ pub fn custom_template_snapshot(&self,id:&str)->io::Result<(CustomTemplate,[u8;32])>{
+  use sha2::{Digest,Sha256};use std::io::Read;
+  let path=self.custom_template_path(id)?;let m=std::fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>2*1024*1024{return Err(io::Error::other("Invalid template file"));}
+  let mut bytes=Vec::new();std::fs::File::open(path)?.take(2*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>2*1024*1024{return Err(io::Error::other("Template size limit"));}
+  let template:CustomTemplate=serde_json::from_slice(&bytes).map_err(io::Error::other)?;template.validate()?;
+  Ok((template,Sha256::digest(&bytes).into()))
+ }
+ pub fn replace_custom_template(&self,id:&str,expected:[u8;32],next:&CustomTemplate)->io::Result<()>{
+  use std::io::Write;next.validate()?;
+  if self.custom_template_snapshot(id)?.1!=expected{return Err(io::Error::other("Template changed externally"));}
+  let path=self.custom_template_path(id)?;
+  let mut file=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+  file.write_all(&serde_json::to_vec(next).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  if self.custom_template_snapshot(id)?.1!=expected{return Err(io::Error::other("Template changed externally"));}
+  file.persist(path).map_err(|e|e.error)?;Ok(())
+ }
+}

@@ -13,6 +13,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [themes,setThemes]=useState('');
  const [renderer,setRenderer]=useState('');
  const [preview,setPreview]=useState<{html:string;typst:string}|null>(null);
+ const [templateSnapshot,setTemplateSnapshot]=useState<{id:string;hash:number[]}|null>(null);
  const [templateIds,setTemplateIds]=useState<string[]>([]);
  const [template,setTemplate]=useState('clinical');
  const [templateName,setTemplateName]=useState('Clinical procedure');
@@ -52,6 +53,8 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button onClick={()=>void run(async()=>setTemplateIds(await invoke<string[]>('list_custom_templates')))}>List custom templates</button>
  {templateIds.length>0&&<label>Existing template <select value={templateIds.includes(template)?template:''} onChange={e=>setTemplate(e.target.value)}><option value="">Select template</option>{templateIds.map(id=><option key={id}>{id}</option>)}</select></label>}
  <label>Template ID <input value={template} onChange={e=>setTemplate(e.target.value)}/></label>
+ <button onClick={()=>void run(async()=>{if(!window.confirm('Load saved template into the template editor?'))return;const [saved,hash]=await invoke<[{name:string;body:string},number[]]>('custom_template_snapshot',{id:template});setTemplateName(saved.name);setBody(saved.body);setTemplateSnapshot({id:template,hash});})}>Load template for editing</button>
+ <button disabled={templateSnapshot?.id!==template} onClick={()=>void run(async()=>{if(!templateSnapshot||!window.confirm('Replace this template for future drafts? Existing documents are unchanged.'))return;await invoke('replace_custom_template',{id:template,expected:templateSnapshot.hash,next:{schema_version:1,name:templateName,body}});setTemplateSnapshot(null);setMessage('Template replaced.');})}>Save template changes</button>
  <label>Template name <input value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
  <label>Markdown body <textarea rows={6} value={body} onChange={e=>setBody(e.target.value)}/></label>
  <button onClick={()=>void run(async()=>{await invoke('create_custom_template',{id:template,template:{schema_version:1,name:templateName,body}});setMessage('Template created.');})}>Create custom template</button>

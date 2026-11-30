@@ -90,3 +90,5 @@ pub mod publication;
 
 pub mod theme;
 pub mod templates;
+
+pub mod render;

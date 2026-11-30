@@ -93,7 +93,11 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
+  - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
+  - [ ] Workspace theme persistence, renderer integration, visual token editor and PDF preview.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
+  - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
+  - [ ] Collection defaults, custom templates and desktop integration.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).

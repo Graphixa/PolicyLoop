@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use policyloop_core::{library::Entry, locking::WriterGuard, workspace::Workspace};
 use std::{path::Path, sync::Mutex};
+use tauri::Manager;
 #[derive(Default)]
 struct Session(Mutex<Option<ActiveWorkspace>>);
 struct ActiveWorkspace {
@@ -14,16 +15,18 @@ impl std::ops::Deref for ActiveWorkspace {
     }
 }
 impl ActiveWorkspace {
-    fn open(workspace: &Workspace) -> Result<Self, String> {
+    fn open(workspace: &Workspace, app: &tauri::AppHandle) -> Result<Self, String> {
         let guard = WriterGuard::acquire(workspace).map_err(|e| e.to_string())?;
-        let cache =
-            policyloop_core::index::LibraryCache::new(&workspace.roots.source.join("content"))
-                .map_err(|e| e.to_string())?;
+        let cache_dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
+        let cache = policyloop_core::index::LibraryCache::open(workspace, &cache_dir)
+            .map_err(|e| e.to_string())?;
         Ok(Self { guard, cache })
     }
 }
 #[tauri::command]
 fn open_workspace(
+    app: tauri::AppHandle,
     source: String,
     output: String,
     state: tauri::State<'_, Session>,
@@ -37,11 +40,12 @@ fn open_workspace(
     }
     let workspace =
         Workspace::open(Path::new(&source), Path::new(&output)).map_err(|e| e.to_string())?;
-    *session = Some(ActiveWorkspace::open(&workspace)?);
+    *session = Some(ActiveWorkspace::open(&workspace, &app)?);
     Ok(workspace.manifest.name)
 }
 #[tauri::command]
 fn initialise_workspace(
+    app: tauri::AppHandle,
     source: String,
     output: String,
     name: String,
@@ -56,7 +60,7 @@ fn initialise_workspace(
     }
     let workspace = Workspace::initialise(Path::new(&source), Path::new(&output), &name)
         .map_err(|e| e.to_string())?;
-    *session = Some(ActiveWorkspace::open(&workspace)?);
+    *session = Some(ActiveWorkspace::open(&workspace, &app)?);
     Ok(workspace.manifest.name)
 }
 #[tauri::command]

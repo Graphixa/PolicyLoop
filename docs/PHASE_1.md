@@ -39,3 +39,9 @@ A native Windows regression creates actual NTFS junctions without requiring symb
 ## P1-03 process termination
 
 The recovery suite now launches a real writer subprocess, waits for a ready marker and forcibly terminates it at two stable boundaries: after syncing a recovery record but before replacement, and after completing the replacement. In both cases a new process session can acquire the writer lock, read the expected draft bytes and classify the exact expected number of retained records. Published bytes remain unchanged. The Windows targeted regression and strict Clippy passed. The ignored helper test is invoked explicitly by this regression, not skipped coverage. This does not simulate power loss during rename or full-disk errors; those remain release failure-injection work.
+
+## P1-04 persistent index and watcher
+
+Desktop sessions now store the SQLite projection in Tauri's local app-cache directory, keyed by the canonical workspace path hash. Core validation rejects a cache root overlapping either private source or publication output. Startup validates the SQLite file and recreates corrupt derived data. The first scan always reconciles against authoritative Markdown; the index schema is recreated transactionally during rebuild. Native watcher events and the existing periodic fallback invalidate cached entries.
+
+The Windows regression proves an actual watcher receives an external edit, checks the stored SQLite title after closing the cache, deletes and corrupts the cache in separate reopen cycles, and verifies intact source/output. All 27 core tests passed, with the subprocess helper invoked by its parent regression; frontend recovery CI 46342492825/46342497883 is also green. Strict core and desktop Clippy passed. Together with the existing collection, metadata and stable-ID regressions, this closes P1-04. Search and document organisation UI remain P1-05.

@@ -56,10 +56,10 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Preview and explicitly restore recovery records with draft/record hash guards, retained history and simulated interrupted-write regression.
   - [x] Kill writer subprocesses before/after replacement and verify lock release, retained recovery records and unchanged publication bytes.
   - [ ] Crash recovery and resolution acceptance tests.
-- [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
+- [x] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
   - [x] SQLite projection rebuild regression and desktop watcher integration compile (CI 46267608267).
-  - [ ] Persistent cache and runtime watcher acceptance tests.
+  - [x] Persist the index in local app cache and verify restart, deleted/corrupt cache recovery and native watcher invalidation.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
 Gate: offline workspace survives restart, external edits and index deletion.
 

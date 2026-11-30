@@ -1,9 +1,11 @@
 //! Disposable SQLite projection; source files remain authoritative.
 use crate::library::Entry;
 use rusqlite::{params, Connection};
+use sha2::{Digest, Sha256};
+use std::{fs, io, path::Path};
 pub fn rebuild(db: &mut Connection, entries: &[Entry]) -> rusqlite::Result<()> {
     let tx = db.transaction()?;
-    tx.execute_batch("CREATE TABLE IF NOT EXISTS documents(path TEXT PRIMARY KEY,title TEXT NOT NULL,id TEXT,duplicate_id INTEGER NOT NULL); DELETE FROM documents;")?;
+    tx.execute_batch("DROP TABLE IF EXISTS documents; CREATE TABLE documents(path TEXT PRIMARY KEY,title TEXT NOT NULL,id TEXT,duplicate_id INTEGER NOT NULL);")?;
     for e in entries {
         tx.execute(
             "INSERT INTO documents VALUES (?1,?2,?3,?4)",
@@ -37,10 +39,30 @@ pub struct LibraryCache {
     last_scan: Option<std::time::Instant>,
 }
 impl LibraryCache {
-    pub fn new(root: &std::path::Path) -> rusqlite::Result<Self> {
+    /// The app supplies an existing local cache directory outside both workspace roots.
+    pub fn open(workspace: &crate::workspace::Workspace, cache_dir: &Path) -> io::Result<Self> {
+        let private = crate::WorkspaceRoots::open(&workspace.roots.source, cache_dir)?;
+        crate::WorkspaceRoots::open(&workspace.roots.output, cache_dir)?;
+        let key = Sha256::digest(private.source.as_os_str().as_encoded_bytes());
+        let path = private.output.join(format!("{key:x}.sqlite"));
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
+                return Err(io::Error::other("Invalid cache file"))
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        let mut db = Connection::open(&path).map_err(io::Error::other)?;
+        let healthy = db.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0));
+        if healthy.as_deref().ok() != Some("ok") {
+            drop(db);
+            fs::remove_file(&path)?;
+            db = Connection::open(&path).map_err(io::Error::other)?;
+        }
         Ok(Self {
-            db: Connection::open_in_memory()?,
-            monitor: crate::monitor::Monitor::start(root).ok(),
+            db,
+            monitor: crate::monitor::Monitor::start(&workspace.roots.source.join("content")).ok(),
             valid: false,
             last_scan: None,
         })
@@ -66,6 +88,67 @@ impl LibraryCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn persistent_cache_rebuilds_after_restart_deletion_corruption_and_external_edits() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        let local = temp.path().join("local-cache");
+        for path in [&source, &output, &local] {
+            fs::create_dir(path).unwrap();
+        }
+        let workspace = crate::workspace::Workspace::initialise(&source, &output, "Test").unwrap();
+        let guard = crate::locking::WriterGuard::acquire(&workspace).unwrap();
+        let document = source.join("content/policy.md");
+        fs::write(&document, "---\ntitle: Original\n---\nBody").unwrap();
+        let mut cache = LibraryCache::open(&workspace, &local).unwrap();
+        assert!(
+            cache.monitor.is_some(),
+            "Native watcher must start for this regression"
+        );
+        assert_eq!(cache.entries(&guard, false).unwrap()[0].title, "Original");
+        fs::write(&document, "---\ntitle: External edit\n---\nBody").unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if cache.entries(&guard, false).unwrap()[0].title == "External edit" {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "Watcher failed to invalidate cached entries"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        drop(cache);
+        let cache_file = fs::read_dir(&local)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let stored = Connection::open(&cache_file).unwrap();
+        assert_eq!(read_entries(&stored).unwrap()[0].title, "External edit");
+        drop(stored);
+        for corrupt in [false, true] {
+            if corrupt {
+                fs::write(&cache_file, "Not SQLite").unwrap();
+            } else {
+                fs::remove_file(&cache_file).unwrap();
+            }
+            let mut reopened = LibraryCache::open(&workspace, &local).unwrap();
+            assert_eq!(
+                reopened.entries(&guard, false).unwrap()[0].title,
+                "External edit"
+            );
+            assert_eq!(
+                fs::read_to_string(&document).unwrap(),
+                "---\ntitle: External edit\n---\nBody"
+            );
+        }
+        assert!(LibraryCache::open(&workspace, &source).is_err());
+        assert!(LibraryCache::open(&workspace, &output).is_err());
+        assert_eq!(fs::read_dir(output).unwrap().count(), 0);
+    }
     #[test]
     fn rebuild_removes_stale_entries() {
         let mut db = Connection::open_in_memory().unwrap();

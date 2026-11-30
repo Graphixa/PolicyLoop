@@ -67,7 +67,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   }
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("</aside>");}
-   if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" style=\"border-left: 3px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.alert_accent(kind),box_css(theme,&kind.label().to_ascii_lowercase(),true),kind.label(),kind.label()));}
+   if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" style=\"border-left: 3px solid {}; padding: 0.75em; margin: 1em 0;{}\" aria-label=\"{}\"><strong>{}</strong>",theme.alert_accent(kind),box_css(theme,&kind.label().to_ascii_lowercase(),true),kind.label(),kind.label()));}
    active_group=block.alert_group;
   }
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};

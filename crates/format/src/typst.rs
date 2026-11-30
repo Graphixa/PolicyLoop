@@ -62,8 +62,17 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if notes.insert(note.label.clone(),(index+1,content)).is_some(){return Err("Duplicate footnote".into());}
  }
  let mut active_group=None;
+ let mut active_list:Option<(u32,bool)>=None;
  let mut containers:Vec<crate::rich::Container>=Vec::new();
  for block in &doc.blocks{
+  let next_list=block.list.as_ref().map(|l|(l.group,l.start.is_some()));
+  if active_list!=next_list{
+   if active_list.is_some(){out.push_str(")\n\n");}
+   if let Some(item)=&block.list{if let Some(start)=item.start{out.push_str(&format!("#enum(start: {start}, "));}else{out.push_str("#list(");}}
+   active_list=next_list;
+  }
+  if block.list.is_some(){out.push_str(&format!("[{}], ",nodes(&block.children,0,assets,&notes,&mut seen)?));continue;}
+
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
   if common!=containers.len()||common!=block.containers.len(){
    if active_group.is_some(){out.push_str("]\n\n");active_group=None;}
@@ -80,6 +89,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
+ if active_list.is_some(){out.push_str(")\n\n");}
  if active_group.is_some(){out.push_str("]\n");}
  for _ in &containers{out.push_str("]\n");}
  if seen.len()!=notes.len(){return Err("Unused footnote".into());}

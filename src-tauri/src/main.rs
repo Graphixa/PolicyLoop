@@ -126,9 +126,129 @@ fn rename_document(from:String,to:String,expected:[u8;32],state:tauri::State<'_,
 fn import_document_asset(path:String,bytes:Vec<u8>,state:tauri::State<'_,Session>)->Result<String,String>{
  state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.import_document_asset(Path::new(&path),&bytes).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn metadata_diagnostics(path:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::collections::MetadataDiagnostic>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.document_metadata_diagnostics(Path::new(&path)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn published_reviews(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::review_dates::PublishedReviewEntry>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.published_review_dashboard(&today).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn published_reminders(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::review_dates::PublishedReviewEntry>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.published_review_reminders(&today).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn current_impact(state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::PublicationImpactReport>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.current_publication_impact().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn capture_candidate(path:String,number:u64,expected:[u8;32],actor:String,state:tauri::State<'_,Session>)->Result<[u8;32],String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.capture_approval_candidate(Path::new(&path),number,expected,&actor).and_then(|c|g.approval_candidate_digest(&c.id,number)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn candidate_digest(id:String,number:u64,state:tauri::State<'_,Session>)->Result<[u8;32],String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.approval_candidate_digest(&id,number).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn approve_candidate(id:String,number:u64,expected:[u8;32],actor:String,state:tauri::State<'_,Session>)->Result<policyloop_core::approval::FinalApproval,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.finalise_approval(&id,number,expected,&actor).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn withdraw_candidate(id:String,number:u64,actor:String,reason:String,state:tauri::State<'_,Session>)->Result<policyloop_core::approval::CandidateWithdrawal,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.withdraw_candidate(&id,number,&actor,&reason).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn supersede_candidate(id:String,number:u64,successor:u64,actor:String,state:tauri::State<'_,Session>)->Result<policyloop_core::approval::CandidateSupersession,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.supersede_candidate(&id,number,successor,&actor).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn list_themes(state:tauri::State<'_,Session>)->Result<std::collections::BTreeMap<String,policyloop_core::theme::Theme>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.load_themes().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_theme(id:String,yaml:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ policyloop_core::theme::Theme::parse(&yaml).and_then(|t|g.create_theme(&id,t)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn theme_digest(id:String,state:tauri::State<'_,Session>)->Result<[u8;32],String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.theme_digest(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn replace_theme(id:String,expected:[u8;32],yaml:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ policyloop_core::theme::Theme::parse(&yaml).and_then(|t|g.replace_theme(&id,expected,t)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn draft_preview(path:String,theme:String,state:tauri::State<'_,Session>)->Result<policyloop_core::render::Preview,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.preview_document(Path::new(&path),&theme).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn draft_pdf(path:String,theme:String,executable:String,state:tauri::State<'_,Session>)->Result<Vec<u8>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.compile_draft_pdf(Path::new(&path),&theme,Path::new(&executable)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_custom_template(id:String,template:policyloop_core::templates::CustomTemplate,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.create_custom_template(&id,&template).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_custom_draft(path:String,template:String,id:String,title:String,collection:String,fields:std::collections::BTreeMap<String,String>,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.create_custom_draft(Path::new(&path),&template,&id,&title,&collection,&fields).map(Snapshot::from).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_profile(profile:policyloop_core::publication::OutputProfile,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.create_output_profile(&profile).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn read_profile(name:String,state:tauri::State<'_,Session>)->Result<policyloop_core::publication::OutputProfile,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.output_profile(&name).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn replace_profile(expected:policyloop_core::publication::OutputProfile,next:policyloop_core::publication::OutputProfile,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.replace_unused_output_profile(&expected,&next).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn create_automation(yaml:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ policyloop_core::automation::Automation::parse(&yaml).and_then(|a|g.create_automation(&a)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn automation_plan(id:String,trigger:policyloop_core::automation::Trigger,state:tauri::State<'_,Session>)->Result<Vec<String>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.load_automation(&id).and_then(|a|a.dry_run(trigger).map(|v|v.iter().map(|x|format!("{x:?}")).collect())).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn automation_run(id:String,key:String,trigger:policyloop_core::automation::Trigger,today:String,state:tauri::State<'_,Session>)->Result<policyloop_core::automation::RunOutcome,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.execute_builtin_automation(&id,&key,trigger,&today).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn automation_inspect(id:String,key:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::automation::AttemptInspection>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.inspect_automation_run(&id,&key).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

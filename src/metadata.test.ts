@@ -25,3 +25,9 @@ it('quotes values that would otherwise be interpreted as YAML numbers or boolean
  const source='---\ntitle: Old\n---\nBody';
  expect(metadataFields(updateMetadata(source,'title','true'))).toEqual([['title','true']]);
 });
+
+it('adds a field without normalising existing YAML',()=>{
+ const source='---\r\ntitle: Old # comment\r\ncustom: [a,b]\r\n---\r\nBody';
+ expect(updateMetadata(source,'owner','Team')).toBe(source.replace('\r\n---\r\n','\r\n"owner": "Team"\r\n---\r\n'));
+});
+it('rejects adding fields to flow mappings',()=>expect(()=>updateMetadata('---\n{title: Old}\n---\nBody','owner','Team')).toThrow());

@@ -30,9 +30,12 @@ export function updateMetadata(source:string,field:string,value:string):string{
   if(checked.parts.body!==parts.body||checked.doc.get(field)!==value)throw new Error('Metadata replacement verification failed');
   return next;
  }
- doc.set(field,value);
+ if(doc.has(field))throw new Error('Existing scalar has no safe replacement range');
+ if(!isMap(doc.contents)||doc.contents.flow)throw new Error('Adding fields to flow mappings requires source mode');
  const eol=parts.frontmatter.startsWith('---\r\n')?'\r\n':'\n';
- const next='---'+eol+doc.toString().replace(/\r?\n/g,eol)+'---'+eol+parts.body;
- if(splitSource(next).body!==parts.body)throw new Error('Body preservation check failed');
+ const closing=parts.frontmatter.lastIndexOf('\n---')+1;
+ const next=source.slice(0,closing)+JSON.stringify(field)+': '+JSON.stringify(value)+eol+source.slice(closing);
+ const checked=parse(next);
+ if(checked.parts.body!==parts.body||checked.doc.get(field)!==value)throw new Error('Metadata insertion verification failed');
  return next;
 }

@@ -57,6 +57,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: experimental TypeScript rich semantic projection and rejection tests (48bf3d6; verification pending).
   - [x] Implementation: Visual-entry preflight compares eligible source with Tiptap serialisation and rejects normalising transitions; regression fixtures added (verification pending).
   - [x] Implementation: preserve original body bytes on unchanged visual apply, with regression cases (verification pending).
+  - [x] Implementation: failed standalone file imports retain the current workspace save target (verification pending).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: structured source table builder and imported image insertion with description, bounded dimensions, escaping and regression cases (verification pending; in-place visual editing outstanding).
@@ -103,6 +104,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: scalar metadata editing alongside preserved non-string fields, protected replacement checks, CRLF and no-op preservation, regression cases (verification pending).
   - [x] Implementation: range-based existing scalar replacement with unrelated YAML byte preservation and regression cases (verification pending).
   - [x] Implementation: field-specific accessible edit labels and input length constraints in metadata controls (verification pending).
+  - [x] Implementation: append new metadata fields without rewriting existing block YAML; reject flow mapping insertion and add regression cases (verification pending).
   - [ ] Desktop metadata form and accessibility acceptance.
 Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
 

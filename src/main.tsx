@@ -64,10 +64,10 @@ function App() {
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual||workspaceBusy} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;
         if (dirty && !window.confirm('Discard unsaved editor changes?')) return;
-        // Standalone imports are not associated with a workspace save target.
-        window.dispatchEvent(new Event('policyloop-detach'));
         if (file.size > 1024 * 1024) {setError('File exceeds 1 MiB spike limit.'); return;}
-        try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setBaseline(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
+        try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+          // Detach only after a successful read, so failed imports retain the save target.
+          window.dispatchEvent(new Event('policyloop-detach')); setSource(next); setBaseline(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
       }}/></label>
       <button disabled={visual||workspaceBusy} onClick={() => {
         try { const doc = splitSource(source); assertVisualEntry(doc.body); setError(''); setVisual(true); } catch(e) {setError(String(e));}

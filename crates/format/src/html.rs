@@ -25,6 +25,7 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
    }
    Inline::Image{destination,title,children}=>{
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
+    crate::raster::dimensions(bytes)?;
     let mime=crate::raster::mime(bytes)?;
     let mut alt=String::new();
     for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}

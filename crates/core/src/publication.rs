@@ -971,3 +971,36 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Select current transactions by committed replacement lineage, never timestamps.
+ pub fn current_publications(&self)->io::Result<Vec<String>>{
+  use std::{fs,collections::{BTreeSet,BTreeMap}};
+  let root=self.source.join("publications");let m=fs::symlink_metadata(&root)?;
+  if !m.is_dir()||m.file_type().is_symlink()||fs::canonicalize(&root)?!=root{return Err(io::Error::other("Invalid publication directory"));}
+  let mut ids=BTreeSet::new();
+  for (i,item) in fs::read_dir(&root)?.enumerate(){if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}let item=item?;if let Some(id)=item.file_name().to_str().and_then(|n|n.strip_suffix(".committed.json")){self.committed_publication(id)?;ids.insert(id.to_owned());}}
+  if ids.len()>1000{return Err(io::Error::other("Publication count limit"));}
+  let mut successors=BTreeMap::new();
+  for id in &ids{match fs::symlink_metadata(root.join(format!("{id}.replacement.json"))){Ok(_)=>{let r=self.replacement_reservation(id)?;if !ids.contains(&r.previous)||successors.insert(r.previous,id.clone()).is_some(){return Err(io::Error::other("Ambiguous publication lineage"));}},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}}
+  for id in &ids{let mut seen=BTreeSet::new();let mut cursor=id;while let Some(next)=successors.get(cursor){if !seen.insert(cursor){return Err(io::Error::other("Publication lineage cycle"));}cursor=next;}}
+  let mut names=BTreeSet::new();let mut current=Vec::new();
+  for id in ids.iter().filter(|id|!successors.contains_key(*id)){for entry in self.committed_publication(id)?.manifest.entries{if !names.insert(entry.output_name.to_ascii_lowercase()){return Err(io::Error::other("Overlapping current publications"));}}current.push(id.clone());}
+  Ok(current)
+ }
+ pub fn current_publication_impact(&self)->io::Result<Vec<PublicationImpactReport>>{
+  self.current_publications()?.into_iter().map(|id|{let (artifacts,error)=match self.publication_dependency_impact(&id){Ok(a)=>(a,None),Err(e)=>(Vec::new(),Some(e.to_string()))};Ok(PublicationImpactReport{transaction_id:id,artifacts,error})}).collect()
+ }
+ /// Configuration changes are deliberately blocked once a profile has committed output.
+ pub fn replace_unused_output_profile(&self,expected:&OutputProfile,next:&OutputProfile)->io::Result<()>{
+  use std::{fs,io::Write};expected.validate()?;next.validate()?;
+  if expected.name!=next.name{return Err(io::Error::other("Profile rename unsupported"));}
+  let current=self.output_profile(&expected.name)?;
+  if serde_json::to_vec(&current).map_err(io::Error::other)?!=serde_json::to_vec(expected).map_err(io::Error::other)?{return Err(io::Error::other("Profile changed"));}
+  let root=self.source.join("publications");
+  for (i,item) in fs::read_dir(&root)?.enumerate(){if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}let item=item?;if let Some(id)=item.file_name().to_str().and_then(|n|n.strip_suffix(".prepared.json")){if self.prepared_publication(id)?.manifest.profile.eq_ignore_ascii_case(&expected.name){return Err(io::Error::other("Profile has publication history"));}}}
+  let mut temp=tempfile::NamedTempFile::new_in(&root)?;temp.write_all(&serde_json::to_vec(next).map_err(io::Error::other)?)?;temp.as_file().sync_all()?;
+  if serde_json::to_vec(&self.output_profile(&expected.name)?).map_err(io::Error::other)?!=serde_json::to_vec(expected).map_err(io::Error::other)?{return Err(io::Error::other("Profile changed"));}
+  temp.persist(root.join(format!("profile-{}.json",expected.name.to_ascii_lowercase()))).map_err(|e|e.error)?;Ok(())
+ }
+}

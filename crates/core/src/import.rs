@@ -108,3 +108,38 @@ mod media_tests{
   }
   Ok(())
  }
+
+ /// Bind acceptance to the exact reviewed conversion, including media bytes.
+ pub fn conversion_digest(review:&ConversionReview)->io::Result<[u8;32]>{
+  if review.markdown.len()>4*1024*1024||review.assets.len()>128||review.assets.iter().any(|a|a.bytes.len()>4*1024*1024)||review.assets.iter().map(|a|a.bytes.len()).sum::<usize>()>16*1024*1024{return Err(io::Error::other("Conversion review size limit"));}
+  validate_conversion_images(review)?;
+  Ok(Sha256::digest(serde_json::to_vec(review).map_err(io::Error::other)?).into())
+ }
+ impl crate::locking::WriterGuard{
+  /// Accept reviewed media and return rewritten Markdown for a new draft.
+  /// Only simple inline image syntax is accepted; unsupported syntax fails closed.
+  pub fn accept_conversion_media(&self,review:&ConversionReview,expected:[u8;32],document:&Path)->io::Result<String>{
+   use pulldown_cmark::{Parser,Event,Tag};
+   if conversion_digest(review)?!=expected{return Err(io::Error::other("Conversion review changed"));}
+   if document.extension().and_then(|s|s.to_str())!=Some("md")||document.components().any(|c|!matches!(c,std::path::Component::Normal(_))){return Err(io::Error::other("Invalid draft path"));}
+   let mut edits=Vec::new();
+   for (event,range) in Parser::new(&review.markdown).into_offset_iter(){
+    if let Event::Start(Tag::Image{dest_url,..})=event{
+     let raw=&review.markdown[range.clone()];
+     let path=dest_url.strip_prefix("media/").ok_or_else(||io::Error::other("Invalid media reference"))?;
+     let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing media"))?;
+     let marker=format!("]({})",dest_url);
+     if !raw.starts_with("![")||!raw.ends_with(&marker)||raw.matches(&marker).count()!=1{return Err(io::Error::other("Unsupported image syntax; manual review required"));}
+     let start=range.end-marker.len()+2;
+     edits.push((start,start+dest_url.len(),asset));
+    }
+   }
+   let mut markdown=review.markdown.clone();
+   for (start,end,asset) in edits.into_iter().rev(){
+    let stored=self.import_asset(&asset.bytes)?;
+    let name=stored.file_name().and_then(|s|s.to_str()).ok_or_else(||io::Error::other("Invalid stored asset"))?;
+    markdown.replace_range(start..end,&format!("{}assets/{name}","../".repeat(document.components().count())));
+   }
+   Ok(markdown)
+  }
+ }

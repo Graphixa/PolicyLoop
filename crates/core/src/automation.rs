@@ -184,7 +184,7 @@ impl crate::locking::WriterGuard{
      ("validation.txt",format!("Validated {} documents\n",entries.len()).into_bytes())
     },
     Action::ExportRegister=>("register.csv",crate::register::csv(&self.list_documents()?).into_bytes()),
-    Action::ReviewReminder=>("reminders.json",serde_json::to_vec_pretty(&self.review_reminders(today)?).map_err(io::Error::other)?)
+    Action::ReviewReminder=>("reminders.json",serde_json::to_vec_pretty(&serde_json::json!({"working":self.review_reminders(today)?,"published":self.published_review_reminders(today)?})).map_err(io::Error::other)?)
    };
    if bytes.len()>16*1024*1024{return Err(io::Error::other("Automation report size limit"));}
    let path=dir.join(name);
@@ -248,5 +248,11 @@ impl crate::locking::WriterGuard{
    }else if reserved{out.push(AttemptInspection{attempt,state:AttemptState::Interrupted});}
   }
   Ok(out)
+ }
+}
+
+impl crate::locking::WriterGuard{
+ pub fn inspect_builtin_attempts(&self,id:&str,key:&str,today:&str)->io::Result<Vec<AttemptInspection>>{
+  self.review_dashboard(today)?;self.inspect_automation_run(id,&format!("{key}-{today}"))
  }
 }

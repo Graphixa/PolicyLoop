@@ -19,12 +19,16 @@ export function OperationsPanel({open,disabled,run}:{open:boolean;disabled:boole
  <label>Run key <input value={key} onChange={e=>setKey(e.target.value)}/></label>
  <button onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('automation_plan',{id,trigger}),null,2)))}>Dry run</button>
  <button disabled={!key.trim()} onClick={()=>void run(async()=>{if(!window.confirm('Execute this local automation?'))return;setResult(JSON.stringify(await invoke('automation_run',{id,key,trigger,today:today()}),null,2));})}>Run automation</button>
- <button disabled={!key.trim()} onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('automation_inspect',{id,key}),null,2)))}>Inspect attempts</button>
+ <button disabled={!key.trim()} onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('inspect_builtin_attempts',{id,key,today:today()}),null,2)))}>Inspect today's attempts</button>
+ <button disabled={!key.trim()} onClick={()=>void run(async()=>{if(!window.confirm('Retry this dated run within its configured retry limit? Interrupted attempts remain blocked.'))return;setResult(JSON.stringify(await invoke('automation_run',{id,key,trigger,today:today()}),null,2));})}>Retry dated run</button>
+ <button onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('published_reminders',{today:today()}),null,2)))}>Published review reminders</button>
  </fieldset>}
  <fieldset disabled={disabled}><legend>Portable backup</legend>
  <label>Backup directory <input value={backup} onChange={e=>setBackup(e.target.value)}/></label>
  {open&&<button disabled={!backup.trim()} onClick={()=>void run(async()=>{if(!window.confirm('Export private workspace data to a new backup directory?'))return;const m=await invoke<{entries:unknown[]}>('backup_workspace',{destination:backup});setResult('Exported '+m.entries.length+' files.');})}>Export backup</button>}
  <button disabled={!backup.trim()} onClick={()=>void run(async()=>setResult('Verified '+await invoke<number>('verify_backup',{path:backup})+' files.'))}>Verify backup</button>
+ <button disabled={!backup.trim()} onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('backup_inspection',{path:backup}))))}>Inspect backup state</button>
+ <button disabled={!backup.trim()} onClick={()=>void run(async()=>{if(!window.confirm('Verify and finalise an interrupted export with a complete manifest?'))return;await invoke('backup_reconcile',{path:backup});setResult('Backup reconciled.');})}>Reconcile complete interrupted export</button>
  {!open&&<><label>New private directory <input value={destination} onChange={e=>setDestination(e.target.value)}/></label><label>Separate staff directory <input value={staff} onChange={e=>setStaff(e.target.value)}/></label><button disabled={!backup||!destination||!staff} onClick={()=>void run(async()=>{if(!window.confirm('Restore into a new private directory? Staff output will not be restored.'))return;await invoke('restore_backup',{backup,destination,staff});setResult('Restored. Open the new workspace explicitly.');})}>Restore backup</button></>}
  </fieldset>
  {result&&<pre role="status">{result}</pre>}

@@ -195,3 +195,15 @@ pub fn inspect_backup(root:&Path)->io::Result<BackupInspection>{
  }
  Ok(match BackupManifest::load(root).and_then(|m|m.verify_complete(root)){Ok(())=>BackupInspection::Verified,Err(_)=>BackupInspection::Invalid})
 }
+
+ /// Finish only an already complete interrupted export. Never copy or delete
+ /// payload files, and restore the incomplete marker if verification fails.
+ pub fn reconcile_backup(root:&Path)->io::Result<()>{
+  use std::fs;
+  if inspect_backup(root)?!=BackupInspection::Incomplete{return Err(io::Error::other("Backup is not marked incomplete"));}
+  let manifest=BackupManifest::load(root)?;manifest.verify(root)?;
+  let marker=root.join(".backup-incomplete");
+  fs::remove_file(&marker)?;
+  if let Err(e)=manifest.verify_complete(root){fs::OpenOptions::new().write(true).create_new(true).open(marker)?.sync_all()?;return Err(e);}
+  Ok(())
+ }

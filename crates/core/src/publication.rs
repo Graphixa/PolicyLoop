@@ -1434,3 +1434,19 @@ impl crate::locking::WriterGuard{
   staged.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ pub fn list_output_profiles(&self)->io::Result<Vec<OutputProfile>>{
+  let root=self.source.join("publications");let mut out=Vec::new();
+  for (i,item) in std::fs::read_dir(root)?.enumerate(){if i>=20000{return Err(io::Error::other("Profile enumeration limit"));}let item=item?;
+   if let Some(name)=item.file_name().to_str().and_then(|n|n.strip_prefix("profile-")).and_then(|n|n.strip_suffix(".json")){out.push(self.output_profile(name)?);}
+  }out.sort_by(|a,b|a.name.cmp(&b.name));Ok(out)
+ }
+ /// Create a successor configuration without altering historical profiles.
+ pub fn fork_output_profile(&self,expected:&OutputProfile,next:&OutputProfile)->io::Result<()>{
+  expected.validate()?;next.validate()?;
+  if expected.name.eq_ignore_ascii_case(&next.name){return Err(io::Error::other("Successor requires a distinct profile name"));}
+  if serde_json::to_vec(&self.output_profile(&expected.name)?).map_err(io::Error::other)?!=serde_json::to_vec(expected).map_err(io::Error::other)?{return Err(io::Error::other("Original profile changed"));}
+  self.create_output_profile(next)
+ }
+}

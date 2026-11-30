@@ -106,6 +106,7 @@ mod media_tests{
     let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing extracted image"))?;
     let hash:[u8;32]=Sha256::digest(&asset.bytes).into();
     if hash!=asset.hash{return Err(io::Error::other("Extracted image hash mismatch"));}
+    policyloop_format::raster::dimensions(&asset.bytes).map_err(io::Error::other)?;
    }
   }
   Ok(())
@@ -130,9 +131,10 @@ mod media_tests{
      let raw=&review.markdown[range.clone()];
      let path=dest_url.strip_prefix("media/").ok_or_else(||io::Error::other("Invalid media reference"))?;
      let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing media"))?;
-     let marker=format!("]({})",dest_url);
-     if !raw.starts_with("![")||!raw.ends_with(&marker)||raw.matches(&marker).count()!=1{return Err(io::Error::other("Unsupported image syntax; manual review required"));}
-     let start=range.end-marker.len()+2;
+     let plain=format!("]({})",dest_url);let angled=format!("](<{}>)",dest_url);
+     let (marker,prefix)=if raw.ends_with(&plain){(plain,2)}else if raw.ends_with(&angled){(angled,3)}else{return Err(io::Error::other("Unsupported image syntax; manual review required"));};
+     if !raw.starts_with("![")||raw.matches(&marker).count()!=1{return Err(io::Error::other("Ambiguous image syntax"));}
+     let start=range.end-marker.len()+prefix;
      edits.push((start,start+dest_url.len(),asset));
     }
    }

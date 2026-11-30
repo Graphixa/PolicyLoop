@@ -26,6 +26,8 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [fields,setFields]=useState('{}');
  const [profile,setProfile]=useState<Profile>({schema_version:1,name:'staff',pdf:true,html:false});
  const [expected,setExpected]=useState<Profile|null>(null);
+ const [profiles,setProfiles]=useState<Profile[]>([]);
+ const [successor,setSuccessor]=useState('');
  const [message,setMessage]=useState('');
  return <details><summary>Private configuration</summary>
  <fieldset disabled={disabled}><legend>Themes and saved-draft previews</legend>
@@ -71,6 +73,10 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button disabled={dirty||!path||!id||!title||!collection} onClick={()=>void run(async()=>{await invoke('create_default_draft',{path,id,title,collection,fields:JSON.parse(fields)});await refresh();setMessage('Private draft created from collection default.');})}>Create draft from collection default</button>
  </fieldset>
  <fieldset disabled={disabled}><legend>Output profiles</legend>
+ <button onClick={()=>void run(async()=>setProfiles(await invoke<Profile[]>('list_profiles')))}>List profiles</button>
+ <label>Saved profile <select value="" onChange={e=>{const p=profiles.find(p=>p.name===e.target.value);if(p){setProfile(p);setExpected(p);}}}><option value="">Select profile</option>{profiles.map(p=><option key={p.name}>{p.name}</option>)}</select></label>
+ <label>Successor name <input value={successor} onChange={e=>setSuccessor(e.target.value)}/></label>
+ <button disabled={!expected||!successor||(!profile.pdf&&!profile.html)} onClick={()=>void run(async()=>{if(!expected||!window.confirm('Create a separate successor configuration? Existing publications are unchanged.'))return;await invoke('fork_profile',{expected,next:{...profile,name:successor}});setMessage('Successor created. No staff publication migrated.');})}>Create successor profile</button>
  <label>Profile name <input value={profile.name} onChange={e=>{setProfile({...profile,name:e.target.value});setExpected(null);}}/></label>
  <label><input type="checkbox" checked={profile.pdf} onChange={e=>setProfile({...profile,pdf:e.target.checked})}/> PDF</label>
  <label><input type="checkbox" checked={profile.html} onChange={e=>setProfile({...profile,html:e.target.checked})}/> HTML</label>

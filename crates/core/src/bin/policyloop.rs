@@ -2,9 +2,17 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"=>4,"automation-inspect"=>5,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"=>4,"automation-inspect"=>5,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
+ if command=="convert-docx"{
+  use std::io::Read;
+  let path=PathBuf::from(&args[1]);let meta=std::fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>32*1024*1024{return Err(io::Error::other("Invalid DOCX input"));}
+  let mut bytes=Vec::new();std::fs::File::open(path)?.take(32*1024*1024+1).read_to_end(&mut bytes)?;
+  let review=policyloop_core::import::convert_docx(&bytes,&PathBuf::from(&args[2]))?;
+  serde_json::to_writer_pretty(&mut *out,&review).map_err(io::Error::other)?;writeln!(out)?;return Ok(());
+ }
  if command=="verify-backup"{
   let root=PathBuf::from(&args[1]);let manifest=backup::BackupManifest::load(&root)?;manifest.verify_complete(&root)?;
   writeln!(out,"Verified {} files",manifest.entries.len())?;return Ok(());
@@ -47,6 +55,13 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
   let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid automation ID"))?;
   let key=args[4].to_str().ok_or_else(||io::Error::other("Invalid run key"))?;
   serde_json::to_writer_pretty(&mut *out,&guard.inspect_automation_run(id,key)?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());
+ }
+ if command=="build-approved-pdf"{
+  let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid document ID"))?;
+  let revision=args[4].to_str().and_then(|s|s.parse::<u64>().ok()).filter(|n|*n>0).ok_or_else(||io::Error::other("Invalid revision"))?;
+  let theme=args[5].to_str().ok_or_else(||io::Error::other("Invalid theme"))?;
+  let bytes=guard.compile_approved_pdf(id,revision,theme,&PathBuf::from(&args[6]))?;
+  out.write_all(&bytes)?;return Ok(());
  }
  if command=="build-preview"{
   let theme=args[4].to_str().ok_or_else(||io::Error::other("Invalid theme"))?;

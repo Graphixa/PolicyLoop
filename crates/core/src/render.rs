@@ -1,0 +1,43 @@
+//! Private draft previews. Rendering is not approval or publication.
+use crate::{locking::WriterGuard,theme::resolve_theme};
+use policyloop_format::{presentation::Presentation,rich};
+use std::{io,path::Path};
+#[derive(Debug,serde::Serialize)]
+pub struct Preview{pub source_hash:[u8;32],pub html:String,pub typst:String}
+impl WriterGuard{
+ pub fn preview_document(&self,path:&Path,theme:&str)->io::Result<Preview>{
+  let snapshot=self.read_document(path)?;
+  let title=crate::library::metadata_field(&snapshot.text,"title").ok_or_else(||io::Error::other("Missing title"))?;
+  let mut lines=snapshot.text.split_inclusive('\n');
+  if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
+  let mut closed=false;
+  for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
+  if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
+  let body:String=lines.collect();
+  let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
+  let tokens=resolve_theme(theme,&self.load_themes()?)?;
+  let settings=Presentation{
+   brand:tokens.brand.ok_or_else(||io::Error::other("Missing brand"))?,
+   accent:tokens.accent.ok_or_else(||io::Error::other("Missing accent"))?,
+   body_size:tokens.body_size.ok_or_else(||io::Error::other("Missing body size"))?,
+   heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
+  };
+  Ok(Preview{source_hash:snapshot.hash,html:policyloop_format::html::render_with_theme(&doc,&settings).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_theme(&doc,&settings).map_err(io::Error::other)?})
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn preview_preserves_source_and_staff_folder(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let theme=crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Example\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18").unwrap();
+  g.create_theme("base",theme).unwrap();
+  let path=Path::new("a.md");let source="---\ntitle: Example\n---\n\n**Text**";
+  let saved=g.create_document(path,source).unwrap();
+  let preview=g.preview_document(path,"base").unwrap();
+  assert_eq!(preview.source_hash,saved.hash);assert!(preview.html.contains("<strong>Text</strong>"));
+  assert_eq!(g.read_document(path).unwrap().text,source);assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}

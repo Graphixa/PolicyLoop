@@ -6,6 +6,7 @@ import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
 import { assertRoundTrip } from './roundtrip';
+import { MetadataPanel } from './MetadataPanel';
 import { WorkspacePanel } from './WorkspacePanel';
 
 const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDescribe the purpose of this policy.\n\n## Scope\n\nDescribe who this policy applies to.\n';
@@ -41,9 +42,10 @@ function App() {
   const dirty = source !== baseline;
   useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty || visual){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty,visual]);
   return <main>
-    <header><h1>PolicyLoop</h1><span>Phase 0 · Authoring spike</span></header>
-    <p>Experimental editor. Experimental workspace writes; no approval or publication. Use synthetic documents only.</p>
+    <header><h1>PolicyLoop</h1><span>Pre-alpha · Local workspace</span></header>
+    <p>Experimental authoring, governance and publication controls. Use synthetic documents only; runtime acceptance is pending.</p>
     <WorkspacePanel disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
+    <MetadataPanel source={source} disabled={visual} onChange={setSource}/>
     <nav className="toolbar">
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;

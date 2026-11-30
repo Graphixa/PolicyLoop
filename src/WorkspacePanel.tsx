@@ -23,6 +23,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [summary,setSummary]=useState('');
   const [history,setHistory]=useState<{number:number;summary:string;source:string}[]>([]);
   const [newPath, setNewPath] = useState('');
+  const [renamePath,setRenamePath]=useState('');
   useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
@@ -57,6 +58,12 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);setHistory([]);setComparison(null);onRead(text);}}/>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
+      <label>Rename document (same directory) <input value={renamePath} onChange={e=>setRenamePath(e.target.value)}/></label>
+      <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
+        if(!active||!window.confirm('Rename the saved document? Existing destination files will not be overwritten.'))return;
+        const saved=await invoke<Snapshot>('rename_document',{from:active.path,to:renamePath,expected:active.hash});
+        setActive({path:renamePath,hash:saved.hash});setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
+      })}>Rename saved document</button>
       <label>Revision summary <input value={summary} onChange={e=>setSummary(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!summary.trim()} onClick={()=>void run(async()=>{if(!active)return;await invoke('checkpoint_document',{path:active.path,expected:active.hash,summary});setSummary('');setHistory([]);setComparison(null);})}>Create private checkpoint</button>
       <button disabled={busy||disabled||!active||!entries.find(e=>e.path===active.path)?.id} onClick={()=>void run(async()=>{const id=entries.find(e=>e.path===active?.path)?.id;if(id)setHistory(await invoke('list_revisions',{id}));})}>View revision history</button>

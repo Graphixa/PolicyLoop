@@ -71,6 +71,13 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    if let Some(item)=&block.list{if let Some(start)=item.start{out.push_str(&format!("#enum(start: {start}, "));}else{out.push_str("#list(");}}
    active_list=next_list;
   }
+  if let Some(t)=&block.table{
+   if t.alignments.is_empty()||t.alignments.len()>32||t.rows.is_empty()||t.rows.len()>512{return Err("Invalid table shape".into());}
+   let align=t.alignments.iter().map(|a|match a.as_str(){"left"|"none"=>Ok("left"),"center"=>Ok("center"),"right"=>Ok("right"),_=>Err("Invalid alignment")}).collect::<Result<Vec<_>,_>>()?;
+   out.push_str(&format!("#table(columns: {}, align: ({} ,), table.header(",t.alignments.len(),align.join(", ")));
+   for (i,row) in t.rows.iter().enumerate(){if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}for cell in row{out.push_str(&format!("[{}], ",nodes(cell,0,assets,&notes,&mut seen)?));}if i==0{out.push_str("), ");}}
+   out.push_str(")\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;
+  }
   if block.list.is_some(){out.push_str(&format!("[{}], ",nodes(&block.children,0,assets,&notes,&mut seen)?));continue;}
 
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();

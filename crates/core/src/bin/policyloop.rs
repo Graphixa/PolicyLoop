@@ -1,9 +1,9 @@
-//! Local CLI. Publication remains disabled until approval integration.
+//! Local CLI. Explicit first-time approved HTML publication only.
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"=>4,"automation-inspect"=>5,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="verify-backup"{
   let root=PathBuf::from(&args[1]);let manifest=backup::BackupManifest::load(&root)?;manifest.verify_complete(&root)?;
@@ -32,6 +32,21 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
    writeln!(out,"Automation succeeded")?;
   }
   return Ok(());
+ }
+ if matches!(command,"publish-new"|"publish-resume"|"publish-inspect"){
+  let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid transaction ID"))?;
+  match command{
+   "publish-new"=>{guard.commit_new_html_publication(id)?;writeln!(out,"Publication committed")?;},
+   "publish-resume"=>{guard.resume_new_html_publication(id)?;writeln!(out,"Publication recovered")?;},
+   "publish-inspect"=>{serde_json::to_writer_pretty(&mut *out,&guard.inspect_staff_publication(id)?).map_err(io::Error::other)?;writeln!(out)?;},
+   _=>unreachable!()
+  }
+  return Ok(());
+ }
+ if command=="automation-inspect"{
+  let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid automation ID"))?;
+  let key=args[4].to_str().ok_or_else(||io::Error::other("Invalid run key"))?;
+  serde_json::to_writer_pretty(&mut *out,&guard.inspect_automation_run(id,key)?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());
  }
  if command=="build-preview"{
   let theme=args[4].to_str().ok_or_else(||io::Error::other("Invalid theme"))?;

@@ -5,6 +5,8 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 ## Phase 0 — feasibility (gate before product scaffolding)
 
 - [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
+  - [x] Capture npm and Cargo lockfiles from green CI and verify locked frontend and Rust tests locally on Windows.
+  - [ ] Verify updated locked CI and finish the dependency and distribution licence review.
 - [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
 - [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
 - [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.

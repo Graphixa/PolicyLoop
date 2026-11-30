@@ -12,7 +12,7 @@ jobs:
           node-version: '22.16.0'
       - run: npm install --global npm@10.9.2
       - run: node --version && npm --version
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm ls --all --json > npm-dependency-tree.json
       - uses: actions/upload-artifact@v4
         with:
@@ -31,12 +31,12 @@ jobs:
           node-version: '22.16.0'
       - run: npm install --global npm@10.9.2
       - run: node --version && npm --version
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: node scripts/generate-spike-icon.mjs
       - run: rustc --version && cargo --version
-      - run: cargo test --manifest-path crates/core/Cargo.toml
-      - run: cargo check --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path crates/core/Cargo.toml
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,10 +49,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --manifest-path crates/core/Cargo.toml
-      - run: cargo test --manifest-path crates/format/Cargo.toml
-      - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example policy" spikes/typst/example.md > spikes/typst/example.json
-      - run: cargo run --quiet --manifest-path crates/format/Cargo.toml -- "Example procedure" spikes/typst/second.md > spikes/typst/second.json
+      - run: cargo test --locked --manifest-path crates/core/Cargo.toml
+      - run: cargo test --locked --manifest-path crates/format/Cargo.toml
+      - run: cargo run --locked --quiet --manifest-path crates/format/Cargo.toml -- "Example policy" spikes/typst/example.md > spikes/typst/example.json
+      - run: cargo run --locked --quiet --manifest-path crates/format/Cargo.toml -- "Example procedure" spikes/typst/second.md > spikes/typst/second.json
       - uses: typst-community/setup-typst@v4
         with:
           typst-version: '0.13.1'

@@ -2,9 +2,9 @@
 
 Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until verified. No production workspace, approval or publication features.
 
-## Setup (candidate pins, not validated)
+## Setup
 
-Install Node 22.16.0, npm 10.9.2, Rust via rustup (repository toolchain 1.88.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
+Follow the pinned toolchain and locked build commands in [Contributing](../CONTRIBUTING.md).
 
 ## Renderer spike
 
@@ -135,3 +135,15 @@ Commit 6f1bf15 adds native parser rejection of reference definitions, including 
 CI 46325633186 passed the multipage table, A4 geometry, repeated header and page-number checks. New increments centralise page furniture, add a synthetic local SVG logo, select Libertinus Serif, and exercise isolated local rendering with system fonts disabled. The theme rebuild now changes logo and theme while checking Markdown and semantic JSON hashes. This is not a network-isolated or clean Windows installation test. New checks await CI.
 
 The native adapter remains restricted to plain paragraphs and headings; reserved directive lines are rejected. Visual mode is more conservative than native parsing. Lists, marks, tables, links, images, code, footnotes and directives are not supported end to end. The direct Typst table fixture does not establish Markdown table support. No approval or publication is enabled. Lockfiles, licence audit, parser comparison, full conformance, visual PDF inspection and offline distribution remain open. No parent gate closed.
+
+## P0-01 locked build
+
+Run [46326969766](https://github.com/Graphixa/PolicyLoop/actions/runs/46326969766) passed frontend, desktop and format checks at `f585503`. Its Windows and Linux core lockfiles matched byte for byte. The two npm lockfiles contained the same package paths and versions. The repository now uses the Windows npm lockfile and the CI-generated Cargo lockfiles. The workflow uses `npm ci` and Cargo's `--locked` option to detect missing or inconsistent locks.
+
+On Windows, Node 22.16.0 and npm 10.9.2 installed from the lockfile. All 23 frontend tests passed, and the production build succeeded with a bundle-size warning. With Rust 1.92.0, the locked core and format suites passed 21 and 4 tests respectively, and the locked desktop check succeeded. The core crate emitted an unused-import warning.
+
+All 229 npm lockfile entries declare a licence. Most use MIT, Apache-2.0, BSD or ISC terms. The other entries are `@csstools/color-helpers` (MIT-0) and `argparse` (PSF-2.0). Locked Cargo metadata for the Windows MSVC target reports no registry packages with missing licence metadata. Five desktop crates declare MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`). Before distribution, confirm source and notice obligations, including MPL secondary-licence eligibility, and review bundled binaries and fonts. See the [FSF licence list](https://www.gnu.org/licenses/license-list.html).
+
+The updated workflow still needs a CI run, and the licence compatibility review remains open. P0-01 and the Phase 0 gate remain unchecked.
+
+For the renderer packaging review, start with the [Typst 0.13.1 licence and notices](https://github.com/typst/typst/tree/v0.13.1) and verify the font licences for the selected binary. [Mozilla's MPL guidance](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) describes the obligations for distributing the MPL crates in a larger work.

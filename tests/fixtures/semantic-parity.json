@@ -160,6 +160,21 @@
     }]
   },
   {
+    "title": "Inline code",
+    "body": "Use `policy_id` and `<tag>`.",
+    "blocks": [{
+      "type": "paragraph",
+      "text": "Use policy_id and <tag>.",
+      "runs": [
+        { "text": "Use ", "bold": false, "italic": false },
+        { "text": "policy_id", "bold": false, "italic": false, "code": true },
+        { "text": " and ", "bold": false, "italic": false },
+        { "text": "<tag>", "bold": false, "italic": false, "code": true },
+        { "text": ".", "bold": false, "italic": false }
+      ]
+    }]
+  },
+  {
     "title": "Nested bullet list",
     "body": "- Review the request\n  - Check **details**\n- Confirm the outcome",
     "blocks": [

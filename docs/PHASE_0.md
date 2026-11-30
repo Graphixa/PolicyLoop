@@ -191,3 +191,7 @@ The native semantic model preserves nested bullet and numbered lists with paragr
 ## P0-06 strikethrough increment
 
 A shared fixture round-trips double-tilde strikethrough mixed with bold in a bullet item. Tilde code fences remain outside the supported subset. The locked native CLI generated the sample JSON, and the Windows Typst PDF visibly crossed out the intended word. All 48 frontend tests, seven locked format tests and the frontend build passed.
+
+## P0-06 inline code increment
+
+The shared corpus verifies a single-backtick identifier and an angle-bracket literal through both adapters and the editor round trip. Typst uses inline raw text for semantic code runs. The Windows PDF displayed the fixture identifier in monospace. Fenced code remains outside the supported subset. All 49 frontend tests, seven locked Rust format tests and the frontend build passed.

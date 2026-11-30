@@ -9,7 +9,7 @@
 #let inline(block) = {
   if "runs" not in block { return block.text }
   for run in block.runs {
-    let content = text(run.text)
+    let content = if run.at("code", default: false) { raw(run.text) } else { text(run.text) }
     if run.bold { content = strong(content) }
     if run.italic { content = emph(content) }
     if run.at("strike", default: false) { content = strike(content) }

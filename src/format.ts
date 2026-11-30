@@ -19,8 +19,9 @@ export function visualEligibility(body: string): boolean {
     if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
     const item = /^ {0,3}[-*] ([^\s#].*)$/.exec(raw);
     const line = item?.[1] ?? raw;
-    return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(line.replace(/~~([^~]+)~~/g, '$1'))
-    && !/www\./i.test(line)
+    const plain = line.replace(/(?<!`)`[^`\s](?:[^`]*[^`\s])?`(?!`)/g, 'x').replace(/~~([^~]+)~~/g, '$1');
+    return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(plain)
+    && !/www\.|@|:\/\//i.test(line)
     && !/^\s*(?:[-+] |\d+[.)](?: |$)| {4}|---+$)/.test(line)
     && !/^\*(?: |$)/.test(line)
     && !/^\s/.test(line)

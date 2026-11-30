@@ -8,7 +8,7 @@
   { "name": "bare link", "body": "Visit www.example.com." },
   { "name": "unused reference", "body": "Policy text\n\n[policy]: /policy.md" },
   { "name": "image", "body": "![Example](logo.png)" },
-  { "name": "inline code", "body": "Use `code`." },
+  { "name": "blockquote", "body": "> Quoted text." },
   { "name": "indented code", "body": "    code" },
   { "name": "fenced code", "body": "```text\ncode\n```" },
   { "name": "table", "body": "| Role | Duty |\n| --- | --- |\n| Staff | Review |" },

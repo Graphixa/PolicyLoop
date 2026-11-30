@@ -33,6 +33,8 @@ pub struct TextRun {
     italic: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     strike: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    code: bool,
 }
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
@@ -82,7 +84,7 @@ fn parse_blocks<'a>(
             }
         }
         if list_depth > 0 && current.is_none() && matches!(
-            event, Event::Text(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
+            event, Event::Text(_) | Event::Code(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
         ) {
             // Tight lists omit paragraph events.
             current = Some((None, Vec::new()));
@@ -114,17 +116,18 @@ fn parse_blocks<'a>(
             Event::End(TagEnd::Strong) => bold -= 1,
             Event::End(TagEnd::Emphasis) => italic -= 1,
             Event::End(TagEnd::Strikethrough) => strike -= 1,
-            Event::Text(_) | Event::SoftBreak => {
+            Event::Text(_) | Event::Code(_) | Event::SoftBreak => {
+                let code = matches!(event, Event::Code(_));
                 let text = match &event {
-                    Event::Text(text) => text.as_ref(),
+                    Event::Text(text) | Event::Code(text) => text.as_ref(),
                     _ => " ",
                 };
                 let (_, runs) = current.as_mut().ok_or("Text outside block")?;
                 let (bold, italic, strike) = (bold > 0, italic > 0, strike > 0);
-                if let Some(run) = runs.last_mut().filter(|run| (run.bold, run.italic, run.strike) == (bold, italic, strike)) {
+                if let Some(run) = runs.last_mut().filter(|run| (run.bold, run.italic, run.strike, run.code) == (bold, italic, strike, code)) {
                     run.text.push_str(text);
                 } else {
-                    runs.push(TextRun { text: text.into(), bold, italic, strike });
+                    runs.push(TextRun { text: text.into(), bold, italic, strike, code });
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
@@ -140,7 +143,7 @@ fn parse_blocks<'a>(
 
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
     let text = runs.iter().map(|run| run.text.as_str()).collect();
-    if !runs.iter().any(|run| run.bold || run.italic || run.strike) {
+    if !runs.iter().any(|run| run.bold || run.italic || run.strike || run.code) {
         runs.clear();
     }
     match level {

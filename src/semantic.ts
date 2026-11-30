@@ -1,5 +1,5 @@
 // Renderer-neutral subset for Phase 0. Reject rather than flatten unknown nodes.
-type TextRun = { text: string; bold: boolean; italic: boolean; strike?: true };
+type TextRun = { text: string; bold: boolean; italic: boolean; strike?: true; code?: true };
 type InlineContent = { text: string; runs?: TextRun[] };
 export type Block =
   | (({ type: 'heading'; level: number } | { type: 'paragraph' }) & InlineContent)
@@ -27,16 +27,17 @@ function toBlock(node: Node): Block {
   }
   const runs: TextRun[] = (node.content ?? []).map(child => {
     const marks = child.marks ?? [];
-    if (child.type !== 'text' || typeof child.text !== 'string' || marks.some(mark => mark.type !== 'bold' && mark.type !== 'italic' && mark.type !== 'strike')) throw new Error('Unsupported inline node');
+    if (child.type !== 'text' || typeof child.text !== 'string' || marks.some(mark => !['bold', 'italic', 'strike', 'code'].includes(mark.type ?? ''))) throw new Error('Unsupported inline node');
     return {
       text: child.text,
       bold: marks.some(mark => mark.type === 'bold'),
       italic: marks.some(mark => mark.type === 'italic'),
       ...(marks.some(mark => mark.type === 'strike') ? {strike: true} : {}),
+      ...(marks.some(mark => mark.type === 'code') ? {code: true} : {}),
     };
   });
   const text = runs.map(run => run.text).join('');
-  const inline = runs.some(run => run.bold || run.italic || run.strike) ? {text, runs} : {text};
+  const inline = runs.some(run => run.bold || run.italic || run.strike || run.code) ? {text, runs} : {text};
   if (node.type === 'paragraph') return {type:'paragraph', ...inline};
   const level = node.attrs?.level;
   if (node.type === 'heading' && typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 6) return {type:'heading', level, ...inline};

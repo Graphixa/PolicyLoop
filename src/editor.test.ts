@@ -56,7 +56,7 @@ describe('conservative visual entry safety', () => {
       editor.commands.setTextSelection(editor.state.doc.content.size - 1);
       expect(editor.view.pasteText(' Plain text.', event)).toBe(true);
       expect(visualMarkdown(editor).trim()).toBe('Example. Plain text.');
-      expect(editor.view.pasteHTML('<code>Code text</code>', event)).toBe(true);
+      expect(editor.view.pasteHTML('<a href="/policy.md">Policy link</a>', event)).toBe(true);
       expect(() => visualMarkdown(editor)).toThrow('Unsupported formatting');
     } finally { editor.destroy(); }
   });

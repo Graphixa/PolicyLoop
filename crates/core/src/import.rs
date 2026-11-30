@@ -75,6 +75,7 @@ pub fn review_extracted_media(root:&Path)->io::Result<Vec<ExtractedAsset>>{
    let extension=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
    let valid=match extension.as_str(){"png"=>bytes.starts_with(b"\x89PNG\r\n\x1a\n"),"jpg"|"jpeg"=>bytes.starts_with(b"\xff\xd8\xff"),"gif"=>bytes.starts_with(b"GIF87a")||bytes.starts_with(b"GIF89a"),_=>false};
    if !valid{return Err(io::Error::other("Unsupported or mismatched media type"));}
+   policyloop_format::raster::dimensions(&bytes).map_err(io::Error::other)?;
    let relative=path.strip_prefix(root).map_err(io::Error::other)?.to_str().ok_or_else(||io::Error::other("Invalid media path"))?.replace('\\',"/");
    if out.iter().any(|a|a.path.eq_ignore_ascii_case(&relative)){return Err(io::Error::other("Media case collision"));}
    out.push(ExtractedAsset{path:relative,hash:Sha256::digest(&bytes).into(),bytes});
@@ -88,7 +89,7 @@ mod media_tests{
  use super::*;
  #[test]fn rejects_mismatched_media_and_captures_hash(){
   let t=tempfile::tempdir().unwrap();
-  std::fs::write(t.path().join("a.png"),b"\x89PNG\r\n\x1a\nsynthetic").unwrap();
+  std::fs::write(t.path().join("a.png"),b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01").unwrap();
   let assets=review_extracted_media(t.path()).unwrap();assert_eq!(assets.len(),1);assert_eq!(assets[0].path,"a.png");
   std::fs::write(t.path().join("b.jpg"),b"not an image").unwrap();
   assert!(review_extracted_media(t.path()).is_err());

@@ -109,9 +109,14 @@ fn document_register(state:tauri::State<'_,Session>)->Result<String,String>{
  let entries=session.as_ref().ok_or("No open workspace".to_string())?.list_documents().map_err(|e|e.to_string())?;
  Ok(policyloop_core::register::csv(&entries))
 }
+#[tauri::command]
+fn review_dashboard(today: String, state: tauri::State<'_, Session>) -> Result<Vec<policyloop_core::review_dates::ReviewEntry>, String> {
+    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref()
+        .ok_or("No open workspace".to_string())?.review_dashboard(&today).map_err(|e| e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

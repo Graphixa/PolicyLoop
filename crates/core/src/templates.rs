@@ -94,6 +94,7 @@ mod default_tests{
 
 impl crate::locking::WriterGuard{
  pub fn create_default_template_draft(&self,path:&std::path::Path,id:&str,title:&str,collection:&str,fields:&std::collections::BTreeMap<String,String>)->io::Result<crate::documents::DocumentSnapshot>{
+  if let Some(custom)=self.custom_template_default(collection)?{return self.create_custom_draft(path,&custom,id,title,collection,fields);}
   let template=self.template_default(collection)?.ok_or_else(||io::Error::other("Collection has no template default"))?;
   self.create_template_draft(path,template,id,title,collection,fields)
  }
@@ -145,3 +146,24 @@ impl crate::locking::WriterGuard{
  }
 }
 #[cfg(test)]mod custom_tests{use super::*;#[test]fn rejects_frontmatter_and_oversize(){let mut t=CustomTemplate{schema_version:1,name:"Example".into(),body:"## Purpose".into()};assert!(t.validate().is_ok());t.body="---\nstatus: approved".into();assert!(t.validate().is_err());}}
+
+impl crate::locking::WriterGuard {
+ /// A separate custom default preserves the legacy built-in default record.
+ pub fn custom_template_default(&self,collection:&str)->io::Result<Option<String>>{
+  use std::{fs,io::Read};
+  if !custom_id(collection)||!self.list_collections()?.iter().any(|c|c.id==collection){return Err(io::Error::other("Unknown collection"));}
+  let path=self.custom_template_path(collection)?.with_file_name(format!("{collection}.custom-default"));
+  let m=match fs::symlink_metadata(&path){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(None),Err(e)=>return Err(e)};
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>80{return Err(io::Error::other("Invalid custom default"));}
+  let mut id=String::new();fs::File::open(path)?.take(81).read_to_string(&mut id)?;self.load_custom_template(&id)?;Ok(Some(id))
+ }
+ pub fn set_custom_template_default(&self,collection:&str,expected:Option<&str>,next:&str)->io::Result<()>{
+  use std::io::Write;
+  self.load_custom_template(next)?;
+  if self.custom_template_default(collection)?.as_deref()!=expected{return Err(io::Error::other("Custom default changed"));}
+  let path=self.custom_template_path(collection)?.with_file_name(format!("{collection}.custom-default"));
+  let mut temp=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;temp.write_all(next.as_bytes())?;temp.as_file().sync_all()?;
+  if self.custom_template_default(collection)?.as_deref()!=expected{return Err(io::Error::other("Custom default changed"));}
+  if expected.is_none(){temp.persist_noclobber(path).map_err(|e|e.error)?;}else{temp.persist(path).map_err(|e|e.error)?;}Ok(())
+ }
+}

@@ -21,6 +21,10 @@
     },
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "renderer/typst.exe": "renderer/typst.exe",
+      "renderer/LICENSE": "renderer/LICENSE"
+    }
   }
 }

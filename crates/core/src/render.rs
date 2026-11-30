@@ -78,6 +78,11 @@ fn compile_preview_pdf(preview:&Preview,executable:&Path)->io::Result<Vec<u8>>{
   let output=dir.join("document.pdf");
   let args=vec!["compile".into(),"--root".into(),dir.as_os_str().into(),"--ignore-system-fonts".into(),"document.typ".into(),"document.pdf".into()];
   let bytes=crate::converter::run(executable,&dir,&args,&output,64*1024*1024)?;
-  if !bytes.starts_with(b"%PDF-"){return Err(io::Error::other("Invalid PDF output"));}
+  if !valid_pdf_envelope(&bytes){return Err(io::Error::other("Invalid PDF output"));}
   Ok(bytes)
 }
+
+fn valid_pdf_envelope(bytes:&[u8])->bool{
+ bytes.len()>=16&&bytes.starts_with(b"%PDF-")&&bytes.iter().rposition(|b|!b.is_ascii_whitespace()).is_some_and(|end|bytes[..=end].ends_with(b"%%EOF"))
+}
+#[cfg(test)]mod pdf_envelope_tests{use super::*;#[test]fn rejects_truncated_output(){assert!(!valid_pdf_envelope(b"%PDF-1.7\ntruncated"));assert!(valid_pdf_envelope(b"%PDF-1.7\nbody\n%%EOF\n"));}}

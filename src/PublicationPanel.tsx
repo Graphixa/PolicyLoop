@@ -21,6 +21,7 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <label>Output profile <input value={profile} onChange={e=>setProfile(e.target.value)}/></label>
  <label>Theme <input value={theme} onChange={e=>setTheme(e.target.value)}/></label>
  <label>Trusted local Typst executable (absolute path; PDF only) <input value={renderer} onChange={e=>setRenderer(e.target.value)}/></label>
+ <button onClick={()=>void run(async()=>{setRenderer(await invoke<string>('bundled_typst'));setResult('Bundled renderer selected.');})}>Use bundled Typst</button>
  <label>Approved document IDs and revision numbers (JSON) <textarea rows={4} value={selection} onChange={e=>setSelection(e.target.value)}/></label>
  <button disabled={!id.trim()} onClick={()=>void run(async()=>{setPlan(await invoke<Plan>('publication_prepare',{...args,profile,theme,selection:JSON.parse(selection)}));setResult('Private plan prepared.');})}>Prepare selected revisions</button>
  <button disabled={!id.trim()} onClick={()=>void run(async()=>setPlan(await invoke<Plan>('publication_plan',{id})))}>Load prepared plan</button>

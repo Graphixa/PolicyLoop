@@ -26,3 +26,6 @@ Record actual results for Windows offline installation, dependency licence revie
 ### Opt-in MSI build
 
 Run `powershell -File scripts/build-windows-release.ps1` on a Windows build machine. The override enables MSI bundling and embeds the WebView2 offline installer. The build machine itself may require network access. The script requires lockfiles and pinned toolchain versions, and emits a SHA-256 sidecar for a single MSI. This is an experimental packaging path, not a signed release. Typst and font redistribution, bundled renderer discovery, icon verification and clean-machine acceptance remain outstanding.
+
+### Bundled renderer staging
+Windows release packaging requires an explicitly supplied local Typst distribution, independently verified SHA-256 and expected version. Supply `-TypstDirectory`, `-TypstSha256` and `-TypstVersion` to `scripts/build-windows-release.ps1`. The directory must contain `typst.exe` and its upstream `LICENSE`. No executable is downloaded by the script. Installer smoke tests, upstream third-party notices review and offline package/font acceptance remain required. Converter diagnostics may contain private source information and must not be sent to staff output.

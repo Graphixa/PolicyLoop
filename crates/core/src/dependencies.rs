@@ -318,3 +318,32 @@ impl WriterGuard{
    assert!(resolve_pinned_images("content/a.md","![a](../assets/missing.png)",&pins).is_err());
   }
  }
+
+/// Resolve each component's images relative to its own captured source path
+/// before expanding includes. Original captured bytes remain untouched.
+pub fn expand_pinned_render_source(source_path:&str,body:&str,pins:&[PinnedDependency])->io::Result<(String,std::collections::BTreeMap<String,Vec<u8>>)>{
+ dependency_changes(pins,pins)?;
+ let (body,mut assets)=resolve_pinned_images(source_path,body,pins)?;
+ let mut components=Vec::new();
+ for pin in pins{
+  if pin.path.starts_with("components/"){
+   let text=std::str::from_utf8(&pin.bytes).map_err(io::Error::other)?;
+   let (rewritten,images)=resolve_pinned_images(&pin.path,text,pins)?;
+   assets.extend(images);
+   let bytes=rewritten.into_bytes();
+   components.push(PinnedDependency{path:pin.path.clone(),hash:Sha256::digest(&bytes).into(),bytes});
+  }else if !pin.path.starts_with("assets/"){return Err(io::Error::other("Unsupported dependency"));}
+ }
+ let expanded=expand_pinned_components(&body,&components)?;
+ Ok((expanded,assets))
+}
+#[cfg(test)]
+mod combined_render_tests{
+ use super::*;
+ #[test]fn nested_component_images_use_component_directory(){
+  fn pin(path:&str,bytes:&[u8])->PinnedDependency{PinnedDependency{path:path.into(),hash:Sha256::digest(bytes).into(),bytes:bytes.to_vec()}}
+  let pins=vec![pin("components/nested/a.md",b"![diagram](../../assets/a.png)"),pin("assets/a.png",b"\x89PNG\r\n\x1a\nsynthetic")];
+  let (body,assets)=expand_pinned_render_source("content/a.md","{{include:components/nested/a.md}}",&pins).unwrap();
+  assert!(body.contains("![diagram](asset-"));assert_eq!(assets.len(),1);
+ }
+}

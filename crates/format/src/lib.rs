@@ -15,6 +15,14 @@ pub enum Block {
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
 pub fn parse(title: &str, body: &str) -> Result<Document, String> {
+    // ponytail: block URL and email markers, including some literal uses, until
+    // the native adapter can recognise and preserve GFM autolinks.
+    if body.contains('@')
+        || body.contains("://")
+        || body.as_bytes().windows(4).any(|word| word.eq_ignore_ascii_case(b"www."))
+    {
+        return Err("Unsupported Markdown link or email syntax".into());
+    }
     // Reserved extension syntax is not implemented by this adapter.
     if body.lines().any(|line| {
         let line = line.trim_start();
@@ -70,6 +78,22 @@ mod tests {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
         assert!(parse("Policy", "Ordinary [bracketed] text.").is_ok());
+    }
+    #[test]
+    fn rejects_bare_gfm_autolinks() {
+        for source in [
+            "Visit www.example.com.",
+            "Visit (WWW.example.com).",
+            "Visit http://example.com.",
+            "Visit https://example.com.",
+            "Email policy@example.com.",
+        ] {
+            assert_eq!(
+                parse("Policy", source).unwrap_err(),
+                "Unsupported Markdown link or email syntax"
+            );
+        }
+        assert!(parse("Policy", "See example.com in the glossary.").is_ok());
     }
     #[test]
     fn rejects_unsupported_markup() {

@@ -4,11 +4,11 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 
 ## Phase 0 — feasibility (gate before product scaffolding)
 
-- [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
+- [x] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
   - [x] Capture npm and Cargo lockfiles from green CI and verify locked frontend and Rust tests locally on Windows.
   - [x] Locked workflow passed on Linux and Windows (CI 46332452366).
   - [x] Inspect the Typst 0.13.1 Windows archive and its embedded font licence notices.
-  - [ ] Finish the dependency and distribution licence review.
+  - [x] Inspect locked Windows and Linux spike dependency licences and record release distribution obligations.
 - [x] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
   - [x] Visual apply preserves plain-text paste and rejects unsupported rich formatting in the editor regression (CI 46332893316).
   - [x] Windows WebView2 loaded, edited, saved and reopened synthetic Markdown in visual and source modes.
@@ -20,6 +20,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Copied Typst CLI rendered with empty package directories on Windows and with network isolation on Linux (CI 46334628421 format job).
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
   - [x] Document the verified subset and reproduce loss of GFM bare-autolink semantics in the native spike.
+  - [x] Reject possible bare GFM autolinks in the native adapter and keep them in source mode in the editor.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

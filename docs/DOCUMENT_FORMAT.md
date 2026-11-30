@@ -42,7 +42,7 @@ Expose parse, serialise, diagnostics, capability discovery and migration over a 
 
 - Visual editing and the native renderer share verified fixtures for plain paragraphs and headings, including Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
 - The native adapter rejects recognised unsupported nodes, including images, styled text, lists, tables and HTML. It also rejects unused reference definitions and reserved PolicyLoop directives. The table PDF fixture supplies semantic rows directly to the layout.
-- Some wider-profile syntax is still treated as plain text. For example, the native CLI accepts `Visit www.example.com.` as a paragraph, while a GFM parser emits a link. Rendering this input would lose link semantics. The headless CLI is for the synthetic spike. Publication requires a tested capability check that detects unsupported input before rendering.
+- The spike blocks potential bare GFM autolinks. The native CLI rejects `www.` regardless of case, `://` and `@` in the body. This deliberately rejects some literal uses as well. The visual editor keeps these inputs in source mode. Publication requires conformance coverage for the full document profile.
 
 ## CrabMark
 

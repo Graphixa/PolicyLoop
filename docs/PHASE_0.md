@@ -144,7 +144,7 @@ On Windows, Node 22.16.0 and npm 10.9.2 installed from the lockfile. All 23 fron
 
 All 229 npm lockfile entries declare a licence. Most use MIT, Apache-2.0, BSD or ISC terms. The other entries are `@csstools/color-helpers` (MIT-0) and `argparse` (PSF-2.0). Locked Cargo metadata for the Windows MSVC target reports no registry packages with missing licence metadata. Five desktop crates declare MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`). Before distribution, confirm source and notice obligations, including MPL secondary-licence eligibility, and review bundled binaries and fonts. See the [FSF licence list](https://www.gnu.org/licenses/license-list.html).
 
-Locked CI [46332452366](https://github.com/Graphixa/PolicyLoop/actions/runs/46332452366) passed frontend, Windows desktop and format checks at `7210b5f`. The licence compatibility review remains open. P0-01 and the Phase 0 gate remain unchecked.
+Locked CI [46332452366](https://github.com/Graphixa/PolicyLoop/actions/runs/46332452366) passed frontend, Windows desktop and format checks at `7210b5f`. See the completed feasibility licence review below.
 
 For the renderer packaging review, start with the [Typst 0.13.1 licence and notices](https://github.com/typst/typst/tree/v0.13.1) and verify the font licences for the selected binary. [Mozilla's MPL guidance](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) describes the obligations for distributing the MPL crates in a larger work.
 
@@ -164,6 +164,16 @@ The parser comparison and renderer decision are in [ADR-009](DECISIONS.md#adr-00
 
 ## P0-01 renderer licence evidence and P0-05 offline check
 
-The official Typst 0.13.1 Windows x64 ZIP includes the CLI, Apache-2.0 licence and upstream `NOTICE`. The [Typst lockfile](https://github.com/typst/typst/blob/v0.13.1/Cargo.lock) pins the matching [asset crate](https://crates.io/crates/typst-assets/0.13.1). The downloaded asset crate's SHA-256 matched the lockfile. Its notices identify SIL OFL 1.1 for Libertinus Serif, GUST Font License 1.0 for New Computer Modern and its math family, and Bitstream Vera terms with public-domain changes for DejaVu Sans Mono. The CLI listed exactly these four families with system fonts disabled. Preserve upstream CLI and font notices when packaging and complete the dependency and distribution review for the selected distribution.
+The official Typst 0.13.1 Windows x64 ZIP includes the CLI, Apache-2.0 licence and upstream `NOTICE`. The [Typst lockfile](https://github.com/typst/typst/blob/v0.13.1/Cargo.lock) pins the matching [asset crate](https://crates.io/crates/typst-assets/0.13.1). The downloaded asset crate's SHA-256 matched the lockfile. Its notices identify SIL OFL 1.1 for Libertinus Serif, GUST Font License 1.0 for New Computer Modern and its math family, and Bitstream Vera terms with public-domain changes for DejaVu Sans Mono. The CLI listed exactly these four families with system fonts disabled. Preserve upstream CLI and font notices when packaging.
 
 The Windows x64 CLI generated a single A4 page after copying the executable and local inputs to a fresh directory with empty package and cache directories. The [Linux CI format job](https://github.com/Graphixa/PolicyLoop/actions/runs/46334628421) passed the equivalent portable check in a separate network namespace and verified the PDF's Libertinus font and title. It also verified that both rendered PDFs changed after the theme and logo update and that all Markdown and semantic JSON hashes stayed the same. Clean Windows installer validation remains P6-01.
+
+## P0-01 feasibility licence review complete
+
+Locked Cargo metadata for the Linux x64 core and format graphs also showed no missing registry licence declarations. It added ISC inotify crates and permissive alternatives for the Linux platform crates. The Windows scan found no MPL Exhibit B notice in the five crates' packaged source files. The inspected dependency declarations and renderer notices revealed no mandatory commercial dependency or confirmed GPL-3.0 compatibility blocker for the spike.
+
+P6-02 owns the audit of the actual installer payload. That audit must verify MPL secondary-licence eligibility and corresponding source availability, preserve applicable notices, and cover the selected renderer binary and its third-party components and fonts. The spike uses the existing WebView2 runtime, and the Windows executable was tested without an installer.
+
+## P0-06 bare GFM autolinks
+
+The native spike previously turned bare GFM links and email addresses into paragraph text. It now returns a diagnostic for possible autolinks, and visual entry keeps them in source mode. The guard intentionally rejects literal uses of the same markers. Regression coverage includes plain domains without an autolink prefix so they remain usable. See the [GFM autolink specification](https://github.github.com/gfm/#autolinks-extension-). The full Phase 0 conformance gate remains open.

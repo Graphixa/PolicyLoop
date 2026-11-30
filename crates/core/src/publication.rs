@@ -1004,3 +1004,27 @@ impl crate::locking::WriterGuard{
   temp.persist(root.join(format!("profile-{}.json",expected.name.to_ascii_lowercase()))).map_err(|e|e.error)?;Ok(())
  }
 }
+
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicationSelection{pub id:String,pub revision:u64}
+impl crate::locking::WriterGuard{
+ /// Generate a private plan from approved snapshots only. No staff writes.
+ pub fn prepare_selected_publication(&self,transaction:&str,profile:&str,theme:&str,selection:&[PublicationSelection],renderer:Option<&std::path::Path>)->io::Result<PublicationJournal>{
+  use sha2::{Digest,Sha256};
+  if !safe_name(transaction)||selection.is_empty()||selection.len()>100{return Err(io::Error::other("Invalid publication selection"));}
+  let profile=self.output_profile(profile)?;profile.validate()?;
+  let mut entries=Vec::new();let mut ids=HashSet::new();
+  for item in selection{
+   if !ids.insert(&item.id){return Err(io::Error::other("Duplicate selected document"));}
+   let preview=self.preview_approved(&item.id,item.revision,theme)?;
+   for extension in ["html","pdf"]{
+    if (extension=="html"&&!profile.html)||(extension=="pdf"&&!profile.pdf){continue;}
+    let bytes=if extension=="html"{preview.html.as_bytes().to_vec()}else{self.compile_approved_pdf(&item.id,item.revision,theme,renderer.ok_or_else(||io::Error::other("Trusted renderer required"))?)?};
+    entries.push(PublicationEntry{id:item.id.clone(),revision:item.revision,source_hash:preview.source_hash,output_name:profile.filename(&item.id,extension)?,output_hash:Sha256::digest(&bytes).into()});
+   }
+  }
+  let journal=PublicationJournal{schema_version:1,transaction_id:transaction.into(),manifest:PublicationManifest{schema_version:1,profile:profile.name,entries},stage:PublicationStage::Prepared};
+  self.prepare_publication(&journal)?;Ok(journal)
+ }
+}

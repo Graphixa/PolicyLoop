@@ -246,6 +246,7 @@ Gate: end-to-end migration and automation using synthetic documents.
 ## Phase 6 — release candidate to 1.0
 
 - [ ] P6-01 Windows installer, bundled renderer, clean-machine offline test (US-18).
+  - [x] Implementation: opt-in Windows MSI configuration with offline WebView2 installer, pinned-toolchain/lockfile preflight and SHA-256 sidecar script (verification pending; renderer bundling and signing outstanding).
 - [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.

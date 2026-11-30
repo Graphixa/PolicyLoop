@@ -137,7 +137,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).
   - [x] Implementation: bounded backup manifest, streaming integrity verification and new-directory export (verification pending).
-  - [ ] Restore, complete inventory verification, interrupted export handling, CLI and round-trip acceptance.
+  - [x] Implementation: bounded manifest loading, complete file inventory verification and new-root restoration with round-trip regression (verification pending).
+  - [ ] Interrupted export handling, CLI, runtime recovery journal coverage and round-trip acceptance.
 Gate: end-to-end migration and automation using synthetic documents.
 
 ## Phase 6 — release candidate to 1.0

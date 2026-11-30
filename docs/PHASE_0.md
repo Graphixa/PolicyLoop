@@ -231,3 +231,7 @@ The shared fixture preserves a standalone raster reference and its alternative t
 ## P0-06 mixed-document conformance
 
 The complete checked-in Typst Markdown sample now matches its semantic JSON in both adapters, including after visual save and reopen. This regression exposed an upstream task-list tokenizer consuming an incorrect span after leading blank lines and inserting stray text before the next block. The editor wrapper includes those blank lines in the consumed span. A shared soft-line-break fixture also verifies normalisation to a space without changing code blocks. All 63 frontend tests, ten locked Rust format tests and the frontend production build passed. Production conformance remains open.
+
+## P0-06 NUL rejection
+
+The shared rejection corpus now covers NUL characters in prose and fenced code. The native regression failed before the fix because the parser accepted the input, permitting Markdown NUL replacement. Both entry points now reject NUL before parsing, and source mode preserves the original text. All 65 frontend tests, ten locked Rust format tests and the frontend production build passed. Prior mixed-document stage CI passed in runs 46340470820 and 46340463905.

@@ -1,4 +1,6 @@
 [
+  { "name": "NUL character", "body": "Before\u0000after" },
+  { "name": "NUL in fenced code", "body": "```text\nBefore\u0000after\n```" },
   { "name": "asterisk thematic break", "body": "* * *" },
   { "name": "indented code containing a list marker", "body": "    - Item" },
   { "name": "empty ordered list item", "body": "1." },

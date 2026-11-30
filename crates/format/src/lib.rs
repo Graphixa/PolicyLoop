@@ -56,6 +56,9 @@ pub struct TextRun {
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
 pub fn parse(title: &str, body: &str) -> Result<Document, String> {
+    if body.contains('\0') {
+        return Err("Unsupported NUL character in Markdown".into());
+    }
     // ponytail: block URL and email markers, including some literal uses, until
     // the native adapter can recognise and preserve GFM autolinks.
     if body.contains('@')

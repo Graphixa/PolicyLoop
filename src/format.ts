@@ -30,6 +30,7 @@ export function isImageReference(path: string, alt: string): boolean {
 
 // Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
+  if (body.includes('\0')) return false;
   let inFence = false;
   let tableWidth = 0;
   const listParents: {column: number; contentColumn: number}[] = [];

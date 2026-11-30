@@ -150,3 +150,68 @@ mod profile_tests{
   assert!(p.filename("A/B","html").is_err());
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Stage one rendered artifact privately. A prepared plan is not authority to publish.
+ pub fn stage_publication_artifact(&self,id:&str,name:&str,bytes:&[u8])->io::Result<()>{
+  use std::{fs,io::Write};
+  use sha2::{Digest,Sha256};
+  let journal=self.prepared_publication(id)?;
+  let entry=journal.manifest.entries.iter().find(|e|e.output_name==name).ok_or_else(||io::Error::other("Artifact not in manifest"))?;
+  let hash:[u8;32]=Sha256::digest(bytes).into();
+  if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Artifact size or hash mismatch"));}
+  let root=self.source.join("publications");
+  let dir=root.join(format!("{id}.stage"));
+  match fs::create_dir(&dir){Ok(())=>{},Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(e)}
+  let meta=fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&root){return Err(io::Error::other("Invalid staging directory"));}
+  let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(bytes)?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(name)).map_err(|e|e.error)?;
+  Ok(())
+ }
+ /// Verify all planned artifacts before recording a private staged marker.
+ pub fn seal_publication_stage(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  use sha2::{Digest,Sha256};
+  let mut journal=self.prepared_publication(id)?;
+  let root=self.source.join("publications");
+  let dir=root.join(format!("{id}.stage"));
+  let meta=fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&root){return Err(io::Error::other("Invalid staging directory"));}
+  if fs::read_dir(&dir)?.take(journal.manifest.entries.len()+1).count()!=journal.manifest.entries.len(){return Err(io::Error::other("Unexpected staged entries"));}
+  for entry in &journal.manifest.entries{
+   let path=dir.join(&entry.output_name);
+   let meta=fs::symlink_metadata(&path)?;
+   if !meta.is_file()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid staged artifact"));}
+   let mut bytes=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+   let hash:[u8;32]=Sha256::digest(&bytes).into();
+   if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Staged artifact integrity failure"));}
+  }
+  journal.advance(PublicationStage::Staged)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.staged.json"))).map_err(|e|e.error)?;
+  Ok(())
+ }
+}
+#[cfg(test)]
+mod staging_tests{
+ use super::*;
+ use sha2::{Digest,Sha256};
+ #[test]fn rejects_bad_bytes_and_seals_complete_stage(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let bytes=b"synthetic output";
+  let j=PublicationJournal{schema_version:1,transaction_id:"test".into(),stage:PublicationStage::Prepared,manifest:PublicationManifest{schema_version:1,profile:"staff".into(),entries:vec![PublicationEntry{id:"A".into(),revision:1,source_hash:[1;32],output_name:"a.pdf".into(),output_hash:Sha256::digest(bytes).into()}]}};
+  g.prepare_publication(&j).unwrap();
+  assert!(g.stage_publication_artifact("test","a.pdf",b"wrong").is_err());
+  assert!(g.seal_publication_stage("test").is_err());
+  g.stage_publication_artifact("test","a.pdf",bytes).unwrap();
+  assert!(g.stage_publication_artifact("test","a.pdf",bytes).is_err());
+  g.seal_publication_stage("test").unwrap();
+  assert!(g.seal_publication_stage("test").is_err());
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}

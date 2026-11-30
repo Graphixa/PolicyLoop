@@ -1,0 +1,51 @@
+//! Offline HTML for the supported rich semantic subset. No raw HTML or remote assets.
+use crate::rich::{Inline,RichDocument};
+fn escape(s:&str)->String{
+ s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;").replace('\'',"&#39;")
+}
+fn safe_link(s:&str)->bool{
+ !s.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')&&(s.starts_with("https://")||s.starts_with("http://")||s.starts_with("mailto:")||s.starts_with('#'))
+}
+fn inline(nodes:&[Inline],out:&mut String,depth:usize)->Result<(),String>{
+ if depth>64{return Err("Inline depth limit".into());}
+ for node in nodes{
+  match node{
+   Inline::Text{text}=>out.push_str(&escape(text)),
+   Inline::Code{text}=>out.push_str(&format!("<code>{}</code>",escape(text))),
+   Inline::HardBreak=>out.push_str("<br>"),
+   Inline::SoftBreak=>out.push(' '),
+   Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
+    let tag=match node{Inline::Emphasis{..}=>"em",Inline::Strong{..}=>"strong",_=>"del"};
+    out.push_str(&format!("<{tag}>"));inline(children,out,depth+1)?;out.push_str(&format!("</{tag}>"));
+   }
+   Inline::Link{destination,title,children}=>{
+    if !safe_link(destination){return Err("Unsupported link destination".into());}
+    out.push_str(&format!("<a href=\"{}\" title=\"{}\" rel=\"noreferrer\">",escape(destination),escape(title)));
+    inline(children,out,depth+1)?;out.push_str("</a>");
+   }
+   Inline::Image{..}=>return Err("Images require a verified asset resolver".into()),
+  }
+  if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
+ }
+ Ok(())
+}
+pub fn render(doc:&RichDocument)->Result<String,String>{
+ if doc.title.len()>4096{return Err("Title size limit".into());}
+ let title=escape(&doc.title);
+ let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><title>{title}</title></head><body><main><h1>{title}</h1>");
+ for block in &doc.blocks{
+  let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
+  out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0)?;out.push_str(&format!("</{tag}>"));
+  if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
+ }
+ out.push_str("</main></body></html>");Ok(out)
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn escapes_content_and_rejects_unsafe_destinations(){
+  let doc=crate::rich::parse("<script>","**bold** & text [safe](https://example.com)").unwrap();
+  let html=render(&doc).unwrap();assert!(html.contains("&lt;script&gt;"));assert!(html.contains("<strong>bold</strong>"));assert!(!html.contains("<script>"));
+  for source in ["[bad](javascript:alert%281%29)","![remote](https://example.com/a.png)"]{assert!(render(&crate::rich::parse("Test",source).unwrap()).is_err());}
+ }
+}

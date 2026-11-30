@@ -41,3 +41,49 @@ mod tests{
   let bytes=crate::converter::run(executable,&dir,&args,&output,4*1024*1024)?;
   review_conversion(original,&bytes)
  }
+
+#[derive(Debug,serde::Serialize)]
+pub struct ExtractedAsset{pub path:String,pub hash:[u8;32],pub bytes:Vec<u8>}
+/// Inspect media extracted into an isolated conversion directory. Never imports
+/// directly into authoritative workspace storage.
+pub fn review_extracted_media(root:&Path)->io::Result<Vec<ExtractedAsset>>{
+ use std::{fs,io::Read};
+ let meta=fs::symlink_metadata(root)?;
+ if !meta.is_dir()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid media root"));}
+ let root=fs::canonicalize(root)?;
+ fn walk(root:&Path,dir:&Path,depth:usize,total:&mut usize,count:&mut usize,out:&mut Vec<ExtractedAsset>)->io::Result<()>{
+  use std::{fs,io::Read};
+  if depth>8{return Err(io::Error::other("Media nesting limit"));}
+  for item in fs::read_dir(dir)?{
+   *count+=1;if *count>512{return Err(io::Error::other("Media entry limit"));}
+   let item=item?;let path=item.path();let meta=fs::symlink_metadata(&path)?;
+   let name=item.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid media name"))?;
+   if name.is_empty()||name.starts_with('.')||name.ends_with('.')||!name.bytes().all(|b|b.is_ascii_alphanumeric()||b"_-.".contains(&b)){return Err(io::Error::other("Unsafe media name"));}
+   if meta.file_type().is_symlink()||!fs::canonicalize(&path)?.starts_with(root){return Err(io::Error::other("Unsafe extracted media"));}
+   if meta.is_dir(){walk(root,&path,depth+1,total,count,out)?;continue;}
+   if !meta.is_file()||meta.len()>4*1024*1024||out.len()>=128{return Err(io::Error::other("Media limit"));}
+   let mut bytes=Vec::new();fs::File::open(&path)?.take(4*1024*1024+1).read_to_end(&mut bytes)?;
+   *total+=bytes.len();
+   if bytes.len()>4*1024*1024||*total>16*1024*1024{return Err(io::Error::other("Media byte limit"));}
+   let extension=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
+   let valid=match extension.as_str(){"png"=>bytes.starts_with(b"\x89PNG\r\n\x1a\n"),"jpg"|"jpeg"=>bytes.starts_with(b"\xff\xd8\xff"),"gif"=>bytes.starts_with(b"GIF87a")||bytes.starts_with(b"GIF89a"),_=>false};
+   if !valid{return Err(io::Error::other("Unsupported or mismatched media type"));}
+   let relative=path.strip_prefix(root).map_err(io::Error::other)?.to_str().ok_or_else(||io::Error::other("Invalid media path"))?.replace('\\',"/");
+   if out.iter().any(|a|a.path.eq_ignore_ascii_case(&relative)){return Err(io::Error::other("Media case collision"));}
+   out.push(ExtractedAsset{path:relative,hash:Sha256::digest(&bytes).into(),bytes});
+  }
+  Ok(())
+ }
+ let mut out=Vec::new();walk(&root,&root,0,&mut 0,&mut 0,&mut out)?;out.sort_by(|a,b|a.path.cmp(&b.path));Ok(out)
+}
+#[cfg(test)]
+mod media_tests{
+ use super::*;
+ #[test]fn rejects_mismatched_media_and_captures_hash(){
+  let t=tempfile::tempdir().unwrap();
+  std::fs::write(t.path().join("a.png"),b"\x89PNG\r\n\x1a\nsynthetic").unwrap();
+  let assets=review_extracted_media(t.path()).unwrap();assert_eq!(assets.len(),1);assert_eq!(assets[0].path,"a.png");
+  std::fs::write(t.path().join("b.jpg"),b"not an image").unwrap();
+  assert!(review_extracted_media(t.path()).is_err());
+ }
+}

@@ -74,6 +74,20 @@ const PolicyTableCell = TableCell.extend({
   addAttributes() { return {...this.parent?.(), align: cellAlignment}; },
 });
 
+const taskTokenizer = TaskList.config.markdownTokenizer!;
+const PolicyTaskList = TaskList.extend({
+  markdownTokenizer: {
+    ...taskTokenizer,
+    tokenize(...[source, tokens, lexer]: Parameters<typeof taskTokenizer.tokenize>) {
+      // The upstream tokenizer trims its consumed text, including leading blank lines.
+      const prefix = /^\n+/.exec(source)?.[0] ?? '';
+      const token = taskTokenizer.tokenize(source.slice(prefix.length), tokens, lexer);
+      if (token) token.raw = prefix + token.raw;
+      return token;
+    },
+  },
+});
+
 const PolicyStarterKit = StarterKit.extend({
   addExtensions() {
     return (this.parent?.() ?? []).map(extension => extension.name !== 'orderedList' ? extension : extension.extend({
@@ -97,6 +111,6 @@ const PolicyStarterKit = StarterKit.extend({
 
 export const editorExtensions = [
   PolicyStarterKit.configure({link: {openOnClick: false, autolink: false, linkOnPaste: false}}),
-  TaskList, TaskItem.configure({nested: true}),
+  PolicyTaskList, TaskItem.configure({nested: true}),
   PolicyTable, PolicyTableHeader, PolicyTableCell, TableRow, ImageReference, Markdown,
 ];

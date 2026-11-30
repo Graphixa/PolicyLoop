@@ -34,6 +34,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify relative document links across the editor, native adapter and PDF annotations.
   - [x] Verify native standalone image references and local PDF rendering.
   - [x] Verify standalone image references survive visual editor saves.
+  - [x] Verify the complete mixed PDF fixture across both adapters and visual save/reopen, including soft line breaks.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

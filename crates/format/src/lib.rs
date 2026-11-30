@@ -378,6 +378,14 @@ mod tests {
 mod parity {
     use super::*;
     #[test]
+    fn matches_mixed_pdf_fixture() {
+        let body = include_str!("../../../spikes/typst/example.md");
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../../../spikes/typst/example.json")).unwrap();
+        let actual = parse(expected["title"].as_str().unwrap(), body).unwrap();
+        assert_eq!(serde_json::to_value(actual).unwrap(), expected);
+    }
+    #[test]
     fn shared_editor_corpus() {
         let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json")).unwrap();
         for fixture in fixtures {

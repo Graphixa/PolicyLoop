@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="vite/client" />
 import { Editor } from '@tiptap/core';
 import { editorExtensions } from './editor-extensions';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +33,20 @@ describe('visual editor conformance spike', () => {
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
 import { visualMarkdown } from './roundtrip';
+import mixedBody from '../spikes/typst/example.md?raw';
+import mixedDocument from '../spikes/typst/example.json';
 describe('shared native/editor parity corpus', () => {
+  it('preserves the full PDF sample through visual save', () => {
+    expect(visualEligibility(mixedBody)).toBe(true);
+    const editor = create(mixedBody);
+    try {
+      expect(toSemantic(mixedDocument.title, editor.getJSON())).toEqual(mixedDocument);
+      const output = visualMarkdown(editor);
+      const reopened = create(output);
+      try { expect(toSemantic(mixedDocument.title, reopened.getJSON())).toEqual(mixedDocument); }
+      finally { reopened.destroy(); }
+    } finally { editor.destroy(); }
+  });
   it.each(fixtures)('matches expected semantic model: $body', fixture => {
     const editor = create(fixture.body);
     try {

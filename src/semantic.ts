@@ -90,7 +90,7 @@ function toBlock(node: Node): Block {
       throw new Error('Unsupported document link');
     }
     return {
-      text: child.text,
+      text: child.text.replace(/\r?\n/g, ' '),
       bold: marks.some(mark => mark.type === 'bold'),
       italic: marks.some(mark => mark.type === 'italic'),
       ...(marks.some(mark => mark.type === 'strike') ? {strike: true} : {}),

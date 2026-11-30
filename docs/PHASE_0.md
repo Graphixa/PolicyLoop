@@ -227,3 +227,7 @@ The native format suite verifies a standalone local raster image reference and p
 ## P0-06 visual image references
 
 The shared fixture preserves a standalone raster reference and its alternative text through the native model and visual editor. The editor renders a caption and path with no image request, and a regression confirms that editing surrounding text preserves a terminal image. Asset import, preview and path resolution remain P2-03 and P4 work. All 61 frontend tests, nine locked format tests and the frontend build passed.
+
+## P0-06 mixed-document conformance
+
+The complete checked-in Typst Markdown sample now matches its semantic JSON in both adapters, including after visual save and reopen. This regression exposed an upstream task-list tokenizer consuming an incorrect span after leading blank lines and inserting stray text before the next block. The editor wrapper includes those blank lines in the consumed span. A shared soft-line-break fixture also verifies normalisation to a space without changing code blocks. All 63 frontend tests, ten locked Rust format tests and the frontend production build passed. Production conformance remains open.

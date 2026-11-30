@@ -87,3 +87,6 @@ pub mod assets;
 pub mod approval;
 
 pub mod publication;
+
+pub mod theme;
+pub mod templates;

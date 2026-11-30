@@ -53,6 +53,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [ ] Image decoding/resource validation, table editing and safe paste.
 - [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
+  - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
+  - [ ] Document references, editor integration and full conformance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
 Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
 
@@ -68,7 +70,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Explicit dependency byte/hash snapshot helper (CI 46269777561).
   - [x] Prototype recursive component discovery and cycle detection (CI 46270273171).
   - [x] Markdown-aware code exclusion regression (CI 46271102375).
-  - [ ] Asset discovery, complete dependency closure and approval metadata.
+  - [x] Implementation: recursive component and image dependency snapshot with deterministic ordering and regression tests (verification pending).
+  - [ ] Complete dependency closure validation and approval metadata.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
   - [x] Private history browser compiles (CI 46268041689).
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).

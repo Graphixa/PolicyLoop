@@ -70,3 +70,23 @@ fn jpeg_dimensions(bytes:&[u8])->Result<(u32,u32),String>{
   assert!(dimensions(&bytes[..8]).is_err());
  }
 }
+
+ /// Bound aggregate encoded bytes and header-declared pixels across distinct assets.
+ pub fn validate_asset_set(assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<(),String>{
+  if assets.len()>128{return Err("Image count limit".into());}
+  let mut encoded=0usize;let mut pixels=0u64;
+  for bytes in assets.values(){
+   let (w,h)=dimensions(bytes)?;
+   encoded+=bytes.len();pixels+=u64::from(w)*u64::from(h);
+   if encoded>16*1024*1024||pixels>64_000_000{return Err("Aggregate image resource limit".into());}
+  }
+  Ok(())
+ }
+ #[cfg(test)]mod aggregate_tests{
+  use super::*;
+  #[test]fn rejects_excessive_aggregate_pixels(){
+   let image=b"GIF89a\x00\x10\x00\x10".to_vec();
+   let assets=(0..4).map(|i|(i.to_string(),image.clone())).collect();
+   assert!(validate_asset_set(&assets).is_err());
+  }
+ }

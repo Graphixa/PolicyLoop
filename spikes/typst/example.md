@@ -22,3 +22,5 @@ policy_id = DEMO-001
 | Role | Duty |
 | :--- | ---: |
 | Staff | **Review** |
+
+![Three steps in the synthetic workflow](assets/workflow.png)

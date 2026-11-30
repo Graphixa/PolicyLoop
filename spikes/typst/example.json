@@ -205,6 +205,11 @@
           }
         ]
       ]
+    },
+    {
+      "type": "image",
+      "path": "assets/workflow.png",
+      "alt": "Three steps in the synthetic workflow"
     }
   ]
 }

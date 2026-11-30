@@ -30,6 +30,10 @@ pub enum Block {
         language: Option<String>,
         text: String,
     },
+    Image {
+        path: String,
+        alt: String,
+    },
     Table {
         alignments: Vec<String>,
         headers: Vec<Block>,
@@ -108,6 +112,27 @@ fn parse_blocks<'a>(
             current = Some((None, Vec::new()));
         }
         match event {
+            Event::Start(Tag::Image { link_type: LinkType::Inline, dest_url, title, .. })
+                if list_depth == 0 && !in_cell && title.is_empty()
+                    && matches!(&current, Some((None, runs)) if runs.is_empty())
+                    && dest_url.starts_with("assets/") && is_relative_path(&dest_url)
+                    && [".png", ".jpg", ".jpeg"].iter().any(|suffix| dest_url.ends_with(suffix)) =>
+            {
+                let mut alt = String::new();
+                while let Some((Event::Text(_), _)) = events.peek() {
+                    if let Some((Event::Text(part), _)) = events.next() {
+                        alt.push_str(&part);
+                    }
+                }
+                if !matches!(events.next(), Some((Event::End(TagEnd::Image), _)))
+                    || !matches!(events.next(), Some((Event::End(TagEnd::Paragraph), _)))
+                    || alt.trim().is_empty()
+                {
+                    return Err("Expected a standalone image with plain alternative text".into());
+                }
+                current = None;
+                blocks.push(Block::Image { path: dest_url.into_string(), alt });
+            }
             Event::Start(Tag::Link { link_type: LinkType::Inline, dest_url, title, .. })
                 if current.is_some() && link.is_none() && title.is_empty()
                     && is_document_link(&dest_url) =>
@@ -254,7 +279,11 @@ fn parse_table_cells(
 }
 
 fn is_document_link(path: &str) -> bool {
-    path.ends_with(".md") && path.split('/').all(|segment| {
+    path.ends_with(".md") && is_relative_path(path)
+}
+
+fn is_relative_path(path: &str) -> bool {
+    path.split('/').all(|segment| {
         !segment.is_empty() && segment != "." && segment != ".."
             && segment.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
     })
@@ -318,6 +347,23 @@ mod tests {
         assert_eq!(table["rows"][0][1]["runs"][0]["text"], "Review");
         assert_eq!(table["rows"][0][1]["runs"][0]["bold"], true);
         assert!(parse("Policy", "| A | B |\n| --- | --- |\n| C |").is_err());
+    }
+    #[test]
+    fn preserves_standalone_local_images_and_rejects_unsupported_forms() {
+        let doc = parse("Policy", "![Workflow diagram](assets/diagram.png)").unwrap();
+        assert_eq!(doc.blocks, vec![Block::Image {
+            path: "assets/diagram.png".into(),
+            alt: "Workflow diagram".into(),
+        }]);
+        for source in [
+            "![Outside](assets/../diagram.png)",
+            "![Missing alt](assets/diagram.svg)",
+            "![](assets/diagram.png)",
+            "Text ![Inside prose](assets/diagram.png)",
+            "![Image](assets/diagram.png) trailing prose",
+        ] {
+            assert!(parse("Policy", source).is_err(), "{source}");
+        }
     }
     #[test]
     fn preserves_non_default_list_start() {

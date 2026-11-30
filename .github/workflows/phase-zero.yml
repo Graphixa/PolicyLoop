@@ -75,6 +75,8 @@ jobs:
           grep -Eq '\[[[:space:]]+\][[:space:]]+Publish the outcome' /tmp/example-text
           grep -Eq 'Staff[[:space:]]+Review' /tmp/example-text
           grep -aEq '/URI[[:space:]]+\(policies/reference\.md\)' example.pdf
+          pdfimages -list example.pdf > /tmp/example-images
+          grep -Eq '[[:space:]]image[[:space:]]+240[[:space:]]+42[[:space:]]' /tmp/example-images
           test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
           pdftotext pagination.pdf pagination.txt
           grep -q 'Synthetic paragraph 100' pagination.txt
@@ -97,6 +99,7 @@ jobs:
           offline=$(mktemp -d)
           mkdir "$offline/packages" "$offline/cache"
           cp "$(command -v typst)" example.typ example.json layout.typ theme.yaml logo.svg "$offline/"
+          cp -r assets "$offline/"
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
             "$offline/typst" compile --ignore-system-fonts --package-path "$offline/packages" \
             --package-cache-path "$offline/cache" "$offline/example.typ" "$offline/offline.pdf"

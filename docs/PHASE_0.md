@@ -219,3 +219,7 @@ The editor uses the MIT-licensed Tiptap table package pinned to 3.7.0. The share
 ## P0-06 relative document links
 
 The shared fixture preserves an inline relative Markdown link with its label and destination. Visual links use plain labels, and the editor disables click navigation while editing. The native adapter rejects empty, parent-relative, titled and absolute destinations for the spike. The generated Windows PDF contained the expected relative URI annotation. All 59 frontend tests, eight locked format tests and the frontend build passed.
+
+## P0-06 native image references
+
+The native format suite verifies a standalone local raster image reference and plain alternative text. The spike renders the supplied 240 by 42 pixel synthetic image from the staging directory. A Windows PDF render confirmed the embedded image visually. The network-isolated CI fixture copies the image with the other local inputs. Workspace asset resolution and visual image editing remain open. All nine locked format tests passed.

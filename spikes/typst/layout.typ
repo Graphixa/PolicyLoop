@@ -17,6 +17,7 @@
     content
   }
 }
+#let block-image(path, alt) = block(image(path, width: 45%, alt: alt))
 #let render-block(block) = {
     if block.type == "heading" {
       heading(level: block.at("level", default: 2), inline(block))
@@ -24,6 +25,8 @@
       par(inline(block))
     } else if block.type == "code" {
       raw(block.text, block: true, lang: block.language)
+    } else if block.type == "image" {
+      block-image(block.path, block.alt)
     } else if block.type == "table" {
       let cell(value) = if type(value) == dictionary { inline(value) } else { value }
       let alignment = (default: left, left: left, center: center, right: right)

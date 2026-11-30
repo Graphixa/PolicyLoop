@@ -6,6 +6,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [yaml,setYaml]=useState("schema_version: 1\ntokens:\n  brand: PolicyLoop\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n");
  const [digest,setDigest]=useState<{id:string;hash:number[]}|null>(null);
  const [themes,setThemes]=useState('');
+ const [renderer,setRenderer]=useState('');
  const [preview,setPreview]=useState<{html:string;typst:string}|null>(null);
  const [template,setTemplate]=useState('clinical');
  const [templateName,setTemplateName]=useState('Clinical procedure');
@@ -28,6 +29,8 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button onClick={()=>void run(async()=>{setDigest({id:theme,hash:await invoke<number[]>('theme_digest',{id:theme})});setMessage('Current theme digest loaded. Compare the existing configuration before replacing.');})}>Load replacement digest</button>
  <button disabled={digest?.id!==theme} onClick={()=>void run(async()=>{if(!digest||!window.confirm('Replace the private theme configuration?'))return;await invoke('replace_theme',{id:theme,expected:digest.hash,yaml});setDigest(null);setMessage('Theme replaced.');})}>Replace theme</button>
  <button disabled={!active||dirty} onClick={()=>void run(async()=>{if(active)setPreview(await invoke('draft_preview',{path:active.path,theme}));})}>Generate saved draft preview source</button>
+ <label>Trusted Typst executable (absolute path) <input value={renderer} onChange={e=>setRenderer(e.target.value)}/></label>
+ <button disabled={!active||dirty||!renderer.trim()} onClick={()=>void run(async()=>{if(!active)return;const bytes=await invoke<number[]>('draft_pdf',{path:active.path,theme,executable:renderer});const url=URL.createObjectURL(new Blob([Uint8Array.from(bytes)],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='private-draft-preview.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage('Private PDF preview generated.');})}>Generate private PDF preview file</button>
  {preview&&<><label>HTML source <textarea readOnly rows={8} value={preview.html}/></label><label>Typst source <textarea readOnly rows={8} value={preview.typst}/></label></>}
  </fieldset>
  <fieldset disabled={disabled}><legend>Custom templates</legend>

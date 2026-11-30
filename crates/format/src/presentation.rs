@@ -12,3 +12,20 @@ impl Presentation{
   Ok(())
  }
 }
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn theme_changes_both_outputs_without_changing_semantics(){
+  let doc=crate::rich::parse("Policy","## Purpose\n\nExample.").unwrap();
+  let before=serde_json::to_vec(&doc).unwrap();
+  let base=Presentation::default();
+  let mut changed=base.clone();changed.brand="New brand".into();changed.accent="#123456".into();changed.body_size=12;
+  assert_ne!(crate::html::render_with_theme(&doc,&base).unwrap(),crate::html::render_with_theme(&doc,&changed).unwrap());
+  assert_ne!(crate::typst::render_with_theme(&doc,&base).unwrap(),crate::typst::render_with_theme(&doc,&changed).unwrap());
+  assert_eq!(before,serde_json::to_vec(&doc).unwrap());
+  changed.accent="red;}".into();
+  assert!(crate::html::render_with_theme(&doc,&changed).is_err());
+  assert!(crate::typst::render_with_theme(&doc,&changed).is_err());
+ }
+}

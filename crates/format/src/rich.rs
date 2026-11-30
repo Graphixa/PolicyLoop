@@ -21,7 +21,7 @@ pub enum Inline {
 pub enum ImageAlignment{Left,Centre,Right}
 impl ImageAlignment{pub fn name(self)->&'static str{match self{Self::Left=>"left",Self::Centre=>"centre",Self::Right=>"right"}}}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container> }
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container>, #[serde(default,skip_serializing_if="Option::is_none")] pub list: Option<ListItem> }
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
 pub struct Container{pub id:u32,pub kind:ContainerKind}
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
@@ -38,6 +38,8 @@ pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock>, #[serde
 pub struct Footnote{pub label:String,pub paragraphs:Vec<RichBlock>}
 fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b"_-".contains(&b))}
 
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub struct ListItem{pub group:u32,pub start:Option<u64>}
 enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
 pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
  if body.len()>4*1024*1024{return Err("Document exceeds size limit".into());}
@@ -48,6 +50,7 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
   if !stack.is_empty()&&!doc.footnotes.is_empty(){return Err("Footnote definitions inside containers unsupported".into());}
   for note in doc.footnotes{if footnotes.len()>=128||footnotes.iter().any(|f|f.label.eq_ignore_ascii_case(&note.label)){return Err("Invalid or duplicate footnote".into());}footnotes.push(note); }
   let mut max=0;
+  if doc.blocks.iter().any(|b|b.list.is_some()){return Err("Lists within directive documents unsupported".into());}
   for mut block in doc.blocks{if let Some(g)=block.alert_group{max=max.max(g);block.alert_group=Some(g+*offset);}block.containers=stack.to_vec();blocks.push(block);}
   *offset+=max;chunk.clear();Ok(())
  }
@@ -81,6 +84,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
     let mut footnotes:Vec<Footnote>=Vec::new();let mut definition:Option<Footnote>=None;
     let mut references=std::collections::BTreeSet::new();
     let mut current:Option<RichBlock>=None;
+    let mut list:Option<ListItem>=None;let mut list_group=0u32;let mut in_item=false;
     let mut alert=None;
     let mut group=0u32;let mut alert_paragraphs=0usize;
     let mut stack:Vec<(Kind,Vec<Inline>)>=Vec::new();
@@ -104,8 +108,12 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                 alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
             }
             Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{if alert_paragraphs==0{return Err("Empty alert".into());}alert=None;}
-            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![]});},
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![]}),
+            Event::Start(Tag::List(start)) if current.is_none()&&list.is_none()&&alert.is_none()&&definition.is_none()=>{list_group+=1;list=Some(ListItem{group:list_group,start});}
+            Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone()});}
+            Event::End(TagEnd::Item) if in_item&&stack.is_empty()=>{let block=current.take().ok_or("Missing list item")?;if block.children.is_empty(){return Err("Empty list item".into());}blocks.push(block);in_item=false;}
+            Event::End(TagEnd::List(_)) if list.is_some()&&!in_item&&current.is_none()=>{list=None;}
+            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![],list:None});},
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![],list:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
@@ -153,7 +161,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             other=>return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
+    if list.is_some()||in_item||current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
     if validate_references&&(references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label))){return Err("Missing or unused footnote definition".into());}
     Ok(RichDocument{title:title.into(),blocks,footnotes})
 }
@@ -168,7 +176,7 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["- item","<script>bad</script>",":::note","[ref]: /local"]{
+        for source in ["- outer\n  - nested","<script>bad</script>",":::note","[ref]: /local"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
     }
@@ -217,6 +225,7 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
     }
     let mut blocks=Vec::new();
     let mut previous_group=None;
+    let mut previous_list:Option<u32>=None;
     let mut active:Vec<Container>=Vec::new();
     for block in &doc.blocks{
         let common=active.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
@@ -225,6 +234,14 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
         for container in &block.containers[common..]{blocks.push(format!(":::{}",container.kind.name()));}
         active=block.containers.clone();
         let body=inline(&block.children,0)?;
+        if let Some(item)=&block.list{
+            if block.level.is_some()||block.alert.is_some()||body.contains('\n'){return Err("Unsupported list item".into());}
+            let marker=item.start.map(|n|format!("{n}.")).unwrap_or("-".into());
+            let line=format!("{marker} {body}");
+            if previous_list==Some(item.group){let last:&mut String=blocks.last_mut().ok_or("Missing list")?;last.push('\n');last.push_str(&line);}else{blocks.push(line);}
+            previous_list=Some(item.group);previous_group=None;continue;
+        }
+        previous_list=None;
         if let Some(kind)=block.alert{
             if block.level.is_some(){return Err("Alert heading unsupported".into());}
             let group=block.alert_group.ok_or("Missing alert group")?;
@@ -264,7 +281,7 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None,containers:vec![]}],footnotes:vec![]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None,containers:vec![],list:None}],footnotes:vec![]};
         assert!(serialise(&doc).is_err());
     }
 }
@@ -372,3 +389,5 @@ fn decode_caption(value:&str)->Result<String,String>{
  #[test]fn caption_encoding(){let text="Workflow – stage 1";assert_eq!(decode_caption(&encode_caption(text).unwrap()).unwrap(),text);assert!(decode_caption("%00").is_err());}
  #[test]fn caption_round_trip(){let doc=parse("Test","![Alt](asset-a){caption=Stage%201}").unwrap();assert!(matches!(&doc.blocks[0].children[0],Inline::Image{caption:Some(c),..} if c=="Stage 1"));assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}
 }
+
+#[cfg(test)]mod flat_list_tests{use super::*;#[test]fn flat_lists_roundtrip(){for body in ["- One\n- **Two**","3. First\n4. Second"]{let doc=parse("Test",body).unwrap();assert_eq!(doc.blocks.len(),2);assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}}}

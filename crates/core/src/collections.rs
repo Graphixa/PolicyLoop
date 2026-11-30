@@ -178,3 +178,26 @@ mod collection_creation_tests {
         assert_eq!(guard.list_collections().unwrap()[0].id,"policies");
     }
 }
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+pub struct MetadataDiagnostic{pub field:String,pub code:String,pub message:String}
+impl Collection{
+ pub fn metadata_diagnostics(&self,source:&str)->Vec<MetadataDiagnostic>{
+  let mut fields=std::collections::BTreeSet::from(["id","title","collection"]);fields.extend(self.required_metadata.iter().map(String::as_str));
+  fields.into_iter().filter_map(|field|{if metadata_field(source,field).is_none_or(|s|s.trim().is_empty()){Some(MetadataDiagnostic{field:field.into(),code:"required".into(),message:format!("Missing or invalid metadata: {field}")})}else{None}}).collect()
+ }
+}
+impl WriterGuard{
+ pub fn document_metadata_diagnostics(&self,path:&Path)->io::Result<Vec<MetadataDiagnostic>>{
+  let snapshot=self.read_document(path)?;
+  let collection=metadata_field(&snapshot.text,"collection");
+  let schemas=self.list_collections()?;
+  let schema=schemas.iter().find(|c|Some(c.id.as_str())==collection.as_deref());
+  let fallback=Collection{schema_version:1,name:"Unknown".into(),required_metadata:vec![],review_interval_months:12};
+  let mut diagnostics=schema.map(|c|&c.schema).unwrap_or(&fallback).metadata_diagnostics(&snapshot.text);
+  if collection.is_some()&&schema.is_none(){diagnostics.push(MetadataDiagnostic{field:"collection".into(),code:"unknown_collection".into(),message:"Collection does not exist".into()});}
+  if let Some(id)=metadata_field(&snapshot.text,"id"){if self.list_documents()?.iter().any(|e|e.path!=path&&e.id.as_deref()==Some(id.as_str())){diagnostics.push(MetadataDiagnostic{field:"id".into(),code:"duplicate_id".into(),message:"Document ID already exists".into()});}}
+  Ok(diagnostics)
+ }
+}
+#[cfg(test)]mod diagnostic_tests{use super::*;#[test]fn reports_all_required_fields(){let s=Collection{schema_version:1,name:"Test".into(),required_metadata:vec!["owner".into(),"id".into()],review_interval_months:12};let d=s.metadata_diagnostics("---\nid: A\n---\nBody");assert_eq!(d.iter().map(|x|x.field.as_str()).collect::<Vec<_>>(),vec!["collection","owner","title"]);}}

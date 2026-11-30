@@ -2,8 +2,8 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"=>4,"automation-inspect"=>5,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx|publish-ready-renderer|publish-new-renderer|publish-resume-renderer|publish-replacement-check> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"=>4,"automation-inspect"|"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"=>5,"publish-replacement-check"=>6,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="convert-docx"{
   use std::io::Read;
@@ -40,6 +40,22 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
    writeln!(out,"Automation succeeded")?;
   }
   return Ok(());
+ }
+ if matches!(command,"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"|"publish-replacement-check"){
+  let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid transaction ID"))?;
+  if command=="publish-replacement-check"{
+   let next=args[4].to_str().ok_or_else(||io::Error::other("Invalid replacement ID"))?;
+   guard.validate_publication_replacement(id,next,Some(&PathBuf::from(&args[5])))?;
+  }else{
+   let renderer=PathBuf::from(&args[4]);
+   match command{
+    "publish-ready-renderer"=>guard.mark_publication_ready_with_renderer(id,Some(&renderer))?,
+    "publish-new-renderer"=>guard.commit_new_publication(id,Some(&renderer))?,
+    "publish-resume-renderer"=>guard.resume_new_publication(id,Some(&renderer))?,
+    _=>unreachable!()
+   }
+  }
+  writeln!(out,"Operation succeeded")?;return Ok(());
  }
  if matches!(command,"publish-new"|"publish-resume"|"publish-inspect"){
   let id=args[3].to_str().ok_or_else(||io::Error::other("Invalid transaction ID"))?;

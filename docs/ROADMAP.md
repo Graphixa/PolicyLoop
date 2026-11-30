@@ -92,12 +92,15 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 ## Phase 4 — publishing and design (0.5)
 
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
+  - [x] Implementation: restricted semantic HTML renderer with escaping, link validation, CSP and regression tests (3d430e8; verification pending).
+  - [ ] Verified asset resolution, theme integration, remaining block types and production Typst renderer.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
   - [ ] Theme editing, renderer integration, visual token editor and PDF preview.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
+  - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
   - [ ] Collection defaults, custom templates and desktop integration.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).

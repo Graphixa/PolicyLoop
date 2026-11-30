@@ -701,3 +701,36 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Read a committed record and verify its private archive independently of
+ /// current approval status (historical approvals may have been superseded).
+ pub fn committed_publication(&self,id:&str)->io::Result<PublicationJournal>{
+  use std::{fs,io::Read};
+  let prepared=self.prepared_publication(id)?;
+  let path=self.source.join("publications").join(format!("{id}.committed.json"));
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>16*1024*1024{return Err(io::Error::other("Invalid committed record"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Committed record size limit"));}
+  let record:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  record.validate()?;
+  if record.transaction_id!=id||record.stage!=PublicationStage::Committed||record.manifest!=prepared.manifest{return Err(io::Error::other("Committed record mismatch"));}
+  self.verify_stage_archive(id)?;Ok(record)
+ }
+ /// Preflight replacement against an explicit previous committed transaction.
+ /// No staff writes: the caller must separately implement a recoverable swap.
+ pub fn validate_publication_replacement(&self,previous:&str,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  if previous==next{return Err(io::Error::other("Replacement requires distinct transactions"));}
+  let old=self.committed_publication(previous)?;
+  let new=self.prepared_publication(next)?;
+  if old.manifest.profile!=new.manifest.profile||old.manifest.entries.is_empty()||old.manifest.entries.len()!=new.manifest.entries.len(){return Err(io::Error::other("Replacement requires identical profile and artifact set"));}
+  for entry in &new.manifest.entries{
+   let prior=old.manifest.entries.iter().find(|e|e.output_name==entry.output_name&&e.id==entry.id).ok_or_else(||io::Error::other("Replacement artifact identity mismatch"))?;
+   if entry.revision<prior.revision{return Err(io::Error::other("Replacement would downgrade revision"));}
+  }
+  if self.inspect_staff_publication(previous)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Existing staff output differs from committed archive"));}
+  self.verify_provenance_with_renderer(next,renderer)?;self.verify_stage_archive(next)?;
+  Ok(())
+ }
+}

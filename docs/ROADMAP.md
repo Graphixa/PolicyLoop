@@ -45,11 +45,11 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Enforce Rust formatting, warning-free Clippy and strict frontend type/unused-code checks in CI.
   - [x] Centralise all 19 IPC command argument/result contracts and compile-check every UI caller, including negative type regressions.
   - [x] Verify new CI gates on Linux and Windows (CI 46341626006).
-- [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
+- [x] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [x] Reject nonportable Windows device names and invalid filename characters on document paths; verify case-aliased root overlap on Windows.
   - [x] Verify schema 1 reopens without migration and unsupported versions/interrupted initialisation preserve source and output.
-  - [ ] Migration and full path safety acceptance.
+  - [x] Verify schema compatibility, root separation, traversal rejection and Windows junction escape rejection; no earlier supported schema requires conversion.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).

@@ -76,6 +76,45 @@ mod tests {
         assert!(WorkspaceRoots::open(&alias, &nested).is_err());
         assert!(WorkspaceRoots::open(&nested, &alias).is_err());
     }
+    #[cfg(windows)]
+    #[test]
+    fn rejects_junction_overlap_and_document_escape() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        let external = temp.path().join("external");
+        for path in [&source, &output, &external] {
+            fs::create_dir(path).unwrap();
+        }
+        let workspace = workspace::Workspace::initialise(&source, &output, "Test").unwrap();
+        let alias = temp.path().join("alias");
+        let escape = source.join("content/escape");
+        for (link, target) in [(&alias, &source), (&escape, &external)] {
+            let result = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", "New-Item -ItemType Junction -Path $env:POLICYLOOP_TEST_LINK -Value $env:POLICYLOOP_TEST_TARGET -ErrorAction Stop | Out-Null"])
+                .env("POLICYLOOP_TEST_LINK", link).env("POLICYLOOP_TEST_TARGET", target)
+                .output().unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+        fs::write(external.join("outside.md"), "External bytes").unwrap();
+        assert!(WorkspaceRoots::open(&source, &alias).is_err());
+        let guard = locking::WriterGuard::acquire(&workspace).unwrap();
+        assert!(guard.read_document(Path::new("escape/outside.md")).is_err());
+        assert!(guard
+            .create_document(Path::new("escape/new.md"), "Rejected")
+            .is_err());
+        assert_eq!(
+            fs::read_to_string(external.join("outside.md")).unwrap(),
+            "External bytes"
+        );
+        assert!(!external.join("new.md").exists());
+        fs::remove_dir(&escape).unwrap();
+        fs::remove_dir(&alias).unwrap();
+    }
 }
 
 pub mod workspace;

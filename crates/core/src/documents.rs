@@ -214,3 +214,33 @@ mod rename_tests {
         assert_eq!(guard.read_document(b).unwrap().text,"Existing");
     }
 }
+
+impl WriterGuard{
+ /// Conservative cross-directory move: reject any Markdown links/images in the
+ /// library rather than silently changing relative destinations.
+ pub fn move_unlinked_document(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<DocumentSnapshot>{
+  use pulldown_cmark::{Parser,Event,Tag};
+  if from.parent()==to.parent(){return self.rename_document(from,to,expected);}
+  let old=document_path(self,from)?;let snapshot=read(&old)?;
+  if snapshot.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Document changed externally"));}
+  for entry in self.list_documents()?{
+   let text=self.read_document(&entry.path)?.text;
+   if Parser::new(&text).any(|e|matches!(e,Event::Start(Tag::Link{..}|Tag::Image{..})|Event::Html(_)|Event::InlineHtml(_)))||text.contains("{{include:")||text.contains("](")||text.contains("]["){
+    return Err(invalid("Move blocked: library contains references requiring explicit migration"));
+   }
+  }
+  self.create_document(to,&snapshot.text)?;
+  if document_path(self,from)?!=old||read(&old)?.hash!=expected||self.read_document(to)?.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Move interrupted; inspect both paths"));}
+  fs::remove_file(old)?;Ok(snapshot)
+ }
+}
+#[cfg(test)]mod move_tests{
+ use super::*;
+ #[test]fn moves_unlinked_bytes_without_overwriting(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();fs::create_dir(s.join("content/sub")).unwrap();
+  let a=Path::new("a.md");let b=Path::new("sub/a.md");let snap=g.create_document(a,"Original").unwrap();
+  assert!(g.move_unlinked_document(a,b,[0;32]).is_err());assert_eq!(g.move_unlinked_document(a,b,snap.hash).unwrap().hash,snap.hash);assert!(g.read_document(a).is_err());
+  let c=Path::new("c.md");let snap=g.create_document(c,"[Link](sub/a.md)").unwrap();assert!(g.move_unlinked_document(c,Path::new("sub/c.md"),snap.hash).is_err());
+ }
+}

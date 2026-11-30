@@ -78,6 +78,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
   - [ ] Document references, editor integration and full conformance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
+  - [x] Implementation: Conservative scalar-string metadata editing form with protected fields, body preservation and explicit YAML normalisation confirmation. (verification pending).
   - [x] Implementation: Saved-document metadata diagnostics desktop panel; editable metadata form remains outstanding. (verification pending).
   - [x] Implementation: structured required-field, unknown collection and duplicate-ID diagnostics with regression case and CLI (verification pending).
   - [ ] Desktop metadata form and accessibility acceptance.
@@ -131,6 +132,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
   - [ ] Verified asset resolution, theme integration, remaining block types, renderer execution and PDF acceptance.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
+  - [x] Implementation: Compiled private draft PDF download control using explicit trusted local Typst executable. (verification pending).
   - [x] Implementation: Desktop YAML theme creation, digest-guarded replacement and saved draft source preview. (verification pending).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
@@ -148,6 +150,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: custom template schema, private persistence, explicit managed draft creation and CLI (verification pending).
   - [ ] Desktop integration, custom default selection and persistence regression tests.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
+  - [x] Implementation: Explicit approved revision selection plan generation and desktop staging, sealing, archive, readiness, first-time commit/resume, replacement and missing artifact recovery controls. (verification pending).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
   - [x] Implementation: private artifact staging, manifest hash checks and staged journal marker (1b7fc49; verification pending).
@@ -165,6 +168,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: resumable replacement execution with previous hash checks, archived prior bytes and committed record (verification pending; requires exclusive external access).
   - [ ] Non-cooperating writer race mitigation, superseded archive restoration policy, PDF determinism and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
+  - [x] Implementation: Desktop current dependency impact inspection, presentation rebuild preparation and replacement preflight. (verification pending).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [x] Implementation: working-library dependency impact scan with explicit unresolved-document diagnostics (verification pending).
   - [x] Implementation: committed-publication dependency comparison, presentation rebuild validation gate and private HTML rebuild planning (verification pending).
@@ -206,6 +210,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: published revision reminders and CLI (verification pending).
   - [ ] Regression tests and scheduled execution acceptance.
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
+  - [x] Implementation: Session-held digest-bound DOCX conversion review, Markdown/warning/media listing and explicit managed draft acceptance. (verification pending).
   - [x] Implementation: optional trusted local Pandoc execution on temporary DOCX copy, bounded Markdown output and review-only result (verification pending).
   - [x] Implementation: fixed converter argument planning and bounded conversion review with original hash and regression tests (verification pending).
   - [x] Implementation: Pandoc media extraction request, bounded extracted media review and Markdown image reference validation (verification pending).
@@ -227,6 +232,7 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
 - [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
+  - [x] Implementation: Preliminary desktop workflow documentation (docs/DESKTOP_WORKFLOW.md). (verification pending).
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
   - [ ] Complete user guide, troubleshooting and release notes.
 - [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.

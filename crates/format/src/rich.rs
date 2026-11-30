@@ -86,3 +86,72 @@ mod tests{
         }
     }
 }
+
+/** Serialise the supported subset, rejecting any output that changes semantics. */
+pub fn serialise(doc:&RichDocument)->Result<String,String>{
+    fn escape(text:&str)->String{
+        let mut out=String::new();
+        for c in text.chars(){
+            if c.is_ascii_punctuation(){out.push('\\');}
+            out.push(c);
+        }
+        out
+    }
+    fn inline(nodes:&[Inline],depth:usize)->Result<String,String>{
+        if depth>64{return Err("Inline nesting limit exceeded".into());}
+        let mut out=String::new();
+        for node in nodes{
+            let part=match node{
+                Inline::Text{text}=>escape(text),
+                Inline::Emphasis{children}=>format!("*{}*",inline(children,depth+1)?),
+                Inline::Strong{children}=>format!("**{}**",inline(children,depth+1)?),
+                Inline::Strike{children}=>format!("~~{}~~",inline(children,depth+1)?),
+                Inline::Code{text}=>{
+                    let mut fence=String::from("`");
+                    while text.contains(&fence){fence.push('`');}
+                    format!("{fence} {text} {fence}")
+                },
+                Inline::Link{destination,title,children}=>{
+                    if destination.chars().any(|c|c.is_control()||c=='<'||c=='>'||c=='\\')||title.chars().any(char::is_control){return Err("Unsupported link characters".into());}
+                    let dest=destination.replace('&',"&amp;");
+                    let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
+                    format!("[{}](<{dest}> \"{title}\")",inline(children,depth+1)?)
+                },
+                Inline::HardBreak=>"  \n".into(),
+                Inline::SoftBreak=>"\n".into(),
+            };
+            out.push_str(&part);
+            if out.len()>4*1024*1024{return Err("Serialised document exceeds size limit".into());}
+        }
+        Ok(out)
+    }
+    let mut blocks=Vec::new();
+    for block in &doc.blocks{
+        let body=inline(&block.children,0)?;
+        blocks.push(match block.level{
+            Some(level @ 1..=6)=>format!("{} {body}","#".repeat(level as usize)),
+            Some(_)=>return Err("Invalid heading level".into()),
+            None=>body,
+        });
+    }
+    let body=blocks.join("\n\n");
+    if parse(&doc.title,&body)?!=*doc{return Err("Serialisation would change semantic structure".into());}
+    Ok(body)
+}
+#[cfg(test)]
+mod serialisation_tests{
+    use super::*;
+    #[test]
+    fn round_trips_supported_inline_examples(){
+        for body in ["## Heading","**bold** and *italic*","~~strike~~","[link](https://example.com \"Title\")","`a+b`","first  \nsecond","first\nsecond"]{
+            let doc=parse("Test",body).unwrap();
+            let output=serialise(&doc).unwrap();
+            assert_eq!(parse("Test",&output).unwrap(),doc);
+        }
+    }
+    #[test]
+    fn rejects_unrepresentable_tree(){
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![]}]};
+        assert!(serialise(&doc).is_err());
+    }
+}

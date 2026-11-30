@@ -548,3 +548,60 @@ impl WriterGuard{
   fs::remove_file(old)?;Ok(saved)
  }
 }
+
+impl WriterGuard{
+ pub fn list_linked_migrations(&self)->io::Result<Vec<String>>{
+  let dir=self.migration_path("probe")?.parent().unwrap().to_path_buf();let mut ids=Vec::new();
+  for (i,entry) in fs::read_dir(dir)?.enumerate(){
+   if i>=10000{return Err(invalid("Migration journal limit"));}
+   let entry=entry?;let name=entry.file_name();let Some(name)=name.to_str() else{continue};
+   if let Some(id)=name.strip_prefix("migration-").and_then(|s|s.strip_suffix(".json")){self.read_migration(id)?;ids.push(id.to_owned());}
+  }
+  ids.sort();Ok(ids)
+ }
+ pub fn linked_move_preview(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<(LinkedMovePlan,String)>{
+  let plan=self.linked_move_plan(from,to,expected)?;
+  let digest=format!("{:x}",Sha256::digest(serde_json::to_vec(&plan).map_err(io::Error::other)?));
+  Ok((plan,digest))
+ }
+ /// Restore captured originals without overwriting an unexpected state.
+ /// Keep the destination until all originals are restored.
+ pub fn rollback_linked_move(&self,id:&str)->io::Result<()>{
+  let r=self.read_migration(id)?;
+  let states=self.inspect_linked_move(id)?;
+  if states.iter().any(|(_,s)|s=="Conflict")||states.iter().skip(2).any(|(_,s)|s=="Absent"){return Err(invalid("Migration conflict requires manual reconciliation"));}
+  if states[0].1=="Absent"&&states[1].1!="Migrated"{return Err(invalid("Neither source nor migrated destination is intact"));}
+  if states[0].1=="Absent"{self.create_document(&r.plan.from,&r.source_text)?;}
+  for x in &r.plan.rewrites{
+   if x.document==r.plan.from{continue;}
+   let current=self.read_document(&x.document)?;
+   if current.text==x.original{continue;}
+   if current.text!=x.proposed{return Err(invalid("Affected document changed during rollback"));}
+   self.replace_document(&x.document,current.hash,&x.original)?;
+  }
+  if self.read_document(&r.plan.from)?.hash!=r.source_hash{return Err(invalid("Source changed during rollback"));}
+  for x in &r.plan.rewrites{if x.document!=r.plan.from&&self.read_document(&x.document)?.text!=x.original{return Err(invalid("Affected document changed during rollback"));}}
+  // Deliberately retain the destination: matching bytes alone cannot prove ownership.
+  Ok(())
+ }
+ /// Resume only before any mutation. Partial migrations must be reconciled
+ /// explicitly; identical destination bytes do not prove transaction ownership.
+ pub fn resume_linked_move(&self,id:&str)->io::Result<DocumentSnapshot>{
+  let states=self.inspect_linked_move(id)?;
+  if states[0].1!="Original"||states[1].1!="Absent"||states.iter().skip(2).any(|(_,s)|s!="Original"){return Err(invalid("Partial migration requires explicit reconciliation"));}
+  self.execute_linked_move(id)
+ }
+}
+#[cfg(test)]mod migration_recovery_tests{
+ use super::*;
+ #[test]fn reservation_and_recovery_preserve_original(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let a=Path::new("a.md");let b=Path::new("b.md");let snap=g.create_document(a,"Original").unwrap();
+  let (_,digest)=g.linked_move_preview(a,b,snap.hash).unwrap();g.reserve_linked_move("test",a,b,snap.hash,&digest).unwrap();
+  assert_eq!(g.list_linked_migrations().unwrap(),vec!["test".to_string()]);
+  g.resume_linked_move("test").unwrap();g.rollback_linked_move("test").unwrap();
+  assert_eq!(g.read_document(a).unwrap().text,"Original");assert_eq!(g.read_document(b).unwrap().text,"Original");
+  assert!(g.resume_linked_move("test").is_err());
+ }
+}

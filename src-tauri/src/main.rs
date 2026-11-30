@@ -415,9 +415,29 @@ fn clear_custom_default(collection:String,expected:String,state:tauri::State<'_,
  let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
  session.as_ref().ok_or("No open workspace".to_string())?.guard.clear_custom_template_default(&collection,&expected).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn custom_template_snapshot(id:String,state:tauri::State<'_,Session>)->Result<(policyloop_core::templates::CustomTemplate,[u8;32]),String>{
+ let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ s.as_ref().ok_or("No open workspace".to_string())?.guard.custom_template_snapshot(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn replace_custom_template(id:String,expected:[u8;32],next:policyloop_core::templates::CustomTemplate,state:tauri::State<'_,Session>)->Result<(),String>{
+ let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ s.as_ref().ok_or("No open workspace".to_string())?.guard.replace_custom_template(&id,expected,&next).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn list_move_records(state:tauri::State<'_,Session>)->Result<Vec<(String,policyloop_core::documents::MoveRecord,String)>,String>{
+ let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ s.as_ref().ok_or("No open workspace".to_string())?.guard.list_move_records().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn retry_move(id:String,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ s.as_ref().ok_or("No open workspace".to_string())?.guard.retry_move(&id).map(Snapshot::from).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default, custom_template_snapshot, replace_custom_template, list_move_records, retry_move])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

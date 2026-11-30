@@ -62,6 +62,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: preserve uniform CRLF convention on changed visual bodies, with regression case (verification pending).
   - [x] Implementation: disable unsupported visual mark controls and explain current formatting limits (verification pending; rich mark activation outstanding).
   - [x] Implementation: restricted canonical strong/emphasis visual entry and editing with round-trip regression cases (verification pending; nested marks and cross-adapter parity outstanding).
+  - [x] Implementation: guarded visual tight-list controls, indent/outdent, transaction-driven toolbar state and original-source revalidation; regression cases added (verification pending; nested list serializer and native parity outstanding).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
   - [x] Implementation: canonical strikethrough visual editing and regression cases; formatting controls expose pressed state (verification pending).
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.

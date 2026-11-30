@@ -16,7 +16,7 @@ const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDe
 function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
   const doc = splitSource(source);
   const [error, setError] = useState('');
-  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown',editorProps:{handlePaste(view,event){
+  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown', shouldRerenderOnTransaction: true, editorProps:{handlePaste(view,event){
     event.preventDefault();
     const clipboard=event.clipboardData;
     if(!clipboard || clipboard.files.length || !Array.from(clipboard.types).includes('text/plain')) {setError('Only plain text can be pasted in visual mode. Import files using the asset controls.');return true;}
@@ -32,11 +32,15 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().toggleBold().run()} aria-pressed={editor.isActive("bold")}>Bold</button>
       <button onClick={() => editor.chain().focus().toggleItalic().run()} aria-pressed={editor.isActive("italic")}>Italic</button>
       <button onClick={() => editor.chain().focus().toggleStrike().run()} aria-pressed={editor.isActive("strike")}>Strikethrough</button>
+      <button onClick={() => editor.chain().focus().toggleBulletList().run()} aria-pressed={editor.isActive('bulletList')}>Bullet list</button>
+      <button onClick={() => editor.chain().focus().toggleOrderedList().run()} aria-pressed={editor.isActive('orderedList')}>Numbered list</button>
+      <button disabled={!editor.can().sinkListItem('listItem')} onClick={() => editor.chain().focus().sinkListItem('listItem').run()}>Indent list item</button>
+      <button disabled={!editor.can().liftListItem('listItem')} onClick={() => editor.chain().focus().liftListItem('listItem').run()}>Outdent list item</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
-    <p>Visual mode supports paragraphs, headings and simple bold and italic spans. Other formatting requires source mode.</p>
-    <EditorContent editor={editor}/>
+    <p>Visual mode supports paragraphs, headings, simple bold, italic and strikethrough spans, and canonical tight lists when round-trip checks succeed. Other formatting requires source mode.</p>
+    <EditorContent editor={editor} aria-label="Visual document editor"/>
     <div className="toolbar"><button onClick={() => {
       let body: string;
       try { body = applyVisualBody(editor, doc.body); } catch(e) {setError(String(e));return;}

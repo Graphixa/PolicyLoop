@@ -4,7 +4,7 @@ Use synthetic documents only until runtime acceptance is complete. Open separate
 
 ## Author and review
 
-Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. The metadata form supports scalar string mappings; applying changes normalises YAML formatting but preserves body bytes. Save explicitly, validate metadata, create a checkpoint and request review. Capture a candidate for that checkpoint, inspect the revision and candidate digest, and explicitly finalise approval. Approval does not write staff files.
+Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. Visual list controls offer bullet and numbered lists and indent/outdent. Only canonical tight-list source that passes exact-source and editor-model checks is admitted; unsupported or non-canonical lists remain in source mode. Runtime conformance is pending. The metadata form supports scalar string mappings; applying changes normalises YAML formatting but preserves body bytes. Save explicitly, validate metadata, create a checkpoint and request review. Capture a candidate for that checkpoint, inspect the revision and candidate digest, and explicitly finalise approval. Approval does not write staff files.
 
 ## Configure and preview
 

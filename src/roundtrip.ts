@@ -35,6 +35,7 @@ export function assertRoundTrip(editor: Editor): string {
 
 // Preserve authoritative bytes when the visual model has not changed, including undo.
 export function applyVisualBody(editor: Editor, original: string): string {
+  assertVisualEntry(original);
   const initial = create(original);
   try {
     if (JSON.stringify(initial.getJSON()) === JSON.stringify(editor.getJSON())) return original;

@@ -68,7 +68,7 @@ describe('visual entry safety', () => {
     expect(() => assertVisualEntry(body)).not.toThrow();
   });
   it.each([
-    '***nested***', '- List entry', '[label](https://example.test)', 'Hello &amp; world',
+    '***nested***', '+ List entry', '[label](https://example.test)', 'Hello &amp; world',
     'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
   ])('blocks unsupported or normalising source before editing: %s', body => {
     expect(() => assertVisualEntry(body)).toThrow();
@@ -115,3 +115,29 @@ describe('restricted rich visual editing',()=>{
  it('serialises a newly applied strike mark',()=>{const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleStrike();expect(assertRoundTrip(editor)).toBe('~~Example~~');}finally{editor.destroy();}});
  it.each(['~~~','~~ spaced ~~','~~**nested**~~','~~unclosed'])('rejects unsupported strike syntax: %s',body=>{expect(()=>assertVisualEntry(body)).toThrow();});
  });
+
+describe('guarded visual lists', () => {
+  it.each(['- First\n- Second', '1. First\n2. Second'])('admits canonical tight lists: %s', body => {
+    expect(() => assertVisualEntry(body)).not.toThrow();
+    const editor = create(body);
+    try { expect(applyVisualBody(editor, body)).toBe(body); }
+    finally { editor.destroy(); }
+  });
+  it.each(['- [ ] Task', '- **unclosed', '- <b>HTML</b>', '   - Ambiguous'])('rejects unsupported list syntax: %s', body => {
+    expect(() => assertVisualEntry(body)).toThrow();
+  });
+  it('checks nested list model fidelity before applying', () => {
+    const editor = create('- Parent\n  - Child');
+    try {
+      const output = assertRoundTrip(editor);
+      const reopened = create(output);
+      try { expect(reopened.getJSON()).toEqual(editor.getJSON()); }
+      finally { reopened.destroy(); }
+    } finally { editor.destroy(); }
+  });
+  it('rejects applying an unsupported original even if its parsed model is unchanged', () => {
+    const editor = create('> Quoted');
+    try { expect(() => applyVisualBody(editor, '> Quoted')).toThrow(); }
+    finally { editor.destroy(); }
+  });
+});

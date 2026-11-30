@@ -1035,3 +1035,24 @@ impl crate::locking::WriterGuard{
   self.prepare_publication(&journal)?;Ok(journal)
  }
 }
+
+#[cfg(test)]
+mod staff_inspection_tests{
+ use super::*;
+ #[test]
+ fn distinguishes_missing_matching_and_conflicting_staff_files(){
+  use sha2::{Digest,Sha256};use std::fs;
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();
+  let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let journal=PublicationJournal{schema_version:1,transaction_id:"test".into(),stage:PublicationStage::Prepared,manifest:PublicationManifest{schema_version:1,profile:"default".into(),entries:vec![PublicationEntry{id:"POL-1".into(),revision:1,source_hash:[1;32],output_name:"policy.html".into(),output_hash:Sha256::digest(b"Approved").into()}]}};
+  g.prepare_publication(&journal).unwrap();
+  assert_eq!(g.inspect_staff_publication("test").unwrap()[0].state,StaffArtifactState::Missing);
+  fs::write(o.join("policy.html"),b"Approved").unwrap();
+  assert_eq!(g.inspect_staff_publication("test").unwrap()[0].state,StaffArtifactState::Matching);
+  fs::write(o.join("policy.html"),b"External").unwrap();
+  assert_eq!(g.inspect_staff_publication("test").unwrap()[0].state,StaffArtifactState::Conflicting);
+  assert_eq!(fs::read(o.join("policy.html")).unwrap(),b"External");
+ }
+}

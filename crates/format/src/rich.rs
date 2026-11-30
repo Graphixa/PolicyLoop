@@ -12,6 +12,7 @@ pub enum Inline {
     Code { text: String },
     Link { destination: String, title: String, children: Vec<Inline> },
     Image { destination: String, title: String, children: Vec<Inline> },
+    FootnoteReference { label: String },
     HardBreak,
     SoftBreak,
 }
@@ -22,7 +23,10 @@ pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde
 pub enum AlertKind{Note,Tip,Important,Warning,Caution}
 impl AlertKind{pub fn label(self)->&'static str{match self{Self::Note=>"NOTE",Self::Tip=>"TIP",Self::Important=>"IMPORTANT",Self::Warning=>"WARNING",Self::Caution=>"CAUTION"}}}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock> }
+pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub footnotes: Vec<Footnote> }
+#[derive(Debug,PartialEq,Serialize,Deserialize)]
+pub struct Footnote{pub label:String,pub paragraphs:Vec<RichBlock>}
+fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b"_-".contains(&b))}
 
 enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
 pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
@@ -33,6 +37,8 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     let parser=Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES|Options::ENABLE_GFM);
     if parser.reference_definitions().iter().next().is_some(){return Err("Unsupported reference definitions".into());}
     let mut blocks=Vec::new();
+    let mut footnotes:Vec<Footnote>=Vec::new();let mut definition:Option<Footnote>=None;
+    let mut references=std::collections::BTreeSet::new();
     let mut current:Option<RichBlock>=None;
     let mut alert=None;
     let mut group=0u32;let mut alert_paragraphs=0usize;
@@ -44,15 +50,21 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     }
     for event in parser {
         match event {
-            Event::Start(Tag::BlockQuote(Some(kind))) if current.is_none()&&alert.is_none()=>{
+            Event::Start(Tag::FootnoteDefinition(label)) if current.is_none()&&alert.is_none()&&definition.is_none()=>{
+                if !valid_footnote_label(&label)||footnotes.len()>=128||footnotes.iter().any(|f|f.label.eq_ignore_ascii_case(&label)){return Err("Invalid or duplicate footnote".into());}
+                definition=Some(Footnote{label:label.into_string(),paragraphs:Vec::new()});
+            }
+            Event::End(TagEnd::FootnoteDefinition) if current.is_none()&&definition.is_some()=>{let note=definition.take().unwrap();if note.paragraphs.is_empty(){return Err("Empty footnote".into());}footnotes.push(note);}
+            Event::FootnoteReference(label) if definition.is_none()=>{if !valid_footnote_label(&label){return Err("Invalid footnote reference".into());}references.insert(label.to_string());append(&mut current,&mut stack,Inline::FootnoteReference{label:label.into_string()})?;}
+            Event::Start(Tag::BlockQuote(Some(kind))) if current.is_none()&&alert.is_none()&&definition.is_none()=>{
                 use pulldown_cmark::BlockQuoteKind;
                 group+=1;alert_paragraphs=0;
                 alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
             }
             Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{if alert_paragraphs==0{return Err("Empty alert".into());}alert=None;}
             Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group)});},
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None}),
-            Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>blocks.push(current.take().ok_or("Unexpected block end")?),
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None}),
+            Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
                     Tag::Emphasis=>Kind::Emphasis,Tag::Strong=>Kind::Strong,Tag::Strikethrough=>Kind::Strike,
@@ -82,8 +94,9 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
             other=>return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if current.is_some()||alert.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
-    Ok(RichDocument{title:title.into(),blocks})
+    if current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
+    if references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label)){return Err("Missing or unused footnote definition".into());}
+    Ok(RichDocument{title:title.into(),blocks,footnotes})
 }
 #[cfg(test)]
 mod tests{
@@ -133,6 +146,7 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
                     format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?)
                 },
+                Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
                 Inline::SoftBreak=>"\n".into(),
             };
@@ -160,6 +174,12 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
             None=>body,
         });
     }
+    for note in &doc.footnotes{
+        if !valid_footnote_label(&note.label)||note.paragraphs.is_empty(){return Err("Invalid footnote".into());}
+        let mut paragraphs=Vec::new();for block in &note.paragraphs{if block.level.is_some()||block.alert.is_some(){return Err("Unsupported footnote block".into());}paragraphs.push(inline(&block.children,0)?);}
+        let content=paragraphs.join("\n\n");let mut lines=content.lines();let first=lines.next().ok_or("Empty footnote")?;
+        let mut text=format!("[^{}]: {first}",note.label);for line in lines{text.push_str("\n    ");text.push_str(line);}blocks.push(text);
+    }
     let body=blocks.join("\n\n");
     if parse(&doc.title,&body)?!=*doc{return Err("Serialisation would change semantic structure".into());}
     Ok(body)
@@ -177,7 +197,7 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None}]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None}],footnotes:vec![]};
         assert!(serialise(&doc).is_err());
     }
 }
@@ -197,6 +217,15 @@ mod serialisation_tests{
   let doc=parse("Test","> [!NOTE]\n> First\n>\n> Second\n\n> [!NOTE]\n> Separate").unwrap();
   assert_eq!(doc.blocks[0].alert_group,doc.blocks[1].alert_group);
   assert_ne!(doc.blocks[1].alert_group,doc.blocks[2].alert_group);
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+}
+
+#[cfg(test)]mod footnote_tests{
+ use super::*;
+ #[test]fn footnote_round_trip(){
+  let doc=parse("Test","Statement[^a].\n\n[^a]: Supporting **detail**.").unwrap();
+  assert_eq!(doc.footnotes.len(),1);
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }

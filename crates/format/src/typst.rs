@@ -49,7 +49,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  for block in &doc.blocks{
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("]\n\n");}
-   if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt, inset: 8pt, width: 100%)[#strong[#text({})]\n\n",literal(kind.label())));}
+   if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt + rgb({}), inset: 8pt, width: 100%)[#strong[#text({})]\n\n",literal(theme.alert_accent(kind)),literal(kind.label())));}
    active_group=block.alert_group;
   }
   let content=nodes(&block.children,0,assets)?;

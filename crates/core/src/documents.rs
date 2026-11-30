@@ -383,7 +383,7 @@ impl WriterGuard{
   let snapshot=self.read_document(from)?;
   if snapshot.hash!=expected{report.blockers.push("Source changed externally".into());}
   if from==to{report.blockers.push("Source and destination are identical".into());}
-  match document_path(self,to){
+  match move_destination(self,to){
    Ok(path)=>match fs::symlink_metadata(path){Ok(_)=>report.blockers.push("Destination already exists".into()),Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>report.blockers.push(e.to_string())},
    Err(e)=>report.blockers.push(format!("Destination: {e}"))
   }
@@ -417,4 +417,72 @@ impl WriterGuard{
   let a=Path::new("a.md");let b=Path::new("b.md");let snap=g.create_document(a,"Original").unwrap();g.create_document(b,"[Link](a.md)").unwrap();
   let report=g.move_preflight(a,b,snap.hash).unwrap();assert!(report.blockers.len()>=2);assert_eq!(g.read_document(a).unwrap().hash,snap.hash);
  }
+}
+
+fn move_destination(guard:&WriterGuard,relative:&Path)->io::Result<PathBuf>{
+ if relative.extension().and_then(|s|s.to_str())!=Some("md"){return Err(invalid("Expected Markdown destination"));}
+ let root=guard.source.join("content");let mut path=root.clone();
+ let meta=fs::symlink_metadata(&root)?;if !meta.is_dir()||meta.file_type().is_symlink(){return Err(invalid("Invalid content root"));}
+ let mut parts=relative.components().peekable();
+ while let Some(part)=parts.next(){
+  let Component::Normal(name)=part else{return Err(invalid("Invalid destination path"));};
+  if !portable_component(name.to_str().ok_or_else(||invalid("Non-UTF-8 path"))?){return Err(invalid("Invalid destination component"));}
+  path.push(name);
+  if parts.peek().is_some(){let meta=fs::symlink_metadata(&path)?;if !meta.is_dir()||meta.file_type().is_symlink(){return Err(invalid("Invalid destination parent"));}}
+ }
+ if !fs::canonicalize(path.parent().ok_or_else(||invalid("Missing parent"))?)?.starts_with(root){return Err(invalid("Destination escapes content"));}
+ Ok(path)
+}
+#[derive(Debug,serde::Serialize)]
+pub struct ReferenceRewrite {pub document:PathBuf,pub expected:[u8;32],pub original:String,pub proposed:String}
+#[derive(Debug,serde::Serialize)]
+pub struct LinkedMovePlan {pub from:PathBuf,pub to:PathBuf,pub rewrites:Vec<ReferenceRewrite>,pub blockers:Vec<String>}
+fn resolve_relative(base:&Path,target:&str)->Option<PathBuf>{
+ let mut result=base.to_path_buf();
+ for part in target.split('/'){match part{""=>return None,"."=>(), ".."=>{if !result.pop(){return None;}},name=>{if !portable_component(name){return None;}result.push(name);}}}
+ Some(result)
+}
+fn relative_destination(base:&Path,target:&Path)->String{
+ let a:Vec<_>=base.components().collect();let b:Vec<_>=target.components().collect();
+ let shared=a.iter().zip(&b).take_while(|(x,y)|x==y).count();
+ let mut parts=vec!["..".to_string();a.len()-shared];parts.extend(b[shared..].iter().map(|p|p.as_os_str().to_string_lossy().into_owned()));parts.join("/")
+}
+impl WriterGuard{
+ /// Preview only. Unsupported syntax is a blocker, not a guessed rewrite.
+ pub fn linked_move_plan(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<LinkedMovePlan>{
+  use pulldown_cmark::{Parser,Event,Tag};
+  let mut plan=LinkedMovePlan{from:from.into(),to:to.into(),rewrites:vec![],blockers:vec![]};
+  if self.read_document(from)?.hash!=expected{plan.blockers.push("Source changed externally".into());}
+  if from==to{plan.blockers.push("Identical destination".into());}
+  let destination=move_destination(self,to)?;
+  match fs::symlink_metadata(destination){Ok(_)=>plan.blockers.push("Destination exists".into()),Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)}
+  let old_target=Path::new("content").join(from);let new_target=Path::new("content").join(to);
+  for entry in self.list_documents()?{
+   let snapshot=self.read_document(&entry.path)?;
+   let old_doc=Path::new("content").join(&entry.path);
+   let new_doc=if entry.path==from{new_target.clone()}else{old_doc.clone()};
+   let mut edits=Vec::new();
+   for (event,range) in Parser::new(&snapshot.text).into_offset_iter(){
+    let dest=match event{Event::Start(Tag::Link{dest_url,..}|Tag::Image{dest_url,..})=>dest_url,Event::Html(_)|Event::InlineHtml(_)=>{plan.blockers.push(format!("{}: HTML requires manual review",entry.path.display()));continue;},_=>continue};
+    let raw=dest.as_ref();
+    if raw.starts_with("https://")||raw.starts_with("http://")||raw.starts_with("mailto:")||raw.starts_with('#'){continue;}
+    if raw.contains(['%','?','#','\\',' '])||raw.starts_with('/'){plan.blockers.push(format!("{}: unsupported destination {raw}",entry.path.display()));continue;}
+    let Some(target)=resolve_relative(old_doc.parent().unwrap(),raw) else{plan.blockers.push(format!("{}: unresolved destination {raw}",entry.path.display()));continue;};
+    let target=if target==old_target{&new_target}else{&target};
+    let next=relative_destination(new_doc.parent().unwrap(),target);
+    if next==raw{continue;}
+    let source=&snapshot.text[range.clone()];let suffix=format!("]({raw})");
+    if !source.ends_with(&suffix)||source.matches(&suffix).count()!=1{plan.blockers.push(format!("{}: noncanonical reference {raw}",entry.path.display()));continue;}
+    let end=range.end-1;let start=end-raw.len();edits.push((start,end,next));
+   }
+   if snapshot.text.contains("{{include:"){plan.blockers.push(format!("{}: component references require review",entry.path.display()));}
+   edits.sort_by_key(|e|e.0);
+   if edits.windows(2).any(|w|w[0].1>w[1].0){plan.blockers.push(format!("{}: overlapping references",entry.path.display()));continue;}
+   if !edits.is_empty(){let mut proposed=snapshot.text.clone();for (start,end,next) in edits.into_iter().rev(){proposed.replace_range(start..end,&next);}plan.rewrites.push(ReferenceRewrite{document:entry.path,expected:snapshot.hash,original:snapshot.text,proposed});}
+  }
+  Ok(plan)
+ }
+}
+#[cfg(test)]mod linked_plan_tests{use super::*;
+ #[test]fn relative_paths_preserve_workspace_target(){assert_eq!(resolve_relative(Path::new("content/sub"),"../../assets/a.png"),Some(PathBuf::from("assets/a.png")));assert_eq!(relative_destination(Path::new("content/sub"),Path::new("assets/a.png")),"../../assets/a.png");assert!(resolve_relative(Path::new("content"),"../../outside").is_none());}
 }

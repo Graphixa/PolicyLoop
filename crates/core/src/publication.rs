@@ -481,6 +481,9 @@ impl crate::locking::WriterGuard{
  /// Persist a private readiness record only after provenance and archive verification.
  /// Does not distribute artifacts or claim a committed publication.
  pub fn mark_publication_ready(&self,id:&str)->io::Result<()>{
+  self.mark_publication_ready_with_renderer(id,None)
+ }
+ pub fn mark_publication_ready_with_renderer(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   let prepared=self.prepared_publication(id)?;
   if prepared.manifest.entries.is_empty(){return Err(io::Error::other("Empty publication plan"));}
@@ -498,7 +501,7 @@ impl crate::locking::WriterGuard{
   let staged:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
   staged.validate()?;
   if staged.transaction_id!=id||staged.stage!=PublicationStage::Staged||staged.manifest!=prepared.manifest{return Err(io::Error::other("Staged journal mismatch"));}
-  self.verify_publication_provenance(id)?;
+  self.verify_provenance_with_renderer(id,renderer)?;
   self.verify_stage_archive(id)?;
   let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&bytes)?;file.as_file().sync_all()?;
@@ -510,6 +513,9 @@ impl crate::locking::WriterGuard{
  /// First-publication-only transaction. Existing staff files are never replaced.
  /// A reservation remains on interruption; automatic replay is prohibited.
  pub fn commit_new_html_publication(&self,id:&str)->io::Result<()>{
+  self.commit_new_publication(id,None)
+ }
+ pub fn commit_new_publication(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   use sha2::{Digest,Sha256};
   let mut journal=self.prepared_publication(id)?;
@@ -527,7 +533,7 @@ impl crate::locking::WriterGuard{
   if bytes.len()>16*1024*1024{return Err(io::Error::other("Readiness size limit"));}
   let record:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
   if record.schema_version!=1||record.transaction_id!=id||record.stage!=PublicationStage::Staged||record.manifest!=journal.manifest{return Err(io::Error::other("Readiness mismatch"));}
-  self.verify_publication_provenance(id)?;self.verify_stage_archive(id)?;
+  self.verify_provenance_with_renderer(id,renderer)?;self.verify_stage_archive(id)?;
   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
   let output=&roots.output;
@@ -593,6 +599,9 @@ impl crate::locking::WriterGuard{
 impl crate::locking::WriterGuard{
  /// Explicitly resume a reserved first-time publication. Never replace a file.
  pub fn resume_new_html_publication(&self,id:&str)->io::Result<()>{
+  self.resume_new_publication(id,None)
+ }
+ pub fn resume_new_publication(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   use sha2::{Digest,Sha256};
   let mut journal=self.prepared_publication(id)?;
@@ -610,7 +619,7 @@ impl crate::locking::WriterGuard{
   let reserved:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
   reserved.validate()?;
   if reserved.transaction_id!=id||reserved.stage!=PublicationStage::Staged||reserved.manifest!=journal.manifest||journal.manifest.entries.is_empty(){return Err(io::Error::other("Reservation mismatch"));}
-  self.verify_publication_provenance(id)?;self.verify_stage_archive(id)?;
+  self.verify_provenance_with_renderer(id,renderer)?;self.verify_stage_archive(id)?;
   let states=self.inspect_staff_publication(id)?;
   if states.iter().any(|s|s.state==StaffArtifactState::Conflicting){return Err(io::Error::other("Conflicting staff artifact; manual recovery required"));}
   for (entry,state) in journal.manifest.entries.iter().zip(states){

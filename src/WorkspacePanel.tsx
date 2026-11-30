@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react';
+import { GovernancePanel } from './GovernancePanel';
+import { ConfigurationPanel } from './ConfigurationPanel';
+import { OperationsPanel } from './OperationsPanel';
 import { CollectionPanel } from './CollectionPanel';
 import { invoke } from '@tauri-apps/api/core';
 type Snapshot = { text: string; hash: number[] };
 type Entry = { path: string; title: string; id: string | null; duplicate_id: boolean };
 export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; disabled: boolean; buffer: string; dirty: boolean }) {
+  const [diagnostics,setDiagnostics]=useState<{path:string;hash:string;items:{field:string;code:string;message:string}[]}|null>(null);
   const [source, setSource] = useState('');
   const [output, setOutput] = useState('');
   const [newName, setNewName] = useState('');
@@ -37,7 +41,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
       <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
-      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setEntries([]);setReports([]);setRegister('');setDashboard(null);setActive(null);setHistory([]);setComparison(null);})}>Close workspace</button>
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setDiagnostics(null);setEntries([]);setReports([]);setRegister('');setDashboard(null);setActive(null);setHistory([]);setComparison(null);})}>Close workspace</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{setRegister(await invoke<string>('document_register'));})}>Generate private CSV register</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{
         const now=new Date();
@@ -57,6 +61,10 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
         setReports(await invoke('inspect_recovery'));await refresh();
       })}>Restore original</button>}</li>)}</ul>}
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);setHistory([]);setComparison(null);onRead(text);}}/>
+      <GovernancePanel key={name+':'+(active?.path??'')} active={active} id={entries.find(e=>e.path===active?.path)?.id??null} dirty={dirty} disabled={busy||disabled} run={run}/>
+      <ConfigurationPanel key={name+':'+(active?.path??'')} active={active} dirty={dirty} disabled={busy||disabled} run={run} refresh={refresh}/>
+      <button disabled={busy||disabled||dirty||!active} onClick={()=>void run(async()=>{if(active)setDiagnostics({path:active.path,hash:active.hash.join(','),items:await invoke('metadata_diagnostics',{path:active.path})});})}>Validate saved metadata</button>
+      {!dirty&&diagnostics&&active?.path===diagnostics.path&&active.hash.join(',')===diagnostics.hash&&<section aria-label="Saved metadata diagnostics">{diagnostics.items.length===0?<p role="status">No metadata issues detected.</p>:<ul>{diagnostics.items.map(d=><li key={d.field+':'+d.code}>{d.field}: {d.message}</li>)}</ul>}</section>}
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
       <label>Import raster asset <input type="file" accept=".png,.jpg,.jpeg,.gif" disabled={busy||disabled||!active} onChange={e=>{
@@ -87,6 +95,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <button disabled={busy || disabled || !newPath} onClick={()=>void run(async()=>{if(!window.confirm('Create a new workspace document from the current editor buffer?'))return;const saved=await invoke<Snapshot>('create_document',{path:newPath,text:buffer});setActive({path:newPath,hash:saved.hash});setHistory([]);setComparison(null);onSaved(saved.text);setNewPath('');await refresh();})}>Create from editor</button>
       <label>Search documents <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <ul>{entries.filter(e=>(e.title+' '+e.path+' '+(e.id??'')).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});setAssetReference('');setHistory([]);setComparison(null);onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
+    <OperationsPanel key={name||'closed'} open={!!name} disabled={busy||disabled} run={run}/>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

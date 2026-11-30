@@ -1,0 +1,24 @@
+# Release readiness
+
+PolicyLoop remains pre-alpha. Do not distribute an installer as production-ready until the roadmap gates have evidence.
+
+## Windows packaging
+
+The default Tauri configuration deliberately disables bundling. A release build must explicitly enable a Windows installer target, provide verified application icons, include a pinned Typst executable and licensed fonts, and supply an offline WebView2 installation strategy. Verify executable and font hashes, redistribution terms, installer signing and clean-machine installation without network access. Do not download dependencies at application runtime.
+
+## Workspace versions
+
+Schema 1 is the only supported workspace version. Migration planning rejects all other version pairs; no conversion is performed. Preserve a verified portable backup before any future schema migration. Never edit the version number to bypass an unsupported schema error.
+
+## Troubleshooting
+
+- Save conflict: export working text, inspect the external saved version and reload only after preserving edits.
+- Interrupted move: preserve both paths, compare hashes and resolve duplicate IDs before further governance actions.
+- Publication conflict: inspect staff and archive hashes; never delete journals to bypass a conflict.
+- Failed conversion: retain the original DOCX and review converter configuration.
+- Unsupported visual syntax: use Markdown source mode.
+- Backup verification failure: preserve the original workspace and do not restore the failed backup.
+
+## Release gates
+
+Record actual results for Windows offline installation, dependency licence review, traversal and malformed-input tests, crash/disk-full/read-only scenarios, keyboard accessibility, 250-document performance, and synthetic end-to-end approval/publication/restore. Record unresolved defects and maintainer decisions. Do not tag 1.0.0 until acceptance is established.

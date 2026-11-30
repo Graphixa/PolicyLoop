@@ -1,9 +1,9 @@
 //! Local CLI. Publication remains disabled until approval integration.
-use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup};
+use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="verify-backup"{
   let root=PathBuf::from(&args[1]);let manifest=backup::BackupManifest::load(&root)?;manifest.verify_complete(&root)?;
@@ -18,6 +18,20 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
  if command=="backup"{
   let manifest=guard.export_backup(&PathBuf::from(&args[3]),&workspace.roots.output)?;
   writeln!(out,"Exported {} files",manifest.entries.len())?;return Ok(());
+ }
+ if matches!(command,"automation-plan"|"automation-run"){
+  let arg=|i:usize|args[i].to_str().ok_or_else(||io::Error::other("Invalid automation argument"));
+  let id=arg(3)?;
+  let trigger=match arg(4)?{"manual"=>Trigger::Manual,"review_due"=>Trigger::ReviewDue,_=>return Err(io::Error::other("Invalid trigger"))};
+  if command=="automation-plan"{
+   let config=guard.load_automation(id)?;
+   serde_json::to_writer_pretty(&mut *out,&config.dry_run(trigger)?).map_err(io::Error::other)?;writeln!(out)?;
+  }else{
+   let outcome=guard.execute_builtin_automation(id,arg(5)?,trigger,arg(6)?)?;
+   if outcome!=RunOutcome::Succeeded{return Err(io::Error::other("Automation failed; inspect private run records"));}
+   writeln!(out,"Automation succeeded")?;
+  }
+  return Ok(());
  }
  let entries=guard.list_documents()?;
  match command{

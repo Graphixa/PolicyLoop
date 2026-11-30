@@ -17,3 +17,5 @@ notify = "8"
 pulldown-cmark = "0.13"
 
 serde_json = "1"
+
+policyloop-format = { path = "../format" }

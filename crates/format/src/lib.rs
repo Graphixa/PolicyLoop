@@ -15,6 +15,13 @@ pub enum Block {
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
 pub fn parse(title: &str, body: &str) -> Result<Document, String> {
+    // Reserved extension syntax is not implemented by this adapter.
+    if body.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with(":::") || line.starts_with("{{include:")
+    }) {
+        return Err("Unsupported PolicyLoop directive".into());
+    }
     // Reference definitions are consumed by the parser without emitting events.
     // Reject them rather than silently omitting unsupported source semantics.
     // Recognise extensions so unsupported structures cannot degrade into plain text.

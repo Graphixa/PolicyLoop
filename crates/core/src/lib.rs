@@ -81,3 +81,5 @@ pub mod comparison;
 pub mod register;
 
 pub mod review_dates;
+
+pub mod assets;

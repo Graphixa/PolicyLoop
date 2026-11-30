@@ -270,3 +270,33 @@ mod resilience_tests {
   assert_eq!(g.read_document(a).unwrap().hash,snap.hash);
  }
 }
+
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveRecord{pub from:PathBuf,pub to:PathBuf,pub hash:[u8;32]}
+impl WriterGuard{
+ fn move_record_path(&self,id:&str)->io::Result<PathBuf>{
+  if id.is_empty()||id.len()>80||!id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'){return Err(invalid("Invalid move ID"));}
+  let dir=self.source.join(".policyloop/journal");let m=fs::symlink_metadata(&dir)?;
+  if !m.is_dir()||m.file_type().is_symlink()||fs::canonicalize(&dir)?!=dir{return Err(invalid("Invalid journal directory"));}
+  Ok(dir.join(format!("move-{id}.move.json")))
+ }
+ pub fn journalled_move(&self,id:&str,from:&Path,to:&Path,expected:[u8;32])->io::Result<DocumentSnapshot>{
+  if from==to||self.read_document(from)?.hash!=expected{return Err(invalid("Invalid move snapshot"));}
+  let path=self.move_record_path(id)?;
+  let record=MoveRecord{from:from.into(),to:to.into(),hash:expected};
+  let bytes=serde_json::to_vec(&record).map_err(io::Error::other)?;
+  if bytes.len()>16384{return Err(invalid("Move record too large"));}
+  let mut file=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;file.write_all(&bytes)?;file.as_file().sync_all()?;file.persist_noclobber(path).map_err(|e|e.error)?;
+  self.move_unlinked_document(from,to,expected)
+ }
+ pub fn inspect_move(&self,id:&str)->io::Result<(MoveRecord,String)>{
+  let path=self.move_record_path(id)?;let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>16384{return Err(invalid("Invalid move record"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16385).read_to_end(&mut bytes)?;
+  let record:MoveRecord=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  let state=|p:&Path|match self.read_document(p){Ok(s) if s.hash==record.hash=>1,Err(e) if e.kind()==io::ErrorKind::NotFound=>0,_=>2};
+  let status=match(state(&record.from),state(&record.to)){(1,0)=>"SourceOnly",(0,1)=>"DestinationOnly",(1,1)=>"BothMatching",_=>"Conflict"};
+  Ok((record,status.into()))
+ }
+}

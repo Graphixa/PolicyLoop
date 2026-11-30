@@ -144,6 +144,10 @@ On Windows, Node 22.16.0 and npm 10.9.2 installed from the lockfile. All 23 fron
 
 All 229 npm lockfile entries declare a licence. Most use MIT, Apache-2.0, BSD or ISC terms. The other entries are `@csstools/color-helpers` (MIT-0) and `argparse` (PSF-2.0). Locked Cargo metadata for the Windows MSVC target reports no registry packages with missing licence metadata. Five desktop crates declare MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`). Before distribution, confirm source and notice obligations, including MPL secondary-licence eligibility, and review bundled binaries and fonts. See the [FSF licence list](https://www.gnu.org/licenses/license-list.html).
 
-The updated workflow still needs a CI run, and the licence compatibility review remains open. P0-01 and the Phase 0 gate remain unchecked.
+Locked CI [46332452366](https://github.com/Graphixa/PolicyLoop/actions/runs/46332452366) passed frontend, Windows desktop and format checks at `7210b5f`. The licence compatibility review remains open. P0-01 and the Phase 0 gate remain unchecked.
 
 For the renderer packaging review, start with the [Typst 0.13.1 licence and notices](https://github.com/typst/typst/tree/v0.13.1) and verify the font licences for the selected binary. [Mozilla's MPL guidance](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) describes the obligations for distributing the MPL crates in a larger work.
+
+## P0-02 editor paste regression
+
+Visual apply uses the same Markdown round-trip and syntax checks as the editor regression. ProseMirror plain-text paste survives serialisation, and rich paste that introduces bold formatting is rejected at apply. With Node 22.16.0 and npm 10.9.2, all 24 frontend tests and the build passed. Native window load, save and reopen still need acceptance testing. Full visual-format support remains open.

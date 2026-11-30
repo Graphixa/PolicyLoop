@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
-import { assertRoundTrip } from './roundtrip';
+import { visualMarkdown } from './roundtrip';
 import { WorkspacePanel } from './WorkspacePanel';
 
 const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDescribe the purpose of this policy.\n\n## Scope\n\nDescribe who this policy applies to.\n';
@@ -25,8 +25,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <EditorContent editor={editor}/>
     <div className="toolbar"><button onClick={() => {
       let body: string;
-      try { body = assertRoundTrip(editor); } catch(e) {setError(String(e));return;}
-      if (!visualEligibility(body)) { setError('Unsupported formatting. Remove it or cancel and edit the source.'); return; }
+      try { body = visualMarkdown(editor); } catch(e) {setError(String(e));return;}
       onApply(joinSource({...doc, body}));
     }}>Apply to source</button><button onClick={onCancel}>Cancel visual changes</button></div>
     {error && <p role="alert">{error}</p>}

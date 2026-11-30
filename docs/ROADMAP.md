@@ -6,8 +6,11 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 
 - [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
   - [x] Capture npm and Cargo lockfiles from green CI and verify locked frontend and Rust tests locally on Windows.
-  - [ ] Verify updated locked CI and finish the dependency and distribution licence review.
+  - [x] Locked workflow passed on Linux and Windows (CI 46332452366).
+  - [ ] Finish the dependency and distribution licence review.
 - [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
+  - [x] Visual apply preserves plain-text paste and rejects unsupported rich formatting in the editor regression.
+  - [ ] Native window load, save and reopen acceptance, including source mode.
 - [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
 - [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
 - [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.

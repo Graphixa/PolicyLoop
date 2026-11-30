@@ -32,15 +32,14 @@ describe('visual editor conformance spike', () => {
 
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
-import { assertRoundTrip } from './roundtrip';
+import { visualMarkdown } from './roundtrip';
 describe('shared native/editor parity corpus', () => {
   it.each(fixtures)('matches expected semantic model: $body', fixture => {
     const editor = create(fixture.body);
     try {
       const expected = {title:fixture.title,blocks:fixture.blocks};
       expect(toSemantic(fixture.title, editor.getJSON())).toEqual(expected);
-      const output = assertRoundTrip(editor);
-      expect(visualEligibility(output)).toBe(true);
+      const output = visualMarkdown(editor);
       const reopened = create(output);
       try { expect(toSemantic(fixture.title, reopened.getJSON())).toEqual(expected); }
       finally { reopened.destroy(); }
@@ -49,7 +48,18 @@ describe('shared native/editor parity corpus', () => {
   });
 });
 
- describe('conservative visual entry safety', () => {
+describe('conservative visual entry safety', () => {
+  it('preserves pasted plain text and blocks applying unsupported rich paste', () => {
+    const editor = create('Example.');
+    try {
+      const event = new Event('paste') as ClipboardEvent;
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      expect(editor.view.pasteText(' Plain text.', event)).toBe(true);
+      expect(visualMarkdown(editor).trim()).toBe('Example. Plain text.');
+      expect(editor.view.pasteHTML('<strong>Bold text</strong>', event)).toBe(true);
+      expect(() => visualMarkdown(editor)).toThrow('Unsupported formatting');
+    } finally { editor.destroy(); }
+  });
   it.each(['- - -', 'Title\n--', 'Title\n-', '## ', 'Text  \nNext'])('blocks ambiguous source: %s', body => {
     expect(visualEligibility(body)).toBe(false);
   });

@@ -118,9 +118,13 @@ fn review_dashboard(today: String, state: tauri::State<'_, Session>) -> Result<V
 fn restore_recovery(record:String,expected:[u8;32],state:tauri::State<'_,Session>)->Result<Snapshot,String>{
  state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.restore_recovery(&record,expected).map(Snapshot::from).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn rename_document(from:String,to:String,expected:[u8;32],state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ state.0.lock().map_err(|_|"Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.rename_document(Path::new(&from),Path::new(&to),expected).map(Snapshot::from).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

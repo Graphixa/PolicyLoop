@@ -1,0 +1,54 @@
+import {useState} from 'react';
+import {invoke} from '@tauri-apps/api/core';
+type Plan={transaction_id:string;manifest:{profile:string;entries:{id:string;revision:number;output_name:string}[]}};
+export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()=>Promise<void>)=>Promise<void>}){
+ const [id,setId]=useState('');
+ const [previous,setPrevious]=useState('');
+ const [profile,setProfile]=useState('staff');
+ const [theme,setTheme]=useState('base');
+ const [renderer,setRenderer]=useState('');
+ const [selection,setSelection]=useState('[{"id":"POL-001","revision":1}]');
+ const [plan,setPlan]=useState<Plan|null>(null);
+ const [result,setResult]=useState('');
+ const [artifact,setArtifact]=useState('');
+ const args={id,renderer:renderer.trim()||null};
+ const action=(command:string,params:Record<string,unknown>,confirmation?:string)=>void run(async()=>{if(confirmation&&!window.confirm(confirmation))return;const response=await invoke(command,params);setResult(response==null?'Operation completed: '+command:JSON.stringify(response,null,2));});
+ const loaded=plan?.transaction_id===id?plan:null;
+ return <details><summary>Publication and recovery (experimental)</summary>
+ <p>Use approved revisions only. Preparation, staging and archiving are private. Staff writes require explicit confirmation and exclusive access to the output directory.</p>
+ <fieldset disabled={disabled}><legend>Prepare publication</legend>
+ <label>Transaction ID <input value={id} onChange={e=>{setId(e.target.value);setPlan(null);setResult('');}}/></label>
+ <label>Output profile <input value={profile} onChange={e=>setProfile(e.target.value)}/></label>
+ <label>Theme <input value={theme} onChange={e=>setTheme(e.target.value)}/></label>
+ <label>Trusted local Typst executable (absolute path; PDF only) <input value={renderer} onChange={e=>setRenderer(e.target.value)}/></label>
+ <label>Approved document IDs and revision numbers (JSON) <textarea rows={4} value={selection} onChange={e=>setSelection(e.target.value)}/></label>
+ <button disabled={!id.trim()} onClick={()=>void run(async()=>{setPlan(await invoke<Plan>('publication_prepare',{...args,profile,theme,selection:JSON.parse(selection)}));setResult('Private plan prepared.');})}>Prepare selected revisions</button>
+ <button disabled={!id.trim()} onClick={()=>void run(async()=>setPlan(await invoke<Plan>('publication_plan',{id})))}>Load prepared plan</button>
+ </fieldset>
+ {loaded&&<fieldset disabled={disabled}><legend>Stage approved artifacts</legend>
+ <table><thead><tr><th scope="col">Document</th><th scope="col">Revision</th><th scope="col">Output</th><th scope="col">Action</th></tr></thead><tbody>{loaded.manifest.entries.map(e=><tr key={e.output_name}><td>{e.id}</td><td>{e.revision}</td><td>{e.output_name}</td><td><button disabled={e.output_name.endsWith('.pdf')&&!renderer.trim()} onClick={()=>action(e.output_name.endsWith('.pdf')?'publication_stage_pdf':'publication_stage_html',e.output_name.endsWith('.pdf')?{id,name:e.output_name,theme,renderer}:{id,name:e.output_name,theme})}>Stage</button></td></tr>)}</tbody></table>
+ <button onClick={()=>action('publication_stage_inspect',{id})}>Inspect staging</button>
+ <button onClick={()=>action('publication_seal',{id})}>Seal stage</button>
+ <button onClick={()=>action('publication_archive',{id})}>Archive sealed stage</button>
+ <button onClick={()=>action('publication_ready',args)}>Verify readiness</button>
+ <button onClick={()=>action('publication_abort',{id},'Abort this private publication transaction?')}>Abort</button>
+ </fieldset>}
+ <fieldset disabled={disabled||!id.trim()}><legend>Staff distribution and recovery</legend>
+ <button onClick={()=>action('publication_staff_inspect',{id})}>Inspect staff artifacts</button>
+ <button onClick={()=>action('publication_commit',args,'Commit verified artifacts to staff output? Existing files must not be overwritten.')}>Commit new publication</button>
+ <button onClick={()=>action('publication_resume',args,'Resume interrupted first-time publication? Conflicting files will block recovery.')}>Resume first-time publication</button>
+ <label>Missing artifact filename <input value={artifact} onChange={e=>setArtifact(e.target.value)}/></label>
+ <button disabled={!artifact.trim()} onClick={()=>action('publication_restore_missing',{...args,name:artifact},'Restore a missing committed artifact from its verified archive?')}>Restore missing artifact</button>
+ </fieldset>
+ <fieldset disabled={disabled}><legend>Dependency impact and replacement</legend>
+ <button onClick={()=>action('current_impact',{})}>Inspect current dependency impact</button>
+ <label>Previous committed transaction <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
+ <button disabled={!previous||!id} onClick={()=>action('publication_rebuild',{...args,previous,theme})}>Prepare presentation rebuild</button>
+ <button disabled={!previous||!id} onClick={()=>action('publication_replacement_check',{...args,previous})}>Check replacement</button>
+ <button disabled={!previous||!id} onClick={()=>action('publication_replacement_reserve',{...args,previous},'Reserve replacement of the previous publication?')}>Reserve replacement</button>
+ <button disabled={!id} onClick={()=>action('publication_replacement_inspect',{id})}>Inspect replacement progress</button>
+ <button disabled={!id} onClick={()=>action('publication_replacement_execute',args,'Replace or resume staff output? Confirm exclusive access and review the replacement inspection first.')}>Execute or resume replacement</button>
+ </fieldset>
+ {result&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</pre>}
+ </details>;
+}

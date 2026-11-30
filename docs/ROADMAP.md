@@ -33,6 +33,8 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
+  - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
+  - [ ] Cross-directory move with reference preservation, rename interruption recovery and accessibility acceptance.
 Gate: offline workspace survives restart, external edits and index deletion.
 
 ## Phase 2 — authoring (0.2)

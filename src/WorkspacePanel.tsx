@@ -35,6 +35,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [newPath, setNewPath] = useState('');
   const [referenceId,setReferenceId]=useState('');
   const [moveId,setMoveId]=useState('');
+  const [moves,setMoves]=useState<[string,{from:string;to:string;hash:number[]},string][]>([]);
   const [moveReport,setMoveReport]=useState('');
   const [renamePath,setRenamePath]=useState('');
   const [assetReference,setAssetReference]=useState('');
@@ -63,7 +64,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
       <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
-      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setDiagnostics(null);setEntries([]);setReports([]);setRegister('');setDashboard(null);setActive(null);setHistory([]);setComparison(null);})}>Close workspace</button>
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setMoves([]);setMoveId('');setMoveReport('');setDiagnostics(null);setEntries([]);setReports([]);setRegister('');setDashboard(null);setActive(null);setHistory([]);setComparison(null);})}>Close workspace</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{setRegister(await invoke<string>('document_register'));})}>Generate private CSV register</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{
         const now=new Date();
@@ -116,6 +117,9 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>Move transaction ID <input value={moveId} onChange={e=>{setMoveId(e.target.value);setMoveReport('');}}/></label>
       <button disabled={busy||disabled||!moveId} onClick={()=>void run(async()=>setMoveReport(JSON.stringify(await invoke('inspect_move',{id:moveId}),null,2)))}>Inspect move recovery</button>
       {moveReport&&<pre>{moveReport}</pre>}
+      <button disabled={busy||disabled} onClick={()=>void run(async()=>setMoves(await invoke('list_move_records')))}>List move records</button>
+      {moves.map(([id,record,status])=><div key={id}>{record.from} → {record.to}: {status}
+      <button disabled={busy||disabled||dirty||status!=='SourceOnly'} onClick={()=>void run(async()=>{if(!window.confirm('Retry this move without overwriting the destination?'))return;const saved=await invoke<Snapshot>('retry_move',{id});if(active?.path===record.from){setActive({path:record.to,hash:saved.hash});onRead(saved.text);}setMoves(await invoke('list_move_records'));await refresh();})}>Retry move</button></div>)}
       <label>Revision summary <input value={summary} onChange={e=>setSummary(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!summary.trim()} onClick={()=>void run(async()=>{if(!active)return;await invoke('checkpoint_document',{path:active.path,expected:active.hash,summary});setSummary('');setHistory([]);setComparison(null);})}>Create private checkpoint</button>
       <button disabled={busy||disabled||!active||!entries.find(e=>e.path===active.path)?.id} onClick={()=>void run(async()=>{const id=entries.find(e=>e.path===active?.path)?.id;if(id)setHistory(await invoke('list_revisions',{id}));})}>View revision history</button>

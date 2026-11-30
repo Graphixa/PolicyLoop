@@ -251,6 +251,7 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: converter canonical directory and absent-output preflight, unsafe output type rejection during execution, preservation regression cases (verification pending).
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
+  - [x] Implementation: private save failure checkpoints and regression cases for recovery preservation and external edits after staging (verification pending; real process termination and disk-full tests outstanding).
   - [x] Implementation: Regression cases for destination collision and oversized replacement preserving original bytes. (verification pending).
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
   - [x] Implementation: 250-document synthetic scan/lookup measurement harness, keyboard skip navigation, visible focus and reduced-motion styling. (verification pending).

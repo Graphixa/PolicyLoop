@@ -1304,3 +1304,26 @@ impl crate::locking::WriterGuard{
   assert_eq!(compare_publication_manifests(&a,&manifest(&[])).unwrap()[0].kind,ManifestChangeKind::Removed);
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Read-only lifecycle preflight; no staff mutation or removal authorisation.
+ pub fn preflight_publication_lifecycle(&self,previous:&str,next:&str,renderer:Option<&std::path::Path>)->io::Result<Vec<ManifestChange>>{
+  use std::fs;
+  let changes=self.publication_manifest_changes(previous,next)?;
+  self.reject_pending_replacement(previous,Some(next))?;
+  if changes.iter().any(|c|matches!(c.kind,ManifestChangeKind::IdentityConflict|ManifestChangeKind::Downgrade)){return Err(io::Error::other("Invalid lifecycle change"));}
+  self.verify_provenance_with_renderer(next,renderer)?;
+  self.verify_stage_archive(next)?;self.verify_stage_archive(previous)?;
+  if self.inspect_staff_publication(previous)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Previous staff generation changed"));}
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  for c in &changes{
+   if c.kind==ManifestChangeKind::Added{
+    match fs::symlink_metadata(roots.output.join(&c.output_name)){
+     Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e),Ok(_)=>return Err(io::Error::other("Added destination exists"))
+    }
+   }
+  }
+  Ok(changes)
+ }
+}

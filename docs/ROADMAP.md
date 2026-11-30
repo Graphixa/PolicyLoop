@@ -318,3 +318,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: append-only replacement artifact events validated against reserved manifests, explicit missing-artifact restoration to either verified generation without clobbering, and desktop inspection/recovery controls. Event records are historical, not authoritative current state; crash gaps, obsolete artifact reconciliation, dashboard and fault-injection acceptance remain outstanding.
 
 - [x] Implementation: read-only publication manifest difference classification (added, removed, unchanged, changed, identity conflict, downgrade), case-insensitive filename collision handling, desktop preview and synthetic fixture. Changed-set execution, archival removal authorisation and interrupted reconciliation remain outstanding; identical-set replacement restriction retained.
+
+- [x] Implementation: changed-set preflight verifies both archives, proposed rendering provenance, previous staff hashes, workspace roots and absent addition destinations. Changed-set reservation, execution and removal authorisation remain outstanding.

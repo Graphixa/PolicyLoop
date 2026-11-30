@@ -1,6 +1,51 @@
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import type { MarkdownToken } from '@tiptap/core';
+
+type MarkdownCell = {tokens: MarkdownToken[]};
+
+const cellAlignment = {
+  default: null,
+  renderHTML: (attributes: Record<string, unknown>) => ['left', 'center', 'right'].includes(String(attributes.align))
+    ? {style: `text-align: ${attributes.align}`}
+    : {},
+};
+const PolicyTable = Table.extend({
+  parseMarkdown(token, helpers) {
+    const alignments = token.align ?? [];
+    const makeRow = (cells: MarkdownCell[] | undefined, type: 'tableHeader' | 'tableCell') =>
+      helpers.createNode('tableRow', {}, (cells ?? []).map((cell, index) =>
+        helpers.createNode(type, {align: alignments[index] ?? null}, [
+          {type: 'paragraph', content: helpers.parseInline(cell.tokens)},
+        ])));
+    return helpers.createNode('table', {}, [
+      makeRow(token.header, 'tableHeader'),
+      ...(token.rows ?? []).map((row: MarkdownCell[]) => makeRow(row, 'tableCell')),
+    ]);
+  },
+  renderMarkdown(node, helpers) {
+    const [header, ...rows] = node.content ?? [];
+    const row = (value: typeof header) =>
+      `| ${(value?.content ?? []).map(cell => helpers.renderChildren(cell.content ?? []).trim()).join(' | ')} |`;
+    const rules = (header?.content ?? []).map(cell => {
+      switch (cell.attrs?.align) {
+        case 'left': return ':---';
+        case 'center': return ':---:';
+        case 'right': return '---:';
+        default: return '---';
+      }
+    });
+    return [row(header), `| ${rules.join(' | ')} |`, ...rows.map(row)].join('\n');
+  },
+});
+const PolicyTableHeader = TableHeader.extend({
+  addAttributes() { return {...this.parent?.(), align: cellAlignment}; },
+});
+const PolicyTableCell = TableCell.extend({
+  addAttributes() { return {...this.parent?.(), align: cellAlignment}; },
+});
 
 const PolicyStarterKit = StarterKit.extend({
   addExtensions() {
@@ -23,4 +68,7 @@ const PolicyStarterKit = StarterKit.extend({
   },
 });
 
-export const editorExtensions = [PolicyStarterKit, TaskList, TaskItem.configure({nested: true}), Markdown];
+export const editorExtensions = [
+  PolicyStarterKit, TaskList, TaskItem.configure({nested: true}),
+  PolicyTable, PolicyTableHeader, PolicyTableCell, TableRow, Markdown,
+];

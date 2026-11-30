@@ -242,6 +242,23 @@
     }]
   },
   {
+    "title": "Aligned table",
+    "body": "| Role | Duty |\n| :--- | ---: |\n| Staff | **Review** |",
+    "sameSource": true,
+    "blocks": [{
+      "type": "table",
+      "alignments": ["left", "right"],
+      "headers": [
+        { "type": "paragraph", "text": "Role" },
+        { "type": "paragraph", "text": "Duty" }
+      ],
+      "rows": [[
+        { "type": "paragraph", "text": "Staff" },
+        { "type": "paragraph", "text": "Review", "runs": [{ "text": "Review", "bold": true, "italic": false }] }
+      ]]
+    }]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

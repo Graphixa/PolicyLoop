@@ -49,6 +49,15 @@ describe('shared native/editor parity corpus', () => {
 });
 
 describe('conservative visual entry safety', () => {
+  it('inserts a table and reopens edits in the same cell', () => {
+    const editor = create('Introduction.');
+    try {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      expect(editor.commands.insertTable({rows: 2, cols: 2})).toBe(true);
+      editor.commands.insertContent('Role');
+      expect(visualMarkdown(editor)).toContain('| Role |  |');
+    } finally { editor.destroy(); }
+  });
   it('preserves pasted plain text and blocks applying unsupported rich paste', () => {
     const editor = create('Example.');
     try {

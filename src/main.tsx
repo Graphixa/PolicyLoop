@@ -28,6 +28,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().toggleBulletList().run()}>Bullets</button>
       <button onClick={() => editor.chain().focus().toggleOrderedList().run()}>Numbered list</button>
       <button onClick={() => editor.chain().focus().toggleTaskList().run()}>Task list</button>
+      <button onClick={() => editor.chain().focus().insertTable({rows: 2, cols: 2}).run()}>Insert table</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>

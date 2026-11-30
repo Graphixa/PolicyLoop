@@ -4,6 +4,7 @@ type InlineContent = { text: string; runs?: TextRun[] };
 export type Block =
   | (({ type: 'heading'; level: number } | { type: 'paragraph' }) & InlineContent)
   | { type: 'code'; language: string | null; text: string }
+  | { type: 'table'; alignments: string[]; headers: Block[]; rows: Block[][] }
   | { type: 'list'; start: number | null; items: Block[][]; checks?: boolean[] };
 export type SemanticDocument = { title: string; blocks: Block[] };
 type Node = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: {type?: string}[]; content?: Node[] };
@@ -13,6 +14,32 @@ export function toSemantic(title: string, root: Node): SemanticDocument {
 }
 
 function toBlock(node: Node): Block {
+  if (node.type === 'table') {
+    const [header, ...rows] = node.content ?? [];
+    const headings = header?.content ?? [];
+    if (!headings.length) throw new Error('Missing table header');
+    const alignments = headings.map(cell => {
+      const align = cell.attrs?.align ?? 'default';
+      if (typeof align !== 'string' || !['default', 'left', 'center', 'right'].includes(align)) {
+        throw new Error('Unsupported table alignment');
+      }
+      return align;
+    });
+    const cells = (row: Node, type: string) => {
+      if (row.type !== 'tableRow' || row.content?.length !== headings.length) {
+        throw new Error('Unsupported table shape');
+      }
+      return row.content.map((cell, index) => {
+        if (cell.type !== type || cell.content?.length !== 1 || cell.content[0].type !== 'paragraph'
+          || (cell.attrs?.colspan ?? 1) !== 1 || (cell.attrs?.rowspan ?? 1) !== 1
+          || (cell.attrs?.align ?? 'default') !== alignments[index]) {
+          throw new Error('Unsupported table cell');
+        }
+        return toBlock(cell.content[0]);
+      });
+    };
+    return {type:'table', alignments, headers: cells(header, 'tableHeader'), rows: rows.map(row => cells(row, 'tableCell'))};
+  }
   if (node.type === 'codeBlock') {
     const language = node.attrs?.language || null;
     if (language !== null && (typeof language !== 'string' || !/^[A-Za-z0-9_-]+$/.test(language))) {

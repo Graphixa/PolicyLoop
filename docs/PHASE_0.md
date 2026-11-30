@@ -211,3 +211,7 @@ A shared fixture verifies checked and unchecked items, including exact Markdown 
 ## P0-06 native Markdown table increment
 
 The native adapter reads table alignment and inline cell marks. It checks each data row against its original source range because pulldown-cmark pads short rows and drops excess cells in its event stream. Ragged rows return a diagnostic. The Windows Typst run rendered a Markdown table with right-aligned bold text and retained the three-page pagination fixture. All 53 frontend tests and eight locked format tests passed. The visual table gate remains closed pending editor support.
+
+## P0-06 visual tables
+
+The editor uses the MIT-licensed Tiptap table package pinned to 3.7.0. The shared aligned-table fixture reproduces Markdown with bold cell text and column alignment. The editor insertion regression also reopens an edited table with empty cells. The comparison ignores only an empty terminal paragraph after a table, which StarterKit adds for cursor access. All 55 frontend tests, eight locked format tests and the frontend build passed. Advanced cell editing remains in P2-03.

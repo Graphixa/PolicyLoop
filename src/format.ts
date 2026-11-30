@@ -16,8 +16,9 @@ export function joinSource(doc: SourceDocument): string {
 // Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
   let inFence = false;
+  let tableWidth = 0;
   const listParents: {column: number; contentColumn: number}[] = [];
-  return body.split(/\r?\n/).every(raw => {
+  return body.split(/\r?\n/).every((raw, index, lines) => {
     if (inFence) {
       if (raw === '```') {
         inFence = false;
@@ -27,6 +28,20 @@ export function visualEligibility(body: string): boolean {
         && !/www\.|@|:\/\//i.test(raw)
         && !/^\s*(?::::|\{\{include:)/.test(raw);
     }
+    if (raw.startsWith('|') && raw.endsWith('|')) {
+      const cells = raw.slice(1, -1).split('|').map(cell => cell.trim());
+      if (!tableWidth) {
+        const rule = lines[index + 1];
+        if ((index > 0 && lines[index - 1].trim()) || !rule?.startsWith('|') || !rule.endsWith('|')) return false;
+        const rules = rule.slice(1, -1).split('|');
+        if (rules.length !== cells.length || rules.some(cell => !/^:?-{3,}:?$/.test(cell.trim()))) return false;
+        tableWidth = cells.length;
+      }
+      return cells.length === tableWidth && cells.every(cell =>
+        !/[\\|]/.test(cell) && (cell === '' || /^:?-{3,}:?$/.test(cell) || visualEligibility(cell)));
+    }
+    if (tableWidth && raw.trim()) return false;
+    tableWidth = 0;
     if (/^```[A-Za-z0-9_-]*$/.test(raw)) {
       listParents.length = 0;
       inFence = true;

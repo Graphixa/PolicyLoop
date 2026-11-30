@@ -516,6 +516,9 @@ impl crate::locking::WriterGuard{
   self.commit_new_publication(id,None)
  }
  pub fn commit_new_publication(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  self.commit_new_publication_with_hook(id,renderer,|_|Ok(()))
+ }
+ fn commit_new_publication_with_hook(&self,id:&str,renderer:Option<&std::path::Path>,mut hook:impl FnMut(usize)->io::Result<()>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   use sha2::{Digest,Sha256};
   let mut journal=self.prepared_publication(id)?;
@@ -543,9 +546,11 @@ impl crate::locking::WriterGuard{
     Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
    }
   }
-  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(root.join(format!("{id}.committing.json")))?;
-  reservation.write_all(&bytes)?;reservation.sync_all()?;drop(reservation);
-  for entry in &journal.manifest.entries{
+  let mut reservation=tempfile::NamedTempFile::new_in(&root)?;
+  reservation.write_all(&bytes)?;reservation.as_file().sync_all()?;
+  reservation.persist_noclobber(root.join(format!("{id}.committing.json"))).map_err(|e|e.error)?;
+  hook(0)?;
+  for (index,entry) in journal.manifest.entries.iter().enumerate(){
    let path=root.join("archives").join(id).join(&entry.output_name);
    let m=fs::symlink_metadata(&path)?;
    if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid archive artifact"));}
@@ -556,7 +561,9 @@ impl crate::locking::WriterGuard{
    let mut file=tempfile::NamedTempFile::new_in(output)?;
    file.write_all(&data)?;file.as_file().sync_all()?;
    file.persist_noclobber(output.join(&entry.output_name)).map_err(|e|e.error)?;
+   hook(index+1)?;
   }
+  if self.inspect_staff_publication(id)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Staff output verification failed"));}
   journal.advance(PublicationStage::Staged)?;journal.advance(PublicationStage::Committed)?;
   let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;

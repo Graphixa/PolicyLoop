@@ -11,7 +11,7 @@ impl std::ops::Deref for ActiveWorkspace {
 impl ActiveWorkspace {
  fn open(workspace:&Workspace)->Result<Self,String>{
   let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
-  let cache=policyloop_core::index::LibraryCache::new(&workspace.roots.source.join("content")).map_err(|e|e.to_string())?;
+  let cache=policyloop_core::index::LibraryCache::persistent(&workspace.roots.source).map_err(|e|e.to_string())?;
   Ok(Self{guard,cache})
  }
 }

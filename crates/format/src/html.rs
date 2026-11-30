@@ -42,6 +42,7 @@ pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentat
 }
 pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presentation,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
  theme.validate()?;
+ crate::raster::validate_asset_set(assets)?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let title=escape(&doc.title);
  let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));

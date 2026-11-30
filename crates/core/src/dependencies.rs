@@ -299,10 +299,22 @@ impl WriterGuard{
     let key=format!("asset-{:x}",Sha256::digest(&pin.bytes));
     let raw=&body[range.clone()];
     // Replace only the literal destination, never the adjacent attribute suffix.
-    let marker=format!("]({url})");let angled=format!("](<{url}>)");
-    let (suffix,skip)=if raw.ends_with(&marker){(&marker,2)}else if raw.ends_with(&angled){(&angled,3)}else{return Err(io::Error::other("Unsupported image syntax"));};
     if !raw.starts_with("!["){return Err(io::Error::other("Unsupported image syntax"));}
-    let start=range.end-suffix.len()+skip;edits.push((start,start+url.len(),key.clone()));
+    let mut matches=Vec::new();
+    for (marker,skip,angled) in [(format!("]({url}"),2,false),(format!("](<{url}>"),3,true)]{
+     for (offset,_) in raw.match_indices(&marker){
+      let tail=&raw[offset+marker.len()..];
+      if tail==")"||tail.starts_with(" ")||tail.starts_with("\t"){
+       let start=offset+skip;
+       let mut candidate=raw.to_owned();candidate.replace_range(start..start+url.len(),&key);
+       let images:Vec<_>=Parser::new(&candidate).into_offset_iter().filter_map(|(e,r)|match e{Event::Start(Tag::Image{dest_url,..})=>Some((dest_url.into_string(),r)),_=>None}).collect();
+       if images.len()==1&&images[0].0==key&&images[0].1==(0..candidate.len()){matches.push(start);}
+      }
+      let _=angled;
+     }
+    }
+    if matches.len()!=1{return Err(io::Error::other("Ambiguous image destination"));}
+    let start=range.start+matches[0];edits.push((start,start+url.len(),key.clone()));
     assets.entry(key).or_insert_with(||pin.bytes.clone());
    }
   }
@@ -361,5 +373,15 @@ mod combined_render_tests{
   let body=format!("![Alt](<../assets/a.png>){suffix}\n\n{{{{include:components/a.md}}}}");
   let (expanded,assets)=expand_pinned_render_source("content/a.md",&body,&pins).unwrap();
   assert_eq!(expanded.matches(suffix).count(),2);assert_eq!(assets.len(),1);
+ }
+}
+
+#[cfg(test)]mod titled_pin_tests{
+ use super::*;
+ #[test]fn preserves_title_and_suffix(){
+ let bytes=b"\x89PNG\r\n\x1a\nsynthetic".to_vec();
+ let pins=vec![PinnedDependency{path:"assets/a.png".into(),hash:Sha256::digest(&bytes).into(),bytes}];
+ let (body,_)=resolve_pinned_images("content/a.md","![Alt](<../assets/a.png> \"Title\"){width=50%}",&pins).unwrap();
+ assert!(body.contains("> \"Title\"){width=50%}"));
  }
 }

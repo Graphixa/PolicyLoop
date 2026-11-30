@@ -1,0 +1,51 @@
+//! Generate Typst from semantic nodes, never interpolate raw markup.
+use crate::rich::{Inline,RichDocument};
+fn literal(s:&str)->String{
+ let mut out=String::from("\"");
+ for c in s.chars(){match c{'\\'=>out.push_str("\\\\"),'"'=>out.push_str("\\\""),'\n'=>out.push_str("\\n"),'\r'=>out.push_str("\\r"),'\t'=>out.push_str("\\t"),c if c.is_control()=>out.push_str(&format!("\\u{{{:x}}}",c as u32)),c=>out.push(c)}}
+ out.push('"');out
+}
+fn nodes(items:&[Inline],depth:usize)->Result<String,String>{
+ if depth>64{return Err("Inline depth limit".into());}
+ let mut out=String::new();
+ for item in items{
+  let part=match item{
+   Inline::Text{text}=>format!("#text({})",literal(text)),
+   Inline::Code{text}=>format!("#raw({})",literal(text)),
+   Inline::SoftBreak=>" ".into(),Inline::HardBreak=>"#linebreak()".into(),
+   Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
+    let function=match item{Inline::Emphasis{..}=>"emph",Inline::Strong{..}=>"strong",_=>"strike"};
+    format!("#{function}[{}]",nodes(children,depth+1)?)
+   },
+   Inline::Link{destination,title,children}=>{
+    if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
+    format!("#link({})[{}]",literal(destination),nodes(children,depth+1)?)
+   },
+   Inline::Image{..}=>return Err("Verified asset resolver required".into()),
+  };
+  out.push_str(&part);if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
+ }
+ Ok(out)
+}
+pub fn render(doc:&RichDocument)->Result<String,String>{
+ if doc.title.len()>4096{return Err("Title size limit".into());}
+ let mut out=String::from("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\")\n#set text(font: \"Libertinus Serif\", size: 11pt)\n");
+ out.push_str(&format!("#align(center)[#text(size: 18pt, weight: \"bold\", {})]\n\n",literal(&doc.title)));
+ for block in &doc.blocks{
+  let content=nodes(&block.children,0)?;
+  match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
+  out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
+ }
+ Ok(out)
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn quotes_untrusted_content(){
+  let doc=crate::rich::parse("#include \"secret.typ\"","**bold** and ordinary #eval text").unwrap();
+  let result=render(&doc).unwrap();
+  assert!(result.contains("#strong[#text(\"bold\")]"));
+  assert!(result.contains("#text(\" and ordinary #eval text\")"));
+  assert!(render(&crate::rich::parse("Test","![a](a.png)").unwrap()).is_err());
+ }
+}

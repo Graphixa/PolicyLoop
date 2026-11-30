@@ -68,7 +68,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: document-wide footnote validation across directive chunks, external definitions and theme-accent container styling (verification pending).
   - [x] Implementation: restricted percentage image width model, parser, serialisation, HTML/Typst sizing and bounds regression cases (verification pending).
   - [x] Implementation: image alignment model, combined width/alignment parsing and serialisation, HTML/Typst alignment and round-trip case (verification pending).
-  - [ ] Native footnote PDF runtime verification, definitions inside containers, image captions and additional attributes, pinned asset interoperability, independently configurable alert tokens, editor integration and grammar conformance fixtures.
+  - [x] Implementation: bounded image captions, percent-encoded caption grammar, HTML/Typst caption rendering, regression cases and experimental format documentation (verification pending).
+  - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, pinned asset interoperability, independently configurable alert tokens, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).

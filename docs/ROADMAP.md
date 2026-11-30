@@ -33,6 +33,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
+  - [x] Implementation: Conservative cross-directory movement for unlinked libraries, no-clobber creation, stale-hash checks and desktop control; reference migration remains outstanding. (verification pending).
   - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
   - [ ] Cross-directory move with reference preservation, rename interruption recovery and accessibility acceptance.
 Gate: offline workspace survives restart, external edits and index deletion.
@@ -44,9 +45,11 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: rich inline Markdown serialisation with semantic equality guard and regression tests (a6dea6e; verification pending).
   - [ ] Editor/renderer parity, remaining block structures and production integration.
 - [ ] P2-02 Visual/source editor, undo/redo, autosave draft, unsaved-change handling (US-03/04).
+  - [x] Implementation: Opt-in debounced autosave, failed-save pause, external saved version inspection and explicit reload. (verification pending).
   - [x] Implementation: experimental TypeScript rich semantic projection and rejection tests (48bf3d6; verification pending).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
+  - [x] Implementation: Bounded plain-text visual clipboard paste with unsupported syntax rejection. (verification pending).
   - [x] Implementation: supplied raster bytes in self-contained HTML and Typst generators, signature checks and Base64 regression cases (verification pending).
   - [x] Implementation: captured direct image resolution and approved renderer integration with missing-asset regression case (verification pending).
   - [x] Implementation: nested component image rebasing, combined captured rendering and preliminary PNG/GIF dimension inspection with regression cases (verification pending).
@@ -74,6 +77,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Typst image title fallback caption and corrected HTML caption placement (verification pending).
   - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
+  - [x] Implementation: Stable document ID lookup with duplicate/missing rejection, regression case and desktop navigation. (verification pending).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
   - [ ] Document references, editor integration and full conformance.
@@ -132,6 +136,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
   - [ ] Verified asset resolution, theme integration, remaining block types, renderer execution and PDF acceptance.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
+  - [x] Implementation: Basic visual brand, accent and typography controls with sample preview and explicit YAML application. (verification pending).
   - [x] Implementation: Compiled private draft PDF download control using explicit trusted local Typst executable. (verification pending).
   - [x] Implementation: Desktop YAML theme creation, digest-guarded replacement and saved draft source preview. (verification pending).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).

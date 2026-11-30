@@ -433,9 +433,9 @@ fn move_destination(guard:&WriterGuard,relative:&Path)->io::Result<PathBuf>{
  if !fs::canonicalize(path.parent().ok_or_else(||invalid("Missing parent"))?)?.starts_with(root){return Err(invalid("Destination escapes content"));}
  Ok(path)
 }
-#[derive(Debug,serde::Serialize)]
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
 pub struct ReferenceRewrite {pub document:PathBuf,pub expected:[u8;32],pub original:String,pub proposed:String}
-#[derive(Debug,serde::Serialize)]
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
 pub struct LinkedMovePlan {pub from:PathBuf,pub to:PathBuf,pub rewrites:Vec<ReferenceRewrite>,pub blockers:Vec<String>}
 fn resolve_relative(base:&Path,target:&str)->Option<PathBuf>{
  let mut result=base.to_path_buf();
@@ -485,4 +485,66 @@ impl WriterGuard{
 }
 #[cfg(test)]mod linked_plan_tests{use super::*;
  #[test]fn relative_paths_preserve_workspace_target(){assert_eq!(resolve_relative(Path::new("content/sub"),"../../assets/a.png"),Some(PathBuf::from("assets/a.png")));assert_eq!(relative_destination(Path::new("content/sub"),Path::new("assets/a.png")),"../../assets/a.png");assert!(resolve_relative(Path::new("content"),"../../outside").is_none());}
+}
+
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationRecord{pub plan:LinkedMovePlan,pub source_hash:[u8;32],pub source_text:String}
+impl WriterGuard{
+ fn migration_path(&self,id:&str)->io::Result<PathBuf>{
+  let base=self.move_record_path(id)?;
+  Ok(base.with_file_name(format!("migration-{id}.json")))
+ }
+ /// Reserve an immutable private plan. No working document is changed here.
+ pub fn reserve_linked_move(&self,id:&str,from:&Path,to:&Path,expected:[u8;32],preview_digest:&str)->io::Result<()>{
+  let plan=self.linked_move_plan(from,to,expected)?;
+  if !plan.blockers.is_empty(){return Err(invalid("Migration has blockers"));}
+  let bytes=serde_json::to_vec(&plan).map_err(io::Error::other)?;
+  if format!("{:x}",Sha256::digest(&bytes))!=preview_digest{return Err(invalid("Migration preview changed"));}
+  let source=self.read_document(from)?;
+  if source.hash!=expected{return Err(invalid("Source changed"));}
+  let record=MigrationRecord{plan,source_hash:expected,source_text:source.text};
+  let bytes=serde_json::to_vec(&record).map_err(io::Error::other)?;
+  if bytes.len()>32*1024*1024{return Err(invalid("Migration journal size limit"));}
+  let path=self.migration_path(id)?;
+  let mut staged=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+  staged.write_all(&bytes)?;staged.as_file().sync_all()?;staged.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn linked_move_digest(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<String>{
+  let plan=self.linked_move_plan(from,to,expected)?;
+  Ok(format!("{:x}",Sha256::digest(serde_json::to_vec(&plan).map_err(io::Error::other)?)))
+ }
+ fn read_migration(&self,id:&str)->io::Result<MigrationRecord>{
+  let path=self.migration_path(id)?;let meta=fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>32*1024*1024{return Err(invalid("Invalid migration journal"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(32*1024*1024+1).read_to_end(&mut bytes)?;
+  serde_json::from_slice(&bytes).map_err(io::Error::other)
+ }
+ pub fn inspect_linked_move(&self,id:&str)->io::Result<Vec<(PathBuf,String)>>{
+  let r=self.read_migration(id)?;let mut states=vec![];
+  let proposed=r.plan.rewrites.iter().find(|x|x.document==r.plan.from).map(|x|x.proposed.as_str()).unwrap_or(&r.source_text);
+  let classify=|path:&Path,original:Option<&str>,next:Option<&str>|match self.read_document(path){
+   Ok(s) if original==Some(s.text.as_str())=>"Original",
+   Ok(s) if next==Some(s.text.as_str())=>"Migrated",
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>"Absent",_=>"Conflict"};
+  states.push((r.plan.from.clone(),classify(&r.plan.from,Some(&r.source_text),None).into()));
+  states.push((r.plan.to.clone(),classify(&r.plan.to,None,Some(proposed)).into()));
+  for x in &r.plan.rewrites{if x.document!=r.plan.from{states.push((x.document.clone(),classify(&x.document,Some(&x.original),Some(&x.proposed)).into()));}}
+  Ok(states)
+ }
+ /// Apply only a freshly reserved plan. Interrupted operations require inspection;
+ /// never infer that an existing destination belongs to this transaction.
+ pub fn execute_linked_move(&self,id:&str)->io::Result<DocumentSnapshot>{
+  let r=self.read_migration(id)?;
+  let current=self.linked_move_plan(&r.plan.from,&r.plan.to,r.source_hash)?;
+  if serde_json::to_vec(&current).map_err(io::Error::other)?!=serde_json::to_vec(&r.plan).map_err(io::Error::other)?||!current.blockers.is_empty(){return Err(invalid("Migration changed or interrupted; inspect journal"));}
+  for x in &r.plan.rewrites{if self.read_document(&x.document)?.hash!=x.expected{return Err(invalid("Affected document changed"));}}
+  let proposed=r.plan.rewrites.iter().find(|x|x.document==r.plan.from).map(|x|x.proposed.as_str()).unwrap_or(&r.source_text);
+  let saved=self.create_document(&r.plan.to,proposed)?;
+  for x in &r.plan.rewrites{if x.document!=r.plan.from{self.replace_document(&x.document,x.expected,&x.proposed)?;}}
+  let old=document_path(self,&r.plan.from)?;
+  if read(&old)?.hash!=r.source_hash||self.read_document(&r.plan.to)?.hash!=saved.hash{return Err(invalid("Migration interrupted; inspect journal"));}
+  for x in &r.plan.rewrites{if x.document!=r.plan.from&&self.read_document(&x.document)?.text!=x.proposed{return Err(invalid("Affected document changed; inspect journal"));}}
+  fs::remove_file(old)?;Ok(saved)
+ }
 }

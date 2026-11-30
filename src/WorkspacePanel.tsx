@@ -112,6 +112,19 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{if(active)setMoveReport(JSON.stringify(await invoke('move_preflight',{from:active.path,to:renamePath,expected:active.hash}),null,2));})}>Inspect move preflight</button>
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{if(active)setMoveReport(JSON.stringify(await invoke('linked_move_plan',{from:active.path,to:renamePath,expected:active.hash}),null,2));})}>Preview linked move rewrites (read only)</button>
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
+       if(!active)return;const args={from:active.path,to:renamePath,expected:active.hash};
+       const digest=await invoke<string>('linked_move_digest',args);
+       const plan=await invoke<{blockers:string[]}>('linked_move_plan',args);setMoveReport(JSON.stringify(plan,null,2));
+       if(plan.blockers.length)return;
+       if(!window.confirm('Reserve this linked migration? No working documents will change until execution.'))return;
+       const id=crypto.randomUUID();setMoveId(id);await invoke('reserve_linked_move',{id,...args,previewDigest:digest});
+      })}>Reserve linked migration</button>
+      <button disabled={busy||disabled||dirty||!active||!moveId||!renamePath.trim()} onClick={()=>void run(async()=>{
+       if(!window.confirm('Execute reserved migration? Interrupted changes require journal inspection.'))return;
+       const saved=await invoke<Snapshot>('execute_linked_move',{id:moveId});setActive(null);onRead(saved.text);setRenamePath('');setHistory([]);setComparison(null);await refresh();
+      })}>Execute reserved migration</button>
+      <button disabled={busy||disabled||!moveId} onClick={()=>void run(async()=>setMoveReport(JSON.stringify(await invoke('inspect_linked_move',{id:moveId}),null,2)))}>Inspect linked migration journal</button>
+      <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
         if(!active||!window.confirm('Rename the saved document? Existing destination files will not be overwritten.'))return;
         const preflight=await invoke<{blockers:string[]}>('move_preflight',{from:active.path,to:renamePath,expected:active.hash});if(preflight.blockers.length){setMoveReport(JSON.stringify(preflight,null,2));return;}
         const id=crypto.randomUUID();setMoveId(id);setMoveReport('');

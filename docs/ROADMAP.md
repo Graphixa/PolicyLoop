@@ -304,3 +304,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: read-only move preflight with source hash, destination collision and per-document reference blockers; desktop preflight and execution recheck; synthetic regression fixture. Linked-document migration and relative asset rewriting remain outstanding.
 
 - [x] Implementation: linked-move read-only rewrite plan with original/proposed bytes, expected hashes, relative destination recalculation and explicit unsupported-syntax blockers. Corrected absent-destination preflight validation. Transactional application and recovery remain outstanding.
+
+- [x] Implementation: private linked migration reservation, plan digest and stale-plan revalidation, no-clobber destination creation, guarded reference application and interrupted-state inspection. Explicit resume/rollback, journal enumeration, preview UX and fault-injection acceptance remain outstanding.

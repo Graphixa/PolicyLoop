@@ -363,3 +363,19 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Check approval identity and output naming before a future publication commit.
+ /// This does not prove that staged output was rendered from approved bytes.
+ pub fn validate_publication_approvals(&self,id:&str)->io::Result<()>{
+  let journal=self.prepared_publication(id)?;
+  let profile=self.output_profile(&journal.manifest.profile)?;
+  for entry in &journal.manifest.entries{
+   let (candidate,approval)=self.approved_snapshot(&entry.id,entry.revision)?;
+   if candidate.hash!=entry.source_hash||approval.source_hash!=entry.source_hash{return Err(io::Error::other("Publication source is not the approved revision"));}
+   let extension=entry.output_name.rsplit('.').next().ok_or_else(||io::Error::other("Missing output extension"))?;
+   if profile.filename(&entry.id,extension)?!=entry.output_name{return Err(io::Error::other("Publication filename does not match profile"));}
+  }
+  Ok(())
+ }
+}

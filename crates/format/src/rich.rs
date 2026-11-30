@@ -11,6 +11,7 @@ pub enum Inline {
     Strike { children: Vec<Inline> },
     Code { text: String },
     Link { destination: String, title: String, children: Vec<Inline> },
+    Image { destination: String, title: String, children: Vec<Inline> },
     HardBreak,
     SoftBreak,
 }
@@ -19,7 +20,7 @@ pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline> }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock> }
 
-enum Kind { Emphasis, Strong, Strike, Link(String,String) }
+enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
 pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     if body.len()>4*1024*1024 { return Err("Document exceeds size limit".into()); }
     if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
@@ -44,6 +45,7 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
                 let kind=match tag{
                     Tag::Emphasis=>Kind::Emphasis,Tag::Strong=>Kind::Strong,Tag::Strikethrough=>Kind::Strike,
                     Tag::Link{dest_url,title,..}=>Kind::Link(dest_url.into_string(),title.into_string()),
+                    Tag::Image{dest_url,title,..}=>Kind::Image(dest_url.into_string(),title.into_string()),
                     other=>return Err(format!("Unsupported inline: {other:?}")),
                 };
                 if stack.len()>=64{return Err("Inline nesting limit exceeded".into());}
@@ -56,6 +58,7 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
                     (Kind::Strong,TagEnd::Strong)=>Inline::Strong{children},
                     (Kind::Strike,TagEnd::Strikethrough)=>Inline::Strike{children},
                     (Kind::Link(destination,title),TagEnd::Link)=>Inline::Link{destination,title,children},
+                    (Kind::Image(destination,title),TagEnd::Image)=>Inline::Image{destination,title,children},
                     _=>return Err("Mismatched inline end".into()),
                 };
                 append(&mut current,&mut stack,node)?;
@@ -81,7 +84,7 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["- item","![image](a.png)","<script>bad</script>",":::note","[ref]: /local"]{
+        for source in ["- item","<script>bad</script>",":::note","[ref]: /local"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
     }
@@ -111,11 +114,12 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     while text.contains(&fence){fence.push('`');}
                     format!("{fence} {text} {fence}")
                 },
-                Inline::Link{destination,title,children}=>{
+                Inline::Link{destination,title,children}|Inline::Image{destination,title,children}=>{
                     if destination.chars().any(|c|c.is_control()||c=='<'||c=='>'||c=='\\')||title.chars().any(char::is_control){return Err("Unsupported link characters".into());}
                     let dest=destination.replace('&',"&amp;");
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
-                    format!("[{}](<{dest}> \"{title}\")",inline(children,depth+1)?)
+                    let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
+                    format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?)
                 },
                 Inline::HardBreak=>"  \n".into(),
                 Inline::SoftBreak=>"\n".into(),
@@ -143,7 +147,7 @@ mod serialisation_tests{
     use super::*;
     #[test]
     fn round_trips_supported_inline_examples(){
-        for body in ["## Heading","**bold** and *italic*","~~strike~~","[link](https://example.com \"Title\")","`a+b`","first  \nsecond","first\nsecond"]{
+        for body in ["![Diagram](assets/diagram.png \"Diagram title\")","## Heading","**bold** and *italic*","~~strike~~","[link](https://example.com \"Title\")","`a+b`","first  \nsecond","first\nsecond"]{
             let doc=parse("Test",body).unwrap();
             let output=serialise(&doc).unwrap();
             assert_eq!(parse("Test",&output).unwrap(),doc);

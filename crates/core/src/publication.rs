@@ -628,3 +628,41 @@ impl crate::locking::WriterGuard{
   file.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }
+
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PdfProvenance{
+ schema_version:u32,transaction_id:String,output_name:String,document_id:String,
+ revision:u64,source_hash:[u8;32],candidate_hash:[u8;32],output_hash:[u8;32],
+ theme:String,typst_source_hash:[u8;32],executable_hash:[u8;32],
+}
+fn executable_digest(path:&std::path::Path)->io::Result<[u8;32]>{
+ use std::{fs,io::Read};use sha2::{Digest,Sha256};
+ if !path.is_absolute(){return Err(io::Error::other("Absolute executable path required"));}
+ let m=fs::symlink_metadata(path)?;
+ if !m.is_file()||m.file_type().is_symlink()||m.len()>256*1024*1024{return Err(io::Error::other("Invalid renderer executable"));}
+ let mut file=fs::File::open(path)?.take(256*1024*1024+1);
+ let mut hash=Sha256::new();let mut buf=[0u8;65536];let mut total=0u64;
+ loop{let n=file.read(&mut buf)?;if n==0{break;}total+=n as u64;if total>256*1024*1024{return Err(io::Error::other("Executable size limit"));}hash.update(&buf[..n]);}
+ Ok(hash.finalize().into())
+}
+impl crate::locking::WriterGuard{
+ /// Capture PDF build provenance privately; does not enable PDF distribution.
+ pub fn stage_approved_pdf(&self,id:&str,name:&str,theme:&str,executable:&std::path::Path)->io::Result<()>{
+  use sha2::{Digest,Sha256};use std::io::Write;
+  self.ensure_publication_open(id)?;self.validate_publication_approvals(id)?;
+  let journal=self.prepared_publication(id)?;
+  let entry=journal.manifest.entries.iter().find(|e|e.output_name==name&&name.ends_with(".pdf")).ok_or_else(||io::Error::other("PDF artifact not in plan"))?;
+  let (_,approval)=self.approved_snapshot(&entry.id,entry.revision)?;
+  let preview=self.preview_approved(&entry.id,entry.revision,theme)?;
+  let executable_hash=executable_digest(executable)?;
+  let bytes=self.compile_approved_pdf(&entry.id,entry.revision,theme,executable)?;
+  let after=self.preview_approved(&entry.id,entry.revision,theme)?;
+  if executable_digest(executable)?!=executable_hash||after.typst!=preview.typst||preview.source_hash!=entry.source_hash{return Err(io::Error::other("Renderer or presentation changed during compilation"));}
+  self.stage_publication_artifact(id,name,&bytes)?;
+  let record=PdfProvenance{schema_version:1,transaction_id:id.into(),output_name:name.into(),document_id:entry.id.clone(),revision:entry.revision,source_hash:entry.source_hash,candidate_hash:approval.candidate_hash,output_hash:entry.output_hash,theme:theme.into(),typst_source_hash:Sha256::digest(preview.typst.as_bytes()).into(),executable_hash};
+  let root=self.source.join("publications");let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.{name}.pdf-provenance.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}

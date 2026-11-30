@@ -25,14 +25,16 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
     format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets,notes,seen)?)
    },
-   Inline::Image{destination,title,children}=>{
+   Inline::Image{destination,title,children,width_percent}=>{
+    if width_percent.is_some_and(|w|!(1..=100).contains(&w)){return Err("Invalid image width".into());}
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
     crate::raster::dimensions(bytes)?;
     let format=match crate::raster::mime(bytes)?{"image/png"=>"png","image/jpeg"=>"jpg","image/gif"=>"gif",_=>return Err("Unsupported image".into())};
     if !title.is_empty(){return Err("Unsupported PDF image title".into());}
     let mut alt=String::new();for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
     let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
-    format!("#image(bytes(({data},)), format: \"{format}\", alt: {})",literal(&alt))
+    let sizing=width_percent.map(|w|format!(", width: {w}%")).unwrap_or_default();
+    format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt))
    },
   };
   out.push_str(&part);if out.len()>16*1024*1024{return Err("Typst output size limit".into());}

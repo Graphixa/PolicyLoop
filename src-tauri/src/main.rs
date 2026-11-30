@@ -3,7 +3,7 @@ use policyloop_core::{workspace::Workspace, locking::WriterGuard, library::Entry
 use std::{path::Path, sync::Mutex};
 #[derive(Default)]
 struct Session(Mutex<Option<ActiveWorkspace>>);
-struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache }
+struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf }
 impl std::ops::Deref for ActiveWorkspace {
  type Target=WriterGuard;
  fn deref(&self)->&WriterGuard { &self.guard }
@@ -12,7 +12,7 @@ impl ActiveWorkspace {
  fn open(workspace:&Workspace)->Result<Self,String>{
   let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
   let cache=policyloop_core::index::LibraryCache::persistent(&workspace.roots.source).map_err(|e|e.to_string())?;
-  Ok(Self{guard,cache})
+  Ok(Self{guard,cache,output:workspace.roots.output.clone()})
  }
 }
 #[tauri::command]
@@ -246,9 +246,23 @@ fn automation_inspect(id:String,key:String,state:tauri::State<'_,Session>)->Resu
  let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
  g.inspect_automation_run(&id,&key).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn backup_workspace(destination:String,state:tauri::State<'_,Session>)->Result<policyloop_core::backup::BackupManifest,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let active=session.as_ref().ok_or("No open workspace".to_string())?;
+ active.guard.export_backup(Path::new(&destination),&active.output).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn verify_backup(path:String)->Result<usize,String>{
+ let root=Path::new(&path);let m=policyloop_core::backup::BackupManifest::load(root).map_err(|e|e.to_string())?;m.verify_complete(root).map_err(|e|e.to_string())?;Ok(m.entries.len())
+}
+#[tauri::command]
+fn restore_backup(backup:String,destination:String,staff:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;if session.is_some(){return Err("Close the workspace before restoring".into());}
+ policyloop_core::backup::restore_backup(Path::new(&backup),Path::new(&destination),Path::new(&staff)).map(|_|()).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

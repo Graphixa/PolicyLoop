@@ -308,3 +308,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: private linked migration reservation, plan digest and stale-plan revalidation, no-clobber destination creation, guarded reference application and interrupted-state inspection. Explicit resume/rollback, journal enumeration, preview UX and fault-injection acceptance remain outstanding.
 
 - [x] Implementation: linked migration journal enumeration, unified preview/digest, untouched reservation retry, conflict-guarded restoration of original documents retaining destination, desktop recovery controls and synthetic recovery fixture. Partial forward resume, destination ownership proof, explicit duplicate reconciliation and fault-injection acceptance remain outstanding.
+
+- [x] Implementation: synced immutable migration phase markers bound to journal digest, progress inspection, reconciliation acknowledgement requiring consistent current endpoints, desktop controls and synthetic fixture. Markers are historical evidence, not ownership proof; partial forward resume and safe duplicate deletion remain outstanding. Directory durability and fault injection pending.

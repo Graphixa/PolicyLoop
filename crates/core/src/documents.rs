@@ -541,11 +541,13 @@ impl WriterGuard{
   for x in &r.plan.rewrites{if self.read_document(&x.document)?.hash!=x.expected{return Err(invalid("Affected document changed"));}}
   let proposed=r.plan.rewrites.iter().find(|x|x.document==r.plan.from).map(|x|x.proposed.as_str()).unwrap_or(&r.source_text);
   let saved=self.create_document(&r.plan.to,proposed)?;
+  self.record_migration_phase(id,"destination-created")?;
   for x in &r.plan.rewrites{if x.document!=r.plan.from{self.replace_document(&x.document,x.expected,&x.proposed)?;}}
+  self.record_migration_phase(id,"references-applied")?;
   let old=document_path(self,&r.plan.from)?;
   if read(&old)?.hash!=r.source_hash||self.read_document(&r.plan.to)?.hash!=saved.hash{return Err(invalid("Migration interrupted; inspect journal"));}
   for x in &r.plan.rewrites{if x.document!=r.plan.from&&self.read_document(&x.document)?.text!=x.proposed{return Err(invalid("Affected document changed; inspect journal"));}}
-  fs::remove_file(old)?;Ok(saved)
+  fs::remove_file(old)?;self.record_migration_phase(id,"forward-complete")?;Ok(saved)
  }
 }
 
@@ -582,7 +584,7 @@ impl WriterGuard{
   if self.read_document(&r.plan.from)?.hash!=r.source_hash{return Err(invalid("Source changed during rollback"));}
   for x in &r.plan.rewrites{if x.document!=r.plan.from&&self.read_document(&x.document)?.text!=x.original{return Err(invalid("Affected document changed during rollback"));}}
   // Deliberately retain the destination: matching bytes alone cannot prove ownership.
-  Ok(())
+  self.record_migration_phase(id,"originals-restored")?;Ok(())
  }
  /// Resume only before any mutation. Partial migrations must be reconciled
  /// explicitly; identical destination bytes do not prove transaction ownership.
@@ -603,5 +605,58 @@ impl WriterGuard{
   g.resume_linked_move("test").unwrap();g.rollback_linked_move("test").unwrap();
   assert_eq!(g.read_document(a).unwrap().text,"Original");assert_eq!(g.read_document(b).unwrap().text,"Original");
   assert!(g.resume_linked_move("test").is_err());
+ }
+}
+
+impl WriterGuard{
+ fn migration_phase_path(&self,id:&str,phase:&str)->io::Result<PathBuf>{
+  let base=self.migration_path(id)?;
+  if !["destination-created","references-applied","forward-complete","originals-restored","reconciled"].contains(&phase){return Err(invalid("Invalid migration phase"));}
+  Ok(base.with_file_name(format!("migration-{id}.{phase}.phase")))
+ }
+ fn record_migration_phase(&self,id:&str,phase:&str)->io::Result<()>{
+  let path=self.migration_phase_path(id,phase)?;
+  let record=self.read_migration(id)?;
+  let digest=format!("{:x}",Sha256::digest(serde_json::to_vec(&record).map_err(io::Error::other)?));
+  let payload=format!("{phase} {digest}\n");
+  match fs::symlink_metadata(&path){
+   Ok(m)=>{if !m.is_file()||m.file_type().is_symlink()||m.len()>256||fs::read_to_string(&path)?!=payload{return Err(invalid("Conflicting migration progress marker"));}return Ok(());},
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+  }
+  let mut staged=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;staged.write_all(payload.as_bytes())?;staged.as_file().sync_all()?;staged.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn migration_progress(&self,id:&str)->io::Result<Vec<String>>{
+  let record=self.read_migration(id)?;
+  let digest=format!("{:x}",Sha256::digest(serde_json::to_vec(&record).map_err(io::Error::other)?));
+  let mut result=Vec::new();
+  for phase in ["destination-created","references-applied","forward-complete","originals-restored","reconciled"]{
+   let path=self.migration_phase_path(id,phase)?;
+   match fs::symlink_metadata(&path){
+    Ok(m)=>{if !m.is_file()||m.file_type().is_symlink()||m.len()>256||fs::read_to_string(path)?!=format!("{phase} {digest}\n"){return Err(invalid("Invalid migration progress marker"));}result.push(phase.into());},
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+   }
+  }Ok(result)
+ }
+ /// Acknowledge a manually reconciled migration without deleting any document
+ /// or journal. Require exactly one intact endpoint and consistent references.
+ pub fn acknowledge_migration(&self,id:&str)->io::Result<()>{
+  let states=self.inspect_linked_move(id)?;
+  let forward=states[0].1=="Absent"&&states[1].1=="Migrated"&&states.iter().skip(2).all(|(_,s)|s=="Migrated");
+  let restored=states[0].1=="Original"&&states[1].1=="Absent"&&states.iter().skip(2).all(|(_,s)|s=="Original");
+  if !forward&&!restored{return Err(invalid("Migration is not reconciled; retain journal and inspect conflicts"));}
+  self.record_migration_phase(id,"reconciled")
+ }
+}
+#[cfg(test)]mod migration_progress_tests{
+ use super::*;
+ #[test]fn progress_and_acknowledgement(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let a=Path::new("a.md");let b=Path::new("b.md");let snap=g.create_document(a,"Original").unwrap();
+  let (_,digest)=g.linked_move_preview(a,b,snap.hash).unwrap();g.reserve_linked_move("progress",a,b,snap.hash,&digest).unwrap();
+  assert!(g.migration_progress("progress").unwrap().is_empty());
+  g.execute_linked_move("progress").unwrap();g.acknowledge_migration("progress").unwrap();
+  assert!(g.migration_progress("progress").unwrap().contains(&"reconciled".to_string()));
+  g.rollback_linked_move("progress").unwrap();assert!(g.acknowledge_migration("progress").is_err());
  }
 }

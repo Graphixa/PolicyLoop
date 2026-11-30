@@ -914,3 +914,43 @@ impl crate::locking::WriterGuard{
   self.prepare_publication(&journal)
  }
 }
+
+#[derive(Debug,Serialize)]
+pub struct PublicationImpactReport{pub transaction_id:String,pub artifacts:Vec<ApprovedDependencyImpact>,pub error:Option<String>}
+impl crate::locking::WriterGuard{
+ /// Enumerate historical committed transactions, including superseded ones.
+ pub fn workspace_publication_impact(&self)->io::Result<Vec<PublicationImpactReport>>{
+  use std::fs;
+  let root=self.source.join("publications");
+  let m=fs::symlink_metadata(&root)?;
+  if !m.is_dir()||m.file_type().is_symlink()||fs::canonicalize(&root)?!=root{return Err(io::Error::other("Invalid publication directory"));}
+  let mut reports=Vec::new();
+  for (i,item) in fs::read_dir(root)?.enumerate(){
+   if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}
+   let item=item?;let name=item.file_name();
+   let Some(name)=name.to_str() else{continue;};
+   let Some(id)=name.strip_suffix(".committed.json") else{continue;};
+   let (artifacts,error)=match self.publication_dependency_impact(id){Ok(a)=>(a,None),Err(e)=>(Vec::new(),Some(e.to_string()))};
+   reports.push(PublicationImpactReport{transaction_id:id.into(),artifacts,error});
+   if reports.len()>1000{return Err(io::Error::other("Committed publication count limit"));}
+  }
+  reports.sort_by(|a,b|a.transaction_id.cmp(&b.transaction_id));Ok(reports)
+ }
+ /// Prepare a mixed-format rebuild without distributing any artifacts.
+ pub fn prepare_publication_rebuild(&self,previous:&str,next:&str,theme:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use sha2::{Digest,Sha256};
+  self.validate_presentation_rebuild(previous)?;
+  let old=self.committed_publication(previous)?;
+  if old.manifest.entries.is_empty(){return Err(io::Error::other("Empty rebuild"));}
+  let mut entries=Vec::new();
+  for entry in old.manifest.entries{
+   let preview=self.preview_approved(&entry.id,entry.revision,theme)?;
+   if preview.source_hash!=entry.source_hash{return Err(io::Error::other("Rebuild source mismatch"));}
+   let bytes=if entry.output_name.ends_with(".pdf"){
+    self.compile_approved_pdf(&entry.id,entry.revision,theme,renderer.ok_or_else(||io::Error::other("Trusted renderer required"))?)?
+   }else{preview.html.into_bytes()};
+   entries.push(PublicationEntry{output_hash:Sha256::digest(&bytes).into(),..entry});
+  }
+  self.prepare_publication(&PublicationJournal{schema_version:1,transaction_id:next.into(),manifest:PublicationManifest{schema_version:1,profile:old.manifest.profile,entries},stage:PublicationStage::Prepared})
+ }
+}

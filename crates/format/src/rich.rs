@@ -11,7 +11,7 @@ pub enum Inline {
     Strike { children: Vec<Inline> },
     Code { text: String },
     Link { destination: String, title: String, children: Vec<Inline> },
-    Image { destination: String, title: String, children: Vec<Inline> },
+    Image { destination: String, title: String, children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] width_percent: Option<u8> },
     FootnoteReference { label: String },
     HardBreak,
     SoftBreak,
@@ -85,7 +85,8 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
         else {current.as_mut().ok_or("Inline outside block")?.children.push(node);}
         Ok(())
     }
-    for event in parser {
+    let mut events=parser.into_offset_iter().peekable();
+    while let Some((event,range))=events.next(){
         match event {
             Event::Start(Tag::FootnoteDefinition(label)) if current.is_none()&&alert.is_none()&&definition.is_none()=>{
                 if !valid_footnote_label(&label)||footnotes.len()>=128||footnotes.iter().any(|f|f.label.eq_ignore_ascii_case(&label)){return Err("Invalid or duplicate footnote".into());}
@@ -119,7 +120,19 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                     (Kind::Strong,TagEnd::Strong)=>Inline::Strong{children},
                     (Kind::Strike,TagEnd::Strikethrough)=>Inline::Strike{children},
                     (Kind::Link(destination,title),TagEnd::Link)=>Inline::Link{destination,title,children},
-                    (Kind::Image(destination,title),TagEnd::Image)=>Inline::Image{destination,title,children},
+                    (Kind::Image(destination,title),TagEnd::Image)=>{
+                        let mut width_percent=None;
+                        if body[range.end..].starts_with('{'){
+                            let (_,next_range)=events.peek().ok_or("Missing image attributes")?;
+                            let raw=&body[next_range.clone()];
+                            let value=raw.strip_prefix("{width=").and_then(|s|s.strip_suffix("%}")).ok_or("Unsupported image attributes")?;
+                            let width=value.parse::<u8>().map_err(|_|"Invalid image width")?;
+                            if !(1..=100).contains(&width){return Err("Invalid image width".into());}
+                            if next_range.start!=range.end{return Err("Invalid image attribute boundary".into());}
+                            width_percent=Some(width);events.next();
+                        }
+                        Inline::Image{destination,title,children,width_percent}
+                    },
                     _=>return Err("Mismatched inline end".into()),
                 };
                 append(&mut current,&mut stack,node)?;
@@ -176,12 +189,13 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     while text.contains(&fence){fence.push('`');}
                     format!("{fence} {text} {fence}")
                 },
-                Inline::Link{destination,title,children}|Inline::Image{destination,title,children}=>{
+                Inline::Link{destination,title,children}|Inline::Image{destination,title,children,..}=>{
                     if destination.chars().any(|c|c.is_control()||c=='<'||c=='>'||c=='\\')||title.chars().any(char::is_control){return Err("Unsupported link characters".into());}
                     let dest=destination.replace('&',"&amp;");
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
-                    format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?)
+                    let mut result=format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?);
+                    if let Inline::Image{width_percent:Some(width),..}=node{if !(1..=100).contains(width){return Err("Invalid image width".into());}result.push_str(&format!("{{width={width}%}}"));}result
                 },
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),

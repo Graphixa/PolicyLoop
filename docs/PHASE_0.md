@@ -129,3 +129,9 @@ CI run 46272911918 completed successfully (frontend, desktop and format jobs). R
 ## P0-06 reference-definition conformance
 
 Commit 6f1bf15 adds native parser rejection of reference definitions, including unused definitions which otherwise produce no parser events, and regression coverage for ordinary bracketed text. This independent safety increment does not require resolving P0-01 or adding dependencies. Compilation and regression execution remain pending; P0-06 is not complete. Approval and publication remain disabled.
+
+## Rendering and conformance follow-up
+
+CI 46325633186 passed the multipage table, A4 geometry, repeated header and page-number checks. New increments centralise page furniture, add a synthetic local SVG logo, select Libertinus Serif, and exercise isolated local rendering with system fonts disabled. The theme rebuild now changes logo and theme while checking Markdown and semantic JSON hashes. This is not a network-isolated or clean Windows installation test. New checks await CI.
+
+The native adapter remains restricted to plain paragraphs and headings; reserved directive lines are rejected. Visual mode is more conservative than native parsing. Lists, marks, tables, links, images, code, footnotes and directives are not supported end to end. The direct Typst table fixture does not establish Markdown table support. No approval or publication is enabled. Lockfiles, licence audit, parser comparison, full conformance, visual PDF inspection and offline distribution remain open. No parent gate closed.

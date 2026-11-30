@@ -64,6 +64,9 @@ jobs:
           typst compile table-pagination.typ
           sudo apt-get update -qq
           sudo apt-get install -y poppler-utils
+          pdffonts example.pdf > /tmp/example-fonts
+          grep -qi 'Libertinus.*Bold' /tmp/example-fonts
+          grep -qi 'Libertinus.*Italic' /tmp/example-fonts
           test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
           pdftotext pagination.pdf pagination.txt
           grep -q 'Synthetic paragraph 100' pagination.txt

@@ -118,6 +118,31 @@
     ]
   },
   {
+    "title": "Emphasis",
+    "body": "## **Scope**\n\nUse **strong**, *gentle*, and ***both***.",
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "Scope",
+        "runs": [{ "text": "Scope", "bold": true, "italic": false }]
+      },
+      {
+        "type": "paragraph",
+        "text": "Use strong, gentle, and both.",
+        "runs": [
+          { "text": "Use ", "bold": false, "italic": false },
+          { "text": "strong", "bold": true, "italic": false },
+          { "text": ", ", "bold": false, "italic": false },
+          { "text": "gentle", "bold": false, "italic": true },
+          { "text": ", and ", "bold": false, "italic": false },
+          { "text": "both", "bold": true, "italic": true },
+          { "text": ".", "bold": false, "italic": false }
+        ]
+      }
+    ]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

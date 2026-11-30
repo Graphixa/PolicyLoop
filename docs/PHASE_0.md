@@ -179,3 +179,7 @@ P6-02 owns the audit of the actual installer payload. That audit must verify MPL
 The native spike previously turned bare GFM links and email addresses into paragraph text. It now returns a diagnostic for possible autolinks, and visual entry keeps them in source mode. The guard intentionally rejects literal uses of the same markers. Regression coverage includes plain domains without an autolink prefix so they remain usable. See the [GFM autolink specification](https://github.github.com/gfm/#autolinks-extension-). The full Phase 0 conformance gate remains open.
 
 The shared unsupported-Markdown corpus covers 20 cases outside the spike profile. It exposed an editor mismatch for an empty ordered list marker, such as `1.` on its own line. The visual gate now keeps that marker in source mode. The editor tests verify source preservation, and the locked Rust format tests verify native rejection. A Windows run of the built CLI confirmed that every case exits with an error and leaves stdout empty, so it emits no partial semantic JSON.
+
+## P0-06 emphasis
+
+A shared fixture checks asterisk bold, italic and combined emphasis in paragraphs and headings. The two adapters agree on the text and mark runs, and the editor reopens its serialised Markdown with the same marks. Existing plain JSON fixtures retain their previous shape. On Windows, the locked native adapter produced JSON for the emphasis sample, and visual inspection of the Typst 0.13.1 PDF confirmed bold and italic. The frontend build, 46 frontend tests and six locked format tests passed.

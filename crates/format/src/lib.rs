@@ -9,8 +9,24 @@ pub struct Document {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Block {
-    Heading { level: u8, text: String },
-    Paragraph { text: String },
+    Heading {
+        level: u8,
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        runs: Vec<TextRun>,
+    },
+    Paragraph {
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        runs: Vec<TextRun>,
+    },
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct TextRun {
+    text: String,
+    bold: bool,
+    italic: bool,
 }
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
@@ -41,20 +57,40 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
         return Err("Unsupported Markdown reference definitions".into());
     }
     let mut blocks = Vec::new();
-    let mut current: Option<(Option<u8>, String)> = None;
+    let mut current: Option<(Option<u8>, Vec<TextRun>)> = None;
+    let (mut bold, mut italic) = (0, 0);
     for event in parser {
         match event {
-            Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, String::new())),
+            Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, Vec::new())),
             Event::Start(Tag::Heading { level, id, classes, attrs }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
-                current = Some((Some(level as u8), String::new()));
+                current = Some((Some(level as u8), Vec::new()));
             }
-            Event::Text(text) => current.as_mut().ok_or("Text outside block")?.1.push_str(&text),
-            Event::SoftBreak => current.as_mut().ok_or("Break outside block")?.1.push(' '),
+            Event::Start(Tag::Strong) => bold += 1,
+            Event::Start(Tag::Emphasis) => italic += 1,
+            Event::End(TagEnd::Strong) => bold -= 1,
+            Event::End(TagEnd::Emphasis) => italic -= 1,
+            Event::Text(_) | Event::SoftBreak => {
+                let text = match &event {
+                    Event::Text(text) => text.as_ref(),
+                    _ => " ",
+                };
+                let (_, runs) = current.as_mut().ok_or("Text outside block")?;
+                let (bold, italic) = (bold > 0, italic > 0);
+                if let Some(run) = runs.last_mut().filter(|run| run.bold == bold && run.italic == italic) {
+                    run.text.push_str(text);
+                } else {
+                    runs.push(TextRun { text: text.into(), bold, italic });
+                }
+            }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
-                let (level, text) = current.take().ok_or("Unexpected block end")?;
+                let (level, mut runs) = current.take().ok_or("Unexpected block end")?;
+                let text = runs.iter().map(|run| run.text.as_str()).collect();
+                if !runs.iter().any(|run| run.bold || run.italic) {
+                    runs.clear();
+                }
                 blocks.push(match level {
-                    Some(level) => Block::Heading { level, text },
-                    None => Block::Paragraph { text },
+                    Some(level) => Block::Heading { level, text, runs },
+                    None => Block::Paragraph { text, runs },
                 });
             }
             other => return Err(format!("Unsupported Markdown event: {other:?}")),
@@ -70,7 +106,7 @@ mod tests {
     #[test]
     fn parses_unicode_and_heading_levels() {
         let doc = parse("Policy", "## Café\n\nExample – text.").unwrap();
-        assert_eq!(doc.blocks, vec![Block::Heading { level: 2, text: "Café".into() }, Block::Paragraph { text: "Example – text.".into() }]);
+        assert_eq!(doc.blocks, vec![Block::Heading { level: 2, text: "Café".into(), runs: vec![] }, Block::Paragraph { text: "Example – text.".into(), runs: vec![] }]);
     }
     #[test]
     fn rejects_unused_reference_definitions() {
@@ -97,7 +133,7 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["**bold**", "- item", "<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in ["- item", "<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
     }

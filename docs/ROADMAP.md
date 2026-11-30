@@ -22,6 +22,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Document the verified subset and reproduce loss of GFM bare-autolink semantics in the native spike.
   - [x] Reject possible bare GFM autolinks in the native adapter and keep them in source mode in the editor.
   - [x] Verify shared rejection fixtures in both adapters and confirm the native CLI emits no render input for them.
+  - [x] Verify bold and italic round trips through the editor, native semantic adapter and PDF spike.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

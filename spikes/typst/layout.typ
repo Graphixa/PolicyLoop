@@ -6,15 +6,24 @@
   set text(font: "Libertinus Serif", size: theme.body_size * 1pt)
   body
 }
+#let inline(block) = {
+  if "runs" not in block { return block.text }
+  for run in block.runs {
+    let content = text(run.text)
+    if run.bold { content = strong(content) }
+    if run.italic { content = emph(content) }
+    content
+  }
+}
 #let render(doc) = {
   show: page-layout
   text(size: theme.heading_size * 1pt, fill: rgb(theme.accent), weight: "bold", doc.title)
   parbreak()
   for block in doc.blocks {
     if block.type == "heading" {
-      heading(level: block.at("level", default: 2), block.text)
+      heading(level: block.at("level", default: 2), inline(block))
     } else if block.type == "paragraph" {
-      par(block.text)
+      par(inline(block))
     } else if block.type == "table" {
       table(
         columns: block.headers.len(),

@@ -40,8 +40,8 @@ Expose parse, serialise, diagnostics, capability discovery and migration over a 
 
 ## Phase 0 spike coverage
 
-- Visual editing and the native renderer share verified fixtures for plain paragraphs and headings, including Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
-- The native adapter rejects recognised unsupported nodes, including images, styled text, lists, tables and HTML. It also rejects unused reference definitions and reserved PolicyLoop directives. The table PDF fixture supplies semantic rows directly to the layout.
+- Visual editing and the native renderer share verified fixtures for paragraphs, headings and asterisk bold and italic, including nested emphasis, Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
+- The native adapter rejects recognised unsupported nodes, including images, strikethrough, lists, tables and HTML. It also rejects unused reference definitions and reserved PolicyLoop directives. The table PDF fixture supplies semantic rows directly to the layout.
 - The spike blocks potential bare GFM autolinks. The native CLI rejects `www.` regardless of case, `://` and `@` in the body. This deliberately rejects some literal uses as well. The visual editor keeps these inputs in source mode. Publication requires conformance coverage for the full document profile.
 
 ## CrabMark

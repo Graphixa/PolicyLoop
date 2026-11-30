@@ -2,12 +2,14 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { visualEligibility } from './format';
+import { toSemantic } from './semantic';
 
 export function visualMarkdown(editor: Editor): string {
   const markdown = editor.getMarkdown();
   if (!visualEligibility(markdown)) {
     throw new Error('Unsupported formatting. Remove it or cancel and edit the source.');
   }
+  toSemantic('', editor.getJSON());
 
   const copy = new Editor({ extensions: [StarterKit, Markdown], content: markdown, contentType: 'markdown' });
   try {

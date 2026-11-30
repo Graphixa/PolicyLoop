@@ -1,3 +1,3 @@
 ## Purpose
 
-Synthetic content for rendering feasibility only.
+**Synthetic content** for *rendering feasibility* only.

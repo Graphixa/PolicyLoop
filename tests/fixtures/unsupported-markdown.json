@@ -1,5 +1,6 @@
 [
-  { "name": "emphasis", "body": "**bold** and *italic*" },
+  { "name": "asterisk bullet", "body": "* Item" },
+  { "name": "asterisk thematic break", "body": "* * *" },
   { "name": "nested list", "body": "1. Parent\n   - Child" },
   { "name": "empty ordered list item", "body": "1." },
   { "name": "task list", "body": "- [x] Done" },

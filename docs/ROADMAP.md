@@ -51,7 +51,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: captured direct image resolution and approved renderer integration with missing-asset regression case (verification pending).
   - [x] Implementation: nested component image rebasing, combined captured rendering and preliminary PNG/GIF dimension inspection with regression cases (verification pending).
   - [x] Implementation: JPEG header dimension inspection and mandatory header resource limits in asset import, extracted media review, HTML and Typst generation (verification pending).
-  - [ ] Full decoding, aggregate decoded resource limits and offline renderer compatibility.
+  - [x] Implementation: aggregate encoded asset count, byte and declared pixel limits in both renderers, offline HTML source regression fixture (verification pending).
+  - [ ] Full decoding, animated frame resource limits and offline renderer runtime compatibility.
   - [x] Implementation: rich Markdown image semantics and round-trip regression (d4039f5; verification pending).
   - [x] Implementation: bounded content-addressed raster asset import and deduplication regression (83d518f; verification pending).
   - [x] Implementation: document-relative asset references, IPC and desktop import with copyable Markdown (9ae0671; verification pending).

@@ -251,6 +251,7 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: converter canonical directory and absent-output preflight, unsafe output type rejection during execution, preservation regression cases (verification pending).
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
+  - [x] Implementation: Synthetic two-artifact interrupted publication and conflict-safe resume regression (verification pending).
   - [x] Implementation: atomic no-clobber publication reservation, private per-artifact interruption hooks, final staff hash verification and recovery classification regression (verification pending; full interrupted publication test outstanding).
   - [x] Implementation: private save failure checkpoints and regression cases for recovery preservation and external edits after staging (verification pending; real process termination and disk-full tests outstanding).
   - [x] Implementation: Regression cases for destination collision and oversized replacement preserving original bytes. (verification pending).
@@ -263,6 +264,7 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
   - [ ] Complete user guide, troubleshooting and release notes.
 - [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.
+  - [x] Implementation: Synthetic checkpoint/review/approval/draft divergence/HTML publication/recovery acceptance scenario and documented invocation (verification pending).
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.
 

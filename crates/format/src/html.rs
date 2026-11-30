@@ -22,7 +22,6 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
    Inline::Link{destination,title,children}=>{
     if !safe_link(destination){return Err("Unsupported link destination".into());}
     out.push_str(&format!("<a href=\"{}\" title=\"{}\" rel=\"noreferrer\">",escape(destination),escape(title)));
-    if let Some(c)=caption{out.push_str(&format!("<span style=\"display:block;text-align:center\">{}</span></span>",escape(c)));}
     inline(children,out,depth+1,assets,refs)?;out.push_str("</a>");
    }
    Inline::Image{destination,title,children,width_percent,alignment,caption}=>{
@@ -38,6 +37,7 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
     let sizing=if css.is_empty(){String::new()}else{format!(" style=\"{css}\"")};
     if caption.is_some(){out.push_str("<span role=\"group\" style=\"display:block\">");}
     out.push_str(&format!("<img src=\"data:{mime};base64,{}\" alt=\"{}\" title=\"{}\"{sizing}>",crate::raster::base64(bytes),escape(&alt),escape(title)));
+    if let Some(c)=caption{out.push_str(&format!("<span style=\"display:block;text-align:center\">{}</span></span>",escape(c)));}
    },
   }
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
@@ -62,12 +62,12 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if common!=containers.len()||common!=block.containers.len(){
    if active_group.is_some(){out.push_str("</aside>");active_group=None;}
    for _ in common..containers.len(){out.push_str("</section>");}
-   for container in &block.containers[common..]{out.push_str(&format!("<section class=\"semantic-container\" style=\"border: 1px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.container_accent(container.kind),container.kind.name(),container.kind.name()));}
+   for container in &block.containers[common..]{out.push_str(&format!("<section class=\"semantic-container\" style=\"border: 1px solid {}; padding: 0.75em; margin: 1em 0;{}\" aria-label=\"{}\"><strong>{}</strong>",theme.container_accent(container.kind),box_css(theme,container.kind.name(),false),container.kind.name(),container.kind.name()));}
    containers=block.containers.clone();
   }
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("</aside>");}
-   if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" style=\"border-left: 3px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.alert_accent(kind),kind.label(),kind.label()));}
+   if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" style=\"border-left: 3px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.alert_accent(kind),box_css(theme,&kind.label().to_ascii_lowercase(),true),kind.label(),kind.label()));}
    active_group=block.alert_group;
   }
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
@@ -121,3 +121,5 @@ mod offline_image_tests{
   for n in 1..=2{assert!(html.contains(&format!("id=\"fnref-a-{n}\"")));assert!(html.contains(&format!("href=\"#fnref-a-{n}\"")));}
  }
 }
+
+fn box_css(theme:&crate::presentation::Presentation,key:&str,alert:bool)->String{let s=theme.box_style(key);let mut css=String::new();if let Some(bg)=s.background{css.push_str(&format!("background-color:{bg};"));}if let Some(n)=s.border_pt{css.push_str(&format!("{}:{n}pt;",if alert{"border-left-width"}else{"border-width"}));}if let Some(n)=s.padding_pt{css.push_str(&format!("padding:{n}pt;"));}css}

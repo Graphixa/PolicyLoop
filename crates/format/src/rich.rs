@@ -322,3 +322,15 @@ mod serialisation_tests{
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }
+
+#[cfg(test)]mod image_width_tests{
+ use super::*;
+ #[test]fn percentage_width_round_trip(){
+  let doc=parse("Test","![Diagram](asset-a){width=50%}").unwrap();
+  assert!(matches!(&doc.blocks[0].children[0],Inline::Image{width_percent:Some(50),..}));
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+ #[test]fn rejects_invalid_width(){
+  for width in ["0","101","-1"]{assert!(parse("Test",&format!("![Diagram](asset-a){{width={width}%}}")).is_err());}
+ }
+}

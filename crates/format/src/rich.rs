@@ -11,11 +11,15 @@ pub enum Inline {
     Strike { children: Vec<Inline> },
     Code { text: String },
     Link { destination: String, title: String, children: Vec<Inline> },
-    Image { destination: String, title: String, children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] width_percent: Option<u8> },
+    Image { destination: String, title: String, children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] width_percent: Option<u8>, #[serde(default,skip_serializing_if="Option::is_none")] alignment: Option<ImageAlignment> },
     FootnoteReference { label: String },
     HardBreak,
     SoftBreak,
 }
+#[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(rename_all="snake_case")]
+pub enum ImageAlignment{Left,Centre,Right}
+impl ImageAlignment{pub fn name(self)->&'static str{match self{Self::Left=>"left",Self::Centre=>"centre",Self::Right=>"right"}}}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container> }
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
@@ -121,17 +125,21 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                     (Kind::Strike,TagEnd::Strikethrough)=>Inline::Strike{children},
                     (Kind::Link(destination,title),TagEnd::Link)=>Inline::Link{destination,title,children},
                     (Kind::Image(destination,title),TagEnd::Image)=>{
-                        let mut width_percent=None;
+                        let mut width_percent=None;let mut alignment=None;
                         if body[range.end..].starts_with('{'){
                             let (_,next_range)=events.peek().ok_or("Missing image attributes")?;
                             let raw=&body[next_range.clone()];
-                            let value=raw.strip_prefix("{width=").and_then(|s|s.strip_suffix("%}")).ok_or("Unsupported image attributes")?;
-                            let width=value.parse::<u8>().map_err(|_|"Invalid image width")?;
-                            if !(1..=100).contains(&width){return Err("Invalid image width".into());}
+                            let attrs=raw.strip_prefix('{').and_then(|s|s.strip_suffix('}')).ok_or("Unsupported image attributes")?;
+                            if attrs.is_empty(){return Err("Empty image attributes".into());}
+                            for attr in attrs.split_ascii_whitespace(){
+                             if let Some(value)=attr.strip_prefix("width=").and_then(|s|s.strip_suffix('%')){let width=value.parse::<u8>().map_err(|_|"Invalid image width")?;if width_percent.is_some()||!(1..=100).contains(&width){return Err("Invalid or duplicate width".into());}width_percent=Some(width);}
+                             else if let Some(value)=attr.strip_prefix("align="){if alignment.is_some(){return Err("Duplicate alignment".into());}alignment=Some(match value{"left"=>ImageAlignment::Left,"centre"=>ImageAlignment::Centre,"right"=>ImageAlignment::Right,_=>return Err("Invalid image alignment".into())});}
+                             else{return Err("Unsupported image attribute".into());}
+                            }
                             if next_range.start!=range.end{return Err("Invalid image attribute boundary".into());}
-                            width_percent=Some(width);events.next();
+                            events.next();
                         }
-                        Inline::Image{destination,title,children,width_percent}
+                        Inline::Image{destination,title,children,width_percent,alignment}
                     },
                     _=>return Err("Mismatched inline end".into()),
                 };
@@ -195,7 +203,7 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
                     let mut result=format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?);
-                    if let Inline::Image{width_percent:Some(width),..}=node{if !(1..=100).contains(width){return Err("Invalid image width".into());}result.push_str(&format!("{{width={width}%}}"));}result
+                    if let Inline::Image{width_percent,alignment,..}=node{let mut attrs=Vec::new();if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}}result
                 },
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
@@ -332,5 +340,14 @@ mod serialisation_tests{
  }
  #[test]fn rejects_invalid_width(){
   for width in ["0","101","-1"]{assert!(parse("Test",&format!("![Diagram](asset-a){{width={width}%}}")).is_err());}
+ }
+}
+
+#[cfg(test)]mod alignment_tests{
+ use super::*;
+ #[test]fn combined_attributes_round_trip(){
+  let doc=parse("Test","![Diagram](asset-a){width=50% align=centre}").unwrap();
+  assert!(matches!(&doc.blocks[0].children[0],Inline::Image{width_percent:Some(50),alignment:Some(ImageAlignment::Centre),..}));
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }

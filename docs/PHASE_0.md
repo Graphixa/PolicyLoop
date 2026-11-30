@@ -235,3 +235,9 @@ The complete checked-in Typst Markdown sample now matches its semantic JSON in b
 ## P0-06 NUL rejection
 
 The shared rejection corpus now covers NUL characters in prose and fenced code. The native regression failed before the fix because the parser accepted the input, permitting Markdown NUL replacement. Both entry points now reject NUL before parsing, and source mode preserves the original text. All 65 frontend tests, ten locked Rust format tests and the frontend production build passed. Prior mixed-document stage CI passed in runs 46340470820 and 46340463905.
+
+## P0-06 gate decision — 30 November 2026
+
+The feasibility gate passes for the explicitly bounded spike profile in DOCUMENT_FORMAT.md. Required node families have shared semantic fixtures, editor save/reopen checks and actual PDF evidence recorded above. Unsupported constructs are rejected by the native adapter and retained in source mode by the editor. No paid dependency is required. Known restrictions are explicit: conservative links, standalone raster images, rectangular tables, bounded list syntax and source-only extensions. These are not claims of full CommonMark/GFM support or release readiness.
+
+The new executable integration regression passes all 24 shared rejection cases after a valid heading, asserting nonzero status, a diagnostic and empty stdout. It also verifies the complete mixed fixture JSON and missing-file failure. All eleven Rust format tests passed on Windows. CI now runs this boundary check on both Windows and Linux. This replaces the earlier manual CLI-only evidence with a repeatable check. P2-01 still owns the production format contract and expanded conformance; P2/P4 own asset resolution and safe production rendering. Phase 1 may proceed without enabling approval or publication.

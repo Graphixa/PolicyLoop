@@ -37,6 +37,7 @@ jobs:
       - run: rustc --version && cargo --version
       - run: cargo test --locked --manifest-path crates/core/Cargo.toml
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path crates/format/Cargo.toml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

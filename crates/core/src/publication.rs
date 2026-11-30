@@ -215,3 +215,46 @@ mod staging_tests{
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }
+
+impl OutputProfile{
+ pub fn validate(&self)->io::Result<()>{
+  if self.schema_version!=1||!safe_name(&self.name)||(!self.pdf&&!self.html){return Err(io::Error::other("Invalid output profile"));}
+  Ok(())
+ }
+}
+impl crate::locking::WriterGuard{
+ pub fn create_output_profile(&self,profile:&OutputProfile)->io::Result<()>{
+  use std::{fs,io::Write};
+  profile.validate()?;
+  let dir=self.source.join("publications");let meta=fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid publication directory"));}
+  let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(&serde_json::to_vec(profile).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(format!("profile-{}.json",profile.name.to_ascii_lowercase()))).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn output_profile(&self,name:&str)->io::Result<OutputProfile>{
+  use std::{fs,io::Read};
+  if !safe_name(name){return Err(io::Error::other("Invalid profile name"));}
+  let dir=self.source.join("publications");let meta=fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid publication directory"));}
+  let path=dir.join(format!("profile-{}.json",name.to_ascii_lowercase()));let meta=fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid profile file"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  if bytes.len()>65536{return Err(io::Error::other("Profile size limit"));}
+  let profile:OutputProfile=serde_json::from_slice(&bytes).map_err(io::Error::other)?;profile.validate()?;
+  if !profile.name.eq_ignore_ascii_case(name){return Err(io::Error::other("Profile identity mismatch"));}
+  Ok(profile)
+ }
+}
+#[cfg(test)]
+mod profile_persistence_tests{
+ use super::*;
+ #[test]fn persists_profiles_and_rejects_case_collisions(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let profile=|name:&str|OutputProfile{schema_version:1,name:name.into(),pdf:true,html:false};
+  g.create_output_profile(&profile("Staff")).unwrap();assert!(g.create_output_profile(&profile("staff")).is_err());
+  assert!(g.output_profile("STAFF").unwrap().pdf);assert!(g.output_profile("../staff").is_err());
+ }
+}

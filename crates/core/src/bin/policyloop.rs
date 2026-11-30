@@ -1,13 +1,24 @@
 //! Local CLI. Publication remains disabled until approval integration.
-use policyloop_core::{workspace::Workspace,locking::WriterGuard,register};
+use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- if args.len()<3||args.len()>4{return Err(io::Error::other("Usage: policyloop <validate|register|reminders> <private-root> <staff-root> [YYYY-MM-DD]"));}
- let command=args[0].to_str().ok_or_else(||io::Error::other("Invalid command"))?;
- if !matches!(command,"validate"|"register"|"reminders"){return Err(io::Error::other("Unsupported command"));}
- if args.len()!=if command=="reminders"{4}else{3}{return Err(io::Error::other("Incorrect argument count"));}
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,_=>return Err(io::Error::other("Unsupported command"))};
+ if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
+ if command=="verify-backup"{
+  let root=PathBuf::from(&args[1]);let manifest=backup::BackupManifest::load(&root)?;manifest.verify_complete(&root)?;
+  writeln!(out,"Verified {} files",manifest.entries.len())?;return Ok(());
+ }
+ if command=="restore"{
+  backup::restore_backup(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]),&PathBuf::from(&args[3]))?;
+  writeln!(out,"Restored new private workspace")?;return Ok(());
+ }
  let workspace=Workspace::open(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]))?;
  let guard=WriterGuard::acquire(&workspace)?;
+ if command=="backup"{
+  let manifest=guard.export_backup(&PathBuf::from(&args[3]),&workspace.roots.output)?;
+  writeln!(out,"Exported {} files",manifest.entries.len())?;return Ok(());
+ }
  let entries=guard.list_documents()?;
  match command{
   "validate"=>{
@@ -40,6 +51,15 @@ mod tests{
  #[test]fn rejects_unknown_commands_and_missing_arguments(){
   assert!(run(vec![],&mut Vec::new()).is_err());
   assert!(run(vec!["publish".into(),"private".into(),"staff".into()],&mut Vec::new()).is_err());
+ }
+ #[test]fn backup_verify_restore_commands(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");let b=t.path().join("backup");let d=t.path().join("restored");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();Workspace::initialise(&s,&o,"Test").unwrap();
+  let mut out=Vec::new();
+  run(vec!["backup".into(),s.into_os_string(),o.clone().into_os_string(),b.clone().into_os_string()],&mut out).unwrap();
+  run(vec!["verify-backup".into(),b.clone().into_os_string()],&mut out).unwrap();
+  run(vec!["restore".into(),b.into_os_string(),d.clone().into_os_string(),o.into_os_string()],&mut out).unwrap();
+  assert!(d.join("workspace.yaml").is_file());
  }
  #[test]fn validates_empty_workspace_and_exports_register(){
   let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");

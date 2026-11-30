@@ -5,7 +5,7 @@ describe('metadata editing',()=>{
  it('edits strings alongside non-string metadata',()=>{
   expect(metadataFields(source)).toContainEqual(['title','Old']);
   const next=updateMetadata(source,'title','New');
-  expect(next).toContain('title: New\r\n');
+  expect(next).toContain('title: "New"\r\n');
   expect(next).toMatch(/custom: \[\s*one,\s*two\s*\]/);
   expect(next).toContain('revision: 2');
   expect(next.endsWith('Body\r\n')).toBe(true);
@@ -15,4 +15,13 @@ describe('metadata editing',()=>{
   expect(()=>updateMetadata(source,'custom','Other')).toThrow();
  });
  it('preserves exact bytes for unchanged values',()=>expect(updateMetadata(source,'title','Old')).toBe(source));
+});
+
+it('preserves unrelated YAML bytes and inline comments when replacing a scalar',()=>{
+ const source='---\n# heading\ntitle: Old # keep\ncustom: [a,b]\n---\nBody';
+ expect(updateMetadata(source,'title','New')).toBe(source.replace('Old','"New"'));
+});
+it('quotes values that would otherwise be interpreted as YAML numbers or booleans',()=>{
+ const source='---\ntitle: Old\n---\nBody';
+ expect(metadataFields(updateMetadata(source,'title','true'))).toEqual([['title','true']]);
 });

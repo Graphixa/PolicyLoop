@@ -21,9 +21,9 @@ export function MetadataPanel({source,disabled,onChange}:{source:string;disabled
  }
  return <details><summary>Edit document metadata</summary>
  {!supported?<p>Structured editing is unavailable for this frontmatter. Use source mode to preserve unsupported YAML.</p>:<fieldset disabled={disabled}><legend>String metadata fields</legend>
- <table><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead><tbody>{fields.map(([k,v])=><tr key={k}><td>{k}</td><td>{v} {!protectedKeys.has(k)&&<button onClick={()=>{setField(k);setValue(v);setEditingSource(source);setError('');}}>Edit</button>}</td></tr>)}</tbody></table>
- <label>Field <input value={field} onChange={e=>{setField(e.target.value);setValue('');setEditingSource(source);}}/></label>
- <label>Value <input value={value} onChange={e=>{if(editingSource===null)setEditingSource(source);setValue(e.target.value);}}/></label>
+ <table><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead><tbody>{fields.map(([k,v])=><tr key={k}><td>{k}</td><td>{v} {!protectedKeys.has(k)&&<button aria-label={'Edit '+k} onClick={()=>{setField(k);setValue(v);setEditingSource(source);setError('');}}>Edit</button>}</td></tr>)}</tbody></table>
+ <label>Field <input maxLength={80} value={field} onChange={e=>{setField(e.target.value);setValue('');setEditingSource(source);}}/></label>
+ <label>Value <input maxLength={4096} value={value} onChange={e=>{if(editingSource===null)setEditingSource(source);setValue(e.target.value);}}/></label>
  {editingSource!==null&&editingSource!==source&&<p role="status">Source changed. Select a field again before applying.</p>}
  <button disabled={protectedKeys.has(field)||editingSource!==source} onClick={apply}>Apply to working editor</button>
  </fieldset>}

@@ -4,7 +4,7 @@ export const protectedKeys=new Set(['id','approval','status','revision','approve
 function parse(source:string){
  const parts=splitSource(source);
  if(!parts.frontmatter)throw new Error('Missing frontmatter');
- const raw=parts.frontmatter.replace(/^---\r?\n/,'').replace(/^---(?:\r?\n|$)/m,'');
+ const raw=parts.frontmatter.slice(parts.frontmatter.indexOf('\n')+1).replace(/^---(?:\r?\n|$)$/m,'');
  const doc=parseDocument(raw,{uniqueKeys:true});
  if(doc.errors.length||doc.warnings.length||!isMap(doc.contents)||!doc.contents.items.every(p=>isScalar(p.key)&&typeof p.key.value==='string'))throw new Error('Unsupported metadata mapping');
  return {parts,doc};
@@ -19,6 +19,17 @@ export function updateMetadata(source:string,field:string,value:string):string{
  const {parts,doc}=parse(source);
  if(doc.has(field)&&!metadataFields(source).some(([key])=>key===field))throw new Error('Existing non-string or tagged metadata cannot be replaced');
  if(doc.get(field)===value)return source;
+ // Replace an existing scalar at its parser-provided range, leaving all other YAML bytes intact.
+ const existing=doc.get(field,true);
+ if(isScalar(existing)&&existing.range){
+  const [start,end]=existing.range;
+  const rawStart=parts.frontmatter.indexOf('\n')+1;
+  const replacement=JSON.stringify(value);
+  const next=source.slice(0,rawStart+start)+replacement+source.slice(rawStart+end);
+  const checked=parse(next);
+  if(checked.parts.body!==parts.body||checked.doc.get(field)!==value)throw new Error('Metadata replacement verification failed');
+  return next;
+ }
  doc.set(field,value);
  const eol=parts.frontmatter.startsWith('---\r\n')?'\r\n':'\n';
  const next='---'+eol+doc.toString().replace(/\r?\n/g,eol)+'---'+eol+parts.body;

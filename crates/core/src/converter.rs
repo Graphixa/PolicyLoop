@@ -4,7 +4,10 @@ pub(crate) fn run(executable:&Path,dir:&Path,args:&[std::ffi::OsString],output:&
  if !executable.is_absolute(){return Err(io::Error::other("Absolute executable path required"));}
  let m=fs::symlink_metadata(executable)?;
  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid executable"));}
- if output.parent()!=Some(dir)||output.symlink_metadata().is_ok(){return Err(io::Error::other("Invalid converter output"));}
+ let directory=fs::symlink_metadata(dir)?;
+ if !directory.is_dir()||directory.file_type().is_symlink()||fs::canonicalize(dir)?!=dir{return Err(io::Error::other("Invalid converter directory"));}
+ if output.parent()!=Some(dir){return Err(io::Error::other("Invalid converter output"));}
+ match fs::symlink_metadata(output){Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e),Ok(_)=>return Err(io::Error::other("Converter output already exists"))}
  let mut child=Command::new(executable).args(args).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
  let start=Instant::now();
  loop{
@@ -13,7 +16,7 @@ pub(crate) fn run(executable:&Path,dir:&Path,args:&[std::ffi::OsString],output:&
    Ok(None)=>{},
    Err(e)=>{let _=child.kill();let _=child.wait();return Err(e);}
   }
-  if start.elapsed()>=Duration::from_secs(60)||fs::symlink_metadata(output).is_ok_and(|m|m.len()>limit){
+  if start.elapsed()>=Duration::from_secs(60)||fs::symlink_metadata(output).is_ok_and(|m|!m.is_file()||m.file_type().is_symlink()||m.len()>limit){
    let _=child.kill();let _=child.wait();return Err(io::Error::other("Converter time or output limit"));
   }
   std::thread::sleep(Duration::from_millis(50));

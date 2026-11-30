@@ -25,10 +25,12 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
   - [x] Implementation: explicit hash-guarded recovery restoration and regression tests (6f7d9f8; verification pending).
+  - [x] Implementation: explicit recovery restoration IPC and desktop controls (298ceb8; verification pending).
   - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
   - [x] SQLite projection rebuild regression and desktop watcher integration compile (CI 46267608267).
+  - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
 Gate: offline workspace survives restart, external edits and index deletion.

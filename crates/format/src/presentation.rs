@@ -3,14 +3,16 @@
 pub struct Presentation{
  pub brand:String,pub accent:String,pub body_size:u16,pub heading_size:u16,
  pub alert_accents:std::collections::BTreeMap<String,String>,
+ pub container_accents:std::collections::BTreeMap<String,String>,
 }
 impl Default for Presentation{
- fn default()->Self{Self{brand:"PolicyLoop".into(),accent:"#245b59".into(),body_size:11,heading_size:18,alert_accents:Default::default()}}
+ fn default()->Self{Self{brand:"PolicyLoop".into(),accent:"#245b59".into(),body_size:11,heading_size:18,alert_accents:Default::default(),container_accents:Default::default()}}
 }
 impl Presentation{
  pub fn validate(&self)->Result<(),String>{
   if self.brand.trim().is_empty()||self.brand.len()>240||self.brand.chars().any(char::is_control)||self.accent.len()!=7||!self.accent.starts_with('#')||!self.accent.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)||!(8..=24).contains(&self.body_size)||!(10..=48).contains(&self.heading_size){return Err("Invalid presentation settings".into());}
   for (key,value) in &self.alert_accents{if !matches!(key.as_str(),"note"|"tip"|"important"|"warning"|"caution")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err("Invalid alert accent".into());}}
+  for (key,value) in &self.container_accents{if !matches!(key.as_str(),"example"|"definition")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err("Invalid container accent".into());}}
   Ok(())
  }
 }
@@ -56,3 +58,5 @@ impl Presentation{
 }
 
 #[cfg(test)]mod override_tests{use super::*;#[test]fn independent_override(){let mut p=Presentation::default();p.alert_accents.insert("warning".into(),"#123456".into());assert!(p.validate().is_ok());assert_eq!(p.alert_accent(crate::rich::AlertKind::Warning),"#123456");assert_eq!(p.alert_accent(crate::rich::AlertKind::Note),p.accent);}}
+
+impl Presentation{pub fn container_accent(&self,kind:crate::rich::ContainerKind)->&str{self.container_accents.get(kind.name()).map(String::as_str).unwrap_or(&self.accent)}}

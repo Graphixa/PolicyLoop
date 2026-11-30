@@ -156,6 +156,7 @@ impl crate::locking::WriterGuard{
  pub fn stage_publication_artifact(&self,id:&str,name:&str,bytes:&[u8])->io::Result<()>{
   use std::{fs,io::Write};
   use sha2::{Digest,Sha256};
+  self.ensure_publication_open(id)?;
   let journal=self.prepared_publication(id)?;
   let entry=journal.manifest.entries.iter().find(|e|e.output_name==name).ok_or_else(||io::Error::other("Artifact not in manifest"))?;
   let hash:[u8;32]=Sha256::digest(bytes).into();
@@ -174,6 +175,7 @@ impl crate::locking::WriterGuard{
  pub fn seal_publication_stage(&self,id:&str)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   use sha2::{Digest,Sha256};
+  self.ensure_publication_open(id)?;
   let mut journal=self.prepared_publication(id)?;
   let root=self.source.join("publications");
   let dir=root.join(format!("{id}.stage"));
@@ -282,5 +284,47 @@ impl crate::locking::WriterGuard{
    if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Ok(StageInspection::Invalid);}
   }
   Ok(if found==journal.manifest.entries.len(){StageInspection::Verified}else{StageInspection::Incomplete})
+ }
+}
+
+impl crate::locking::WriterGuard{
+ fn ensure_publication_open(&self,id:&str)->io::Result<()>{
+  self.prepared_publication(id)?;
+  for suffix in ["staged","aborted","committed"]{
+   match std::fs::symlink_metadata(self.source.join("publications").join(format!("{id}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Publication no longer open for staging")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  Ok(())
+ }
+ /// Abort a private plan without deleting any staged bytes.
+ pub fn abort_publication(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::Write};
+  let mut journal=self.prepared_publication(id)?;
+  let root=self.source.join("publications");
+  match fs::symlink_metadata(root.join(format!("{id}.committed.json"))){
+   Ok(_)=>return Err(io::Error::other("Committed publication cannot be aborted")),
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+  }
+  journal.advance(PublicationStage::Aborted)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.aborted.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}
+#[cfg(test)]
+mod abort_tests{
+ use super::*;
+ #[test]fn abort_preserves_staging_and_prevents_reopening(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  use sha2::{Digest,Sha256};
+  let j=PublicationJournal{schema_version:1,transaction_id:"test".into(),stage:PublicationStage::Prepared,manifest:PublicationManifest{schema_version:1,profile:"staff".into(),entries:vec![PublicationEntry{id:"A".into(),revision:1,source_hash:[1;32],output_name:"a.pdf".into(),output_hash:Sha256::digest(b"test").into()}]}};
+  g.prepare_publication(&j).unwrap();g.stage_publication_artifact("test","a.pdf",b"test").unwrap();
+  g.abort_publication("test").unwrap();assert!(g.abort_publication("test").is_err());assert!(g.seal_publication_stage("test").is_err());
+  assert_eq!(std::fs::read(s.join("publications/test.stage/a.pdf")).unwrap(),b"test");
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }

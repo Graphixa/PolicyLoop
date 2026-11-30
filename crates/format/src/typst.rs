@@ -27,10 +27,12 @@ fn nodes(items:&[Inline],depth:usize)->Result<String,String>{
  }
  Ok(out)
 }
-pub fn render(doc:&RichDocument)->Result<String,String>{
+pub fn render(doc:&RichDocument)->Result<String,String>{render_with_theme(doc,&crate::presentation::Presentation::default())}
+pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentation)->Result<String,String>{
+ theme.validate()?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
- let mut out=String::from("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\")\n#set text(font: \"Libertinus Serif\", size: 11pt)\n");
- out.push_str(&format!("#align(center)[#text(size: 18pt, weight: \"bold\", {})]\n\n",literal(&doc.title)));
+ let mut out=format!("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\", header: align(right, text(fill: rgb({}), {})))\n#set text(font: \"Libertinus Serif\", size: {}pt)\n",literal(&theme.accent),literal(&theme.brand),theme.body_size);
+ out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));
  for block in &doc.blocks{
   let content=nodes(&block.children,0)?;
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}

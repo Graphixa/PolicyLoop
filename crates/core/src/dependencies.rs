@@ -276,3 +276,45 @@ impl WriterGuard{
   result.sort_by(|a,b|a.path.cmp(&b.path));Ok(result)
  }
 }
+
+ /// Resolve simple inline image references against captured workspace-relative
+ /// assets, replacing destinations with opaque keys for the format renderers.
+ pub fn resolve_pinned_images(source_path:&str,body:&str,pins:&[PinnedDependency])->io::Result<(String,std::collections::BTreeMap<String,Vec<u8>>)>{
+  use pulldown_cmark::{Parser,Event,Tag};
+  dependency_changes(pins,pins)?;
+  let mut base:Vec<&str>=source_path.split('/').collect();
+  if base.len()<2||!matches!(base[0],"content"|"components")||base.iter().any(|p|p.is_empty()||*p=="."||*p==".."||p.contains('\\')){return Err(io::Error::other("Invalid source path"));}
+  base.pop();
+  let mut assets=std::collections::BTreeMap::new();let mut edits=Vec::new();
+  for (event,range) in Parser::new(body).into_offset_iter(){
+   if let Event::Start(Tag::Image{dest_url,..})=event{
+    let url=dest_url.as_ref();
+    if !url.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_.-".contains(&b)){return Err(io::Error::other("Invalid image destination"));}
+    let mut parts=base.clone();
+    for part in url.split('/'){match part{""|"."=>return Err(io::Error::other("Ambiguous image path")),".."=>{parts.pop().ok_or_else(||io::Error::other("Image escapes workspace"))?;},p=>parts.push(p)}}
+    if parts.len()<2||parts[0]!="assets"{return Err(io::Error::other("Image outside assets"));}
+    let path=parts.join("/");
+    let pin=pins.iter().find(|p|p.path==path).ok_or_else(||io::Error::other("Missing pinned image"))?;
+    policyloop_format::raster::mime(&pin.bytes).map_err(io::Error::other)?;
+    let key=format!("asset-{:x}",Sha256::digest(&pin.bytes));
+    let raw=&body[range.clone()];let marker=format!("]({url})");
+    if !raw.starts_with("![")||!raw.ends_with(&marker){return Err(io::Error::other("Unsupported image syntax"));}
+    let start=range.end-marker.len()+2;edits.push((start,start+url.len(),key.clone()));
+    assets.entry(key).or_insert_with(||pin.bytes.clone());
+   }
+  }
+  let mut rewritten=body.to_owned();
+  for (start,end,key) in edits.into_iter().rev(){rewritten.replace_range(start..end,&key);}
+  Ok((rewritten,assets))
+ }
+ #[cfg(test)]
+ mod pinned_image_tests{
+  use super::*;
+  #[test]fn resolves_only_captured_bytes(){
+   let bytes=b"\x89PNG\r\n\x1a\nsynthetic".to_vec();
+   let pins=vec![PinnedDependency{path:"assets/a.png".into(),hash:Sha256::digest(&bytes).into(),bytes}];
+   let (body,assets)=resolve_pinned_images("content/policies/a.md","![diagram](../../assets/a.png)",&pins).unwrap();
+   assert!(body.contains("asset-"));assert_eq!(assets.len(),1);
+   assert!(resolve_pinned_images("content/a.md","![a](../assets/missing.png)",&pins).is_err());
+  }
+ }

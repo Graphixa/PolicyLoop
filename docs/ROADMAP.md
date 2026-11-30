@@ -70,7 +70,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: image alignment model, combined width/alignment parsing and serialisation, HTML/Typst alignment and round-trip case (verification pending).
   - [x] Implementation: bounded image captions, percent-encoded caption grammar, HTML/Typst caption rendering, regression cases and experimental format documentation (verification pending).
   - [x] Implementation: pinned image suffix preservation for simple and angle-bracket destinations, component regression case, independently configurable alert accents with inherited theme overrides and shared renderer settings (verification pending).
-  - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, titled image destination interoperability, editor integration and grammar conformance fixtures.
+  - [x] Implementation: titled pinned image destination rewriting with reparse guard and regression case; independently configurable inherited container accents in HTML and Typst (verification pending).
+  - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, Typst image title rendering, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).

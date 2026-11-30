@@ -76,3 +76,56 @@ impl WriterGuard {
   let mut pins=Vec::new();visit(self,body,&mut Vec::new(),&mut pins,&mut 0)?;Ok(pins)
  }
 }
+
+impl WriterGuard {
+ /// Discover local Markdown image dependencies relative to a workspace source file.
+ /// Remote, encoded and ambiguous destinations are rejected rather than fetched.
+ pub fn discover_assets(&self, source_path:&str, body:&str)->io::Result<Vec<PinnedDependency>>{
+  use pulldown_cmark::{Parser,Event,Tag,Options};
+  if body.len()>4*1024*1024{return Err(io::Error::other("Document size limit"));}
+  let mut base=Vec::new();
+  for part in Path::new(source_path).components(){
+   let Component::Normal(name)=part else{return Err(io::Error::other("Invalid source path"));};
+   base.push(name.to_str().ok_or_else(||io::Error::other("Invalid source path"))?.to_string());
+  }
+  if base.len()<2||!matches!(base[0].as_str(),"content"|"components"){return Err(io::Error::other("Invalid source root"));}
+  base.pop();
+  let mut paths:Vec<String>=Vec::new();
+  for event in Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES){
+   if let Event::Start(Tag::Image{dest_url,..})=event{
+    let url=dest_url.as_ref();
+    if url.is_empty()||!url.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_.-".contains(&b)){return Err(io::Error::other("Unsupported image destination"));}
+    let mut parts=base.clone();
+    for part in url.split('/'){
+     match part{
+      ""|"."=>return Err(io::Error::other("Ambiguous image destination")),
+      ".."=>{parts.pop().ok_or_else(||io::Error::other("Image escapes workspace"))?;},
+      name=>parts.push(name.to_string()),
+     }
+    }
+    if parts.len()<2||parts[0]!="assets"{return Err(io::Error::other("Image must resolve within assets"));}
+    let path=parts.join("/");
+    if paths.iter().any(|p|p.eq_ignore_ascii_case(&path)&&p!=&path){return Err(io::Error::other("Ambiguous asset case"));}
+    if !paths.contains(&path){paths.push(path);}
+    if paths.len()>128{return Err(io::Error::other("Too many assets"));}
+   }
+  }
+  self.pin_dependencies(&paths)
+ }
+}
+#[cfg(test)]
+mod asset_discovery_tests{
+ use super::*;
+ #[test]
+ fn resolves_relative_images_and_rejects_remote_or_escape(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  fs::write(s.join("assets/a.png"),b"synthetic").unwrap();
+  let pins=g.discover_assets("content/policies/a.md","![a](../../assets/a.png) ![b](../../assets/a.png)").unwrap();
+  assert_eq!(pins.len(),1);assert_eq!(pins[0].path,"assets/a.png");
+  assert!(g.discover_assets("content/a.md","![a](https://example.com/a.png)").is_err());
+  assert!(g.discover_assets("content/a.md","![a](../../assets/a.png)").is_err());
+  assert!(g.discover_assets("content/a.md","`![a](missing.png)`").unwrap().is_empty());
+ }
+}

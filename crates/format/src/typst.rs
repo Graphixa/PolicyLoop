@@ -5,7 +5,7 @@ fn literal(s:&str)->String{
  for c in s.chars(){match c{'\\'=>out.push_str("\\\\"),'"'=>out.push_str("\\\""),'\n'=>out.push_str("\\n"),'\r'=>out.push_str("\\r"),'\t'=>out.push_str("\\t"),c if c.is_control()=>out.push_str(&format!("\\u{{{:x}}}",c as u32)),c=>out.push(c)}}
  out.push('"');out
 }
-fn nodes(items:&[Inline],depth:usize)->Result<String,String>{
+fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
  if depth>64{return Err("Inline depth limit".into());}
  let mut out=String::new();
  for item in items{
@@ -15,13 +15,20 @@ fn nodes(items:&[Inline],depth:usize)->Result<String,String>{
    Inline::SoftBreak=>" ".into(),Inline::HardBreak=>"#linebreak()".into(),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let function=match item{Inline::Emphasis{..}=>"emph",Inline::Strong{..}=>"strong",_=>"strike"};
-    format!("#{function}[{}]",nodes(children,depth+1)?)
+    format!("#{function}[{}]",nodes(children,depth+1,assets)?)
    },
    Inline::Link{destination,title,children}=>{
     if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
-    format!("#link({})[{}]",literal(destination),nodes(children,depth+1)?)
+    format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets)?)
    },
-   Inline::Image{..}=>return Err("Verified asset resolver required".into()),
+   Inline::Image{destination,title,children}=>{
+    let bytes=assets.get(destination).ok_or("Missing verified image")?;
+    let format=match crate::raster::mime(bytes)?{"image/png"=>"png","image/jpeg"=>"jpg","image/gif"=>"gif",_=>return Err("Unsupported image".into())};
+    if !title.is_empty(){return Err("Unsupported PDF image title".into());}
+    let mut alt=String::new();for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
+    let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
+    format!("#image(bytes(({data},)), format: \"{format}\", alt: {})",literal(&alt))
+   },
   };
   out.push_str(&part);if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
@@ -29,12 +36,15 @@ fn nodes(items:&[Inline],depth:usize)->Result<String,String>{
 }
 pub fn render(doc:&RichDocument)->Result<String,String>{render_with_theme(doc,&crate::presentation::Presentation::default())}
 pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentation)->Result<String,String>{
+ render_with_assets(doc,theme,&std::collections::BTreeMap::new())
+}
+pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presentation,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
  theme.validate()?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let mut out=format!("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\", header: align(right, text(fill: rgb({}), {})))\n#set text(font: \"Libertinus Serif\", size: {}pt)\n",literal(&theme.accent),literal(&theme.brand),theme.body_size);
  out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));
  for block in &doc.blocks{
-  let content=nodes(&block.children,0)?;
+  let content=nodes(&block.children,0,assets)?;
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }

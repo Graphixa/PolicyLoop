@@ -223,3 +223,7 @@ The shared fixture preserves an inline relative Markdown link with its label and
 ## P0-06 native image references
 
 The native format suite verifies a standalone local raster image reference and plain alternative text. The spike renders the supplied 240 by 42 pixel synthetic image from the staging directory. A Windows PDF render confirmed the embedded image visually. The network-isolated CI fixture copies the image with the other local inputs. Workspace asset resolution and visual image editing remain open. All nine locked format tests passed.
+
+## P0-06 visual image references
+
+The shared fixture preserves a standalone raster reference and its alternative text through the native model and visual editor. The editor renders a caption and path with no image request, and a regression confirms that editing surrounding text preserves a terminal image. Asset import, preview and path resolution remain P2-03 and P4 work. All 61 frontend tests, nine locked format tests and the frontend build passed.

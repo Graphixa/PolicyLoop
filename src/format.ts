@@ -14,8 +14,18 @@ export function joinSource(doc: SourceDocument): string {
 }
 
 export function isDocumentLink(path: string): boolean {
-  return path.endsWith('.md') && path.split('/').every(segment =>
+  return path.endsWith('.md') && isRelativePath(path);
+}
+
+function isRelativePath(path: string): boolean {
+  return path.split('/').every(segment =>
     segment !== '.' && segment !== '..' && /^[A-Za-z0-9._-]+$/.test(segment));
+}
+
+export function isImageReference(path: string, alt: string): boolean {
+  return path.startsWith('assets/') && /\.(?:png|jpe?g)$/.test(path) && isRelativePath(path)
+    && Boolean(alt.trim()) && /^[\p{L}\p{N} .,;:!?()'’–—-]+$/u.test(alt)
+    && !/www\./i.test(alt);
 }
 
 // Gate the spike subset before handing source to the editor codec.
@@ -47,6 +57,13 @@ export function visualEligibility(body: string): boolean {
     }
     if (tableWidth && raw.trim()) return false;
     tableWidth = 0;
+    const image = /^!\[([^\[\]]+)\]\(([^()]+)\)$/.exec(raw);
+    if (image) {
+      listParents.length = 0;
+      return (index === 0 || !lines[index - 1].trim())
+        && (index === lines.length - 1 || !lines[index + 1].trim())
+        && isImageReference(image[2], image[1]);
+    }
     if (/^```[A-Za-z0-9_-]*$/.test(raw)) {
       listParents.length = 0;
       inFence = true;

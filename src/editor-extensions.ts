@@ -2,9 +2,36 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
-import type { MarkdownToken } from '@tiptap/core';
+import { Node, type MarkdownToken } from '@tiptap/core';
+import { isImageReference } from './format';
 
 type MarkdownCell = {tokens: MarkdownToken[]};
+
+const ImageReference = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  addAttributes() {
+    return {path: {default: ''}, alt: {default: ''}};
+  },
+  parseMarkdown(token, helpers) {
+    const path = token.href;
+    const alt = token.text;
+    if (typeof path !== 'string' || typeof alt !== 'string' || !isImageReference(path, alt) || token.title) {
+      throw new Error('Unsupported image reference');
+    }
+    return helpers.createNode('image', {path, alt});
+  },
+  renderMarkdown(node) {
+    return `![${node.attrs?.alt}](${node.attrs?.path})`;
+  },
+  renderHTML({node}) {
+    return ['figure', {class: 'image-reference'},
+      ['figcaption', {}, node.attrs.alt],
+      ['code', {}, node.attrs.path],
+    ];
+  },
+});
 
 const cellAlignment = {
   default: null,
@@ -71,5 +98,5 @@ const PolicyStarterKit = StarterKit.extend({
 export const editorExtensions = [
   PolicyStarterKit.configure({link: {openOnClick: false, autolink: false, linkOnPaste: false}}),
   TaskList, TaskItem.configure({nested: true}),
-  PolicyTable, PolicyTableHeader, PolicyTableCell, TableRow, Markdown,
+  PolicyTable, PolicyTableHeader, PolicyTableCell, TableRow, ImageReference, Markdown,
 ];

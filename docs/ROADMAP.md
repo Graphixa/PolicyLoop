@@ -33,6 +33,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify visual table insertion and aligned Markdown table round trips.
   - [x] Verify relative document links across the editor, native adapter and PDF annotations.
   - [x] Verify native standalone image references and local PDF rendering.
+  - [x] Verify standalone image references survive visual editor saves.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

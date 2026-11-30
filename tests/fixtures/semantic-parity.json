@@ -272,6 +272,16 @@
     }]
   },
   {
+    "title": "Local image",
+    "body": "## Workflow\n\n![Three steps in the workflow](assets/workflow.png)\n\nReview the result.",
+    "sameSource": true,
+    "blocks": [
+      { "type": "heading", "level": 2, "text": "Workflow" },
+      { "type": "image", "path": "assets/workflow.png", "alt": "Three steps in the workflow" },
+      { "type": "paragraph", "text": "Review the result." }
+    ]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

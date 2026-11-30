@@ -49,6 +49,16 @@ describe('shared native/editor parity corpus', () => {
 });
 
 describe('conservative visual entry safety', () => {
+  it('keeps a terminal image reference after an edit without creating an image element', () => {
+    const editor = create('Purpose.\n\n![Workflow diagram](assets/workflow.png)');
+    try {
+      editor.commands.setTextSelection(1);
+      editor.commands.insertContent('Policy ');
+      expect(visualMarkdown(editor).trim()).toBe('Policy Purpose.\n\n![Workflow diagram](assets/workflow.png)');
+      expect(editor.view.dom.querySelector('img')).toBeNull();
+      expect(editor.view.dom.querySelector('figcaption')?.textContent).toBe('Workflow diagram');
+    } finally { editor.destroy(); }
+  });
   it('inserts a table and reopens edits in the same cell', () => {
     const editor = create('Introduction.');
     try {

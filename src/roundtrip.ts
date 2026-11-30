@@ -7,8 +7,9 @@ function comparableDocument(editor: Editor) {
   const doc = editor.getJSON();
   const blocks = doc.content ?? [];
   const last = blocks.at(-1);
-  // StarterKit inserts an empty paragraph after a terminal table for cursor access.
-  if (last?.type === 'paragraph' && !last.content?.length && blocks.at(-2)?.type === 'table') {
+  // StarterKit inserts an empty paragraph after a terminal table or image for cursor access.
+  const preceding = blocks.at(-2)?.type;
+  if (last?.type === 'paragraph' && !last.content?.length && (preceding === 'table' || preceding === 'image')) {
     doc.content = blocks.slice(0, -1);
   }
   return doc;

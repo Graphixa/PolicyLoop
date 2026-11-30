@@ -1,9 +1,10 @@
 // Renderer-neutral subset for Phase 0. Reject rather than flatten unknown nodes.
-import { isDocumentLink } from './format';
+import { isDocumentLink, isImageReference } from './format';
 
 type TextRun = { text: string; bold: boolean; italic: boolean; strike?: true; code?: true; link?: string };
 type InlineContent = { text: string; runs?: TextRun[] };
 export type Block =
+  | { type: 'image'; path: string; alt: string }
   | (({ type: 'heading'; level: number } | { type: 'paragraph' }) & InlineContent)
   | { type: 'code'; language: string | null; text: string }
   | { type: 'table'; alignments: string[]; headers: Block[]; rows: Block[][] }
@@ -16,6 +17,13 @@ export function toSemantic(title: string, root: Node): SemanticDocument {
 }
 
 function toBlock(node: Node): Block {
+  if (node.type === 'image') {
+    const {path, alt} = node.attrs ?? {};
+    if (typeof path !== 'string' || typeof alt !== 'string' || !isImageReference(path, alt)) {
+      throw new Error('Unsupported image reference');
+    }
+    return {type: 'image', path, alt};
+  }
   if (node.type === 'table') {
     const [header, ...rows] = node.content ?? [];
     const headings = header?.content ?? [];

@@ -125,7 +125,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: explicit first-time publication resume with conflict rejection and final staff hash verification (verification pending).
   - [x] Implementation: private approved PDF staging with source, candidate, generated Typst and executable digest provenance (verification pending).
   - [x] Implementation: mandatory exact PDF rebuild verification with explicit renderer, combined HTML/PDF readiness, first-time commit and resume (verification pending).
-  - [ ] Existing-output replacement, committed archive lifecycle, archive restore, PDF determinism and failure injection tests.
+  - [x] Implementation: historical committed archive validation and read-only replacement preflight (verification pending).
+  - [ ] Recoverable existing-output replacement, archive restore, PDF determinism and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.
@@ -139,6 +140,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 ## Phase 5 — automation and migration (0.8)
 
 - [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
+  - [x] Implementation: renderer-aware publication readiness, commit, resume and replacement preflight CLI (verification pending).
   - [x] Implementation: CLI approved PDF compilation and standalone review-only DOCX conversion (verification pending).
   - [x] Implementation: CLI first-time HTML publication commit, resume and staff inspection (verification pending).
   - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).

@@ -552,3 +552,35 @@ impl crate::locking::WriterGuard{
   file.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum StaffArtifactState{Missing,Matching,Conflicting}
+#[derive(Debug,Serialize)]
+pub struct StaffArtifactInspection{pub output_name:String,pub state:StaffArtifactState}
+impl crate::locking::WriterGuard{
+ /// Read-only inspection of staff output after an interrupted commit.
+ pub fn inspect_staff_publication(&self,id:&str)->io::Result<Vec<StaffArtifactInspection>>{
+  use std::{fs,io::Read};
+  use sha2::{Digest,Sha256};
+  let journal=self.prepared_publication(id)?;
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  let mut result=Vec::new();
+  for entry in journal.manifest.entries{
+   let path=roots.output.join(&entry.output_name);
+   let state=match fs::symlink_metadata(&path){
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>StaffArtifactState::Missing,
+    Err(e)=>return Err(e),
+    Ok(m) if !m.is_file()||m.file_type().is_symlink()||m.len()>64*1024*1024=>StaffArtifactState::Conflicting,
+    Ok(_)=>{
+     let mut bytes=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+     let hash:[u8;32]=Sha256::digest(&bytes).into();
+     if bytes.len()<=64*1024*1024&&hash==entry.output_hash{StaffArtifactState::Matching}else{StaffArtifactState::Conflicting}
+    }
+   };
+   result.push(StaffArtifactInspection{output_name:entry.output_name,state});
+  }
+  Ok(result)
+ }
+}

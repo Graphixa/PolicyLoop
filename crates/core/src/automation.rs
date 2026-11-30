@@ -117,3 +117,24 @@ impl crate::locking::WriterGuard{
   Ok(RunOutcome::Failed)
  }
 }
+
+#[cfg(test)]
+mod execution_tests{
+ use super::*;
+ #[test]fn retries_and_deduplicates_successful_runs(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let a=Automation::parse("schema_version: 1\nid: daily\ntrigger: manual\nactions: [validate]\nmax_retries: 2").unwrap();
+  g.create_automation(&a).unwrap();assert!(g.create_automation(&a).is_err());
+  let mut calls=0;
+  let outcome=g.execute_automation("daily","day-1",Trigger::Manual,|_|{calls+=1;if calls<2{Err(io::Error::other("Synthetic failure"))}else{Ok(())}}).unwrap();
+  assert_eq!(outcome,RunOutcome::Succeeded);assert_eq!(calls,2);
+  g.execute_automation("daily","day-1",Trigger::Manual,|_|panic!("Successful run must not replay")).unwrap();
+  let mut failed=0;
+  assert_eq!(g.execute_automation("daily","day-2",Trigger::Manual,|_|{failed+=1;Err(io::Error::other("Synthetic failure"))}).unwrap(),RunOutcome::Failed);
+  assert_eq!(failed,3);
+  let dir=g.run_directory("daily","day-3").unwrap();std::fs::write(dir.join("0.started"),b"").unwrap();
+  assert!(g.execute_automation("daily","day-3",Trigger::Manual,|_|panic!("Interrupted run must not replay")).is_err());
+ }
+}

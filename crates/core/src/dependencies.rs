@@ -168,3 +168,46 @@ mod closure_tests{
   assert_eq!(pins[0].bytes,b"synthetic");
  }
 }
+
+#[derive(Debug,PartialEq,Eq,serde::Serialize)]
+#[serde(rename_all="snake_case")]
+pub enum DependencyChangeKind{Added,Removed,Modified}
+#[derive(Debug,PartialEq,Eq,serde::Serialize)]
+pub struct DependencyChange{pub path:String,pub kind:DependencyChangeKind}
+/// Compare two captured dependency sets without reading mutable workspace files.
+pub fn dependency_changes(before:&[PinnedDependency],after:&[PinnedDependency])->io::Result<Vec<DependencyChange>>{
+ use std::collections::{BTreeMap,BTreeSet};
+ fn index(pins:&[PinnedDependency])->io::Result<BTreeMap<&str,[u8;32]>>{
+  let mut result=BTreeMap::new();let mut names=BTreeSet::new();
+  if pins.len()>128{return Err(io::Error::other("Dependency count limit"));}
+  for pin in pins{
+   let hash:[u8;32]=Sha256::digest(&pin.bytes).into();
+   if hash!=pin.hash||!names.insert(pin.path.to_ascii_lowercase()){return Err(io::Error::other("Invalid dependency snapshot"));}
+   result.insert(pin.path.as_str(),pin.hash);
+  }
+  Ok(result)
+ }
+ let a=index(before)?;let b=index(after)?;
+ let paths:BTreeSet<_>=a.keys().chain(b.keys()).copied().collect();
+ Ok(paths.into_iter().filter_map(|path|{
+  let kind=match(a.get(path),b.get(path)){
+   (None,Some(_))=>DependencyChangeKind::Added,
+   (Some(_),None)=>DependencyChangeKind::Removed,
+   (Some(x),Some(y)) if x!=y=>DependencyChangeKind::Modified,
+   _=>return None,
+  };
+  Some(DependencyChange{path:path.into(),kind})
+ }).collect())
+}
+#[cfg(test)]
+mod impact_tests{
+ use super::*;
+ fn pin(path:&str,bytes:&[u8])->PinnedDependency{PinnedDependency{path:path.into(),hash:Sha256::digest(bytes).into(),bytes:bytes.to_vec()}}
+ #[test]fn classifies_changes_in_stable_order(){
+  let a=vec![pin("assets/a.png",b"a"),pin("assets/b.png",b"b")];
+  let b=vec![pin("assets/b.png",b"changed"),pin("assets/c.png",b"c")];
+  let changes=dependency_changes(&a,&b).unwrap();
+  assert_eq!(changes.iter().map(|c|&c.kind).collect::<Vec<_>>(),vec![&DependencyChangeKind::Removed,&DependencyChangeKind::Modified,&DependencyChangeKind::Added]);
+  assert!(dependency_changes(&a,&a).unwrap().is_empty());
+ }
+}

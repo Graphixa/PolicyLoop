@@ -24,7 +24,8 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [history,setHistory]=useState<{number:number;summary:string;source:string}[]>([]);
   const [newPath, setNewPath] = useState('');
   const [renamePath,setRenamePath]=useState('');
-  useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
+  const [assetReference,setAssetReference]=useState('');
+  useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);setAssetReference('');};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
     try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -58,11 +59,22 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);setHistory([]);setComparison(null);onRead(text);}}/>
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
       <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
+      <label>Import raster asset <input type="file" accept=".png,.jpg,.jpeg,.gif" disabled={busy||disabled||!active} onChange={e=>{
+        const file=e.target.files?.[0];e.target.value='';if(!file||!active)return;
+        const path=active.path;setAssetReference('');
+        void run(async()=>{
+          if(file.size>16*1024*1024)throw new Error('Asset exceeds 16 MiB limit');
+          const bytes=Array.from(new Uint8Array(await file.arrayBuffer()));
+          const destination=await invoke<string>('import_document_asset',{path,bytes});
+          setAssetReference('![Describe image]('+destination+')');
+        });
+      }}/></label>
+      {assetReference&&<label>Imported Markdown reference (copy into source)<input readOnly value={assetReference}/></label>}
       <label>Rename document (same directory) <input value={renamePath} onChange={e=>setRenamePath(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
         if(!active||!window.confirm('Rename the saved document? Existing destination files will not be overwritten.'))return;
         const saved=await invoke<Snapshot>('rename_document',{from:active.path,to:renamePath,expected:active.hash});
-        setActive({path:renamePath,hash:saved.hash});setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
+        setActive({path:renamePath,hash:saved.hash});setAssetReference('');setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
       })}>Rename saved document</button>
       <label>Revision summary <input value={summary} onChange={e=>setSummary(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!summary.trim()} onClick={()=>void run(async()=>{if(!active)return;await invoke('checkpoint_document',{path:active.path,expected:active.hash,summary});setSummary('');setHistory([]);setComparison(null);})}>Create private checkpoint</button>
@@ -74,7 +86,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>New document path <input value={newPath} onChange={e=>setNewPath(e.target.value)} placeholder="policy.md"/></label>
       <button disabled={busy || disabled || !newPath} onClick={()=>void run(async()=>{if(!window.confirm('Create a new workspace document from the current editor buffer?'))return;const saved=await invoke<Snapshot>('create_document',{path:newPath,text:buffer});setActive({path:newPath,hash:saved.hash});setHistory([]);setComparison(null);onSaved(saved.text);setNewPath('');await refresh();})}>Create from editor</button>
       <label>Search documents <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <ul>{entries.filter(e=>(e.title+' '+e.path+' '+(e.id??'')).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});setHistory([]);setComparison(null);onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
+      <ul>{entries.filter(e=>(e.title+' '+e.path+' '+(e.id??'')).toLowerCase().includes(query.toLowerCase())).map(e=><li key={e.path}><button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:e.path});setActive({path:e.path,hash:snapshot.hash});setAssetReference('');setHistory([]);setComparison(null);onRead(snapshot.text);})}>{e.title} — {e.path}{e.duplicate_id ? ' (duplicate ID)' : ''}</button></li>)}</ul></>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

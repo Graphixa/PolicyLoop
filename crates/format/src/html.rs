@@ -65,6 +65,14 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    if let Some(item)=&block.list{if let Some(start)=item.start{out.push_str(&format!("<ol start=\"{start}\">"));}else{out.push_str("<ul>");}}
    active_list=next_list;
   }
+  if let Some(t)=&block.table{
+   if t.alignments.is_empty()||t.alignments.len()>32||t.rows.is_empty()||t.rows.len()>512{return Err("Invalid table shape".into());}
+   out.push_str("<table style=\"border-collapse:collapse;width:100%\"><thead>");
+   for (i,row) in t.rows.iter().enumerate(){if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}if i==1{out.push_str("</thead><tbody>");}out.push_str("<tr>");
+    for (j,cell) in row.iter().enumerate(){let align=match t.alignments[j].as_str(){"left"|"none"=>"left","center"=>"center","right"=>"right",_=>return Err("Invalid alignment".into())};let tag=if i==0{"th"}else{"td"};let scope=if i==0{" scope=\"col\""}else{""};out.push_str(&format!("<{tag}{scope} style=\"text-align:{align};border:1px solid #888;padding:4pt\">"));inline(cell,&mut out,0,assets,&mut refs)?;out.push_str(&format!("</{tag}>"));}
+    out.push_str("</tr>");}
+   out.push_str(if t.rows.len()==1{"</thead></table>"}else{"</tbody></table>"});continue;
+  }
   if block.list.is_some(){out.push_str("<li>");inline(&block.children,&mut out,0,assets,&mut refs)?;out.push_str("</li>");continue;}
 
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();

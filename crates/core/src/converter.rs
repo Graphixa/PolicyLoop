@@ -27,3 +27,16 @@ pub(crate) fn run(executable:&Path,dir:&Path,args:&[std::ffi::OsString],output:&
  if bytes.len() as u64>limit{return Err(io::Error::other("Converter output limit"));}
  Ok(bytes)
 }
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn rejects_relative_executable_and_existing_output(){
+  let temp=tempfile::tempdir().unwrap();let dir=fs::canonicalize(temp.path()).unwrap();
+  let output=dir.join("output");let executable=std::env::current_exe().unwrap();
+  assert!(run(Path::new("typst"),&dir,&[],&output,1024).is_err());
+  fs::write(&output,b"preserve").unwrap();
+  assert!(run(&executable,&dir,&[],&output,1024).is_err());
+  assert_eq!(fs::read(&output).unwrap(),b"preserve");
+ }
+}

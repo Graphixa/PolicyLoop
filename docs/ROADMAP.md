@@ -52,6 +52,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: rich inline Markdown serialisation with semantic equality guard and regression tests (a6dea6e; verification pending).
   - [ ] Editor/renderer parity, remaining block structures and production integration.
 - [ ] P2-02 Visual/source editor, undo/redo, autosave draft, unsaved-change handling (US-03/04).
+  - [x] Implementation: manual conflict reconciliation against inspected external hash, and editor mutation/switching guard during workspace operations (verification pending).
   - [x] Implementation: Opt-in debounced autosave, failed-save pause, external saved version inspection and explicit reload. (verification pending).
   - [x] Implementation: experimental TypeScript rich semantic projection and rejection tests (48bf3d6; verification pending).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.

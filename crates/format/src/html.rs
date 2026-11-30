@@ -29,10 +29,12 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize)->Result<(),String>{
  }
  Ok(())
 }
-pub fn render(doc:&RichDocument)->Result<String,String>{
+pub fn render(doc:&RichDocument)->Result<String,String>{render_with_theme(doc,&crate::presentation::Presentation::default())}
+pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentation)->Result<String,String>{
+ theme.validate()?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let title=escape(&doc.title);
- let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><title>{title}</title></head><body><main><h1>{title}</h1>");
+ let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
  for block in &doc.blocks{
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
   out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0)?;out.push_str(&format!("</{tag}>"));

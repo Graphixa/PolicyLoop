@@ -29,3 +29,25 @@ mod tests{
   assert!(crate::typst::render_with_theme(&doc,&changed).is_err());
  }
 }
+
+impl Presentation{
+ /// Derive alert presentation from the validated theme accent.
+ /// Labels remain explicit so colour is never the only distinction.
+ pub fn alert_accent(&self,kind:crate::rich::AlertKind)->&str{
+  match kind{
+   crate::rich::AlertKind::Note|crate::rich::AlertKind::Tip=>&self.accent,
+   crate::rich::AlertKind::Important=>"#514078",
+   crate::rich::AlertKind::Warning=>"#805500",
+   crate::rich::AlertKind::Caution=>"#9b2929",
+  }
+ }
+}
+#[cfg(test)]mod alert_style_tests{
+ use super::*;
+ #[test]fn note_accent_follows_theme(){
+  let doc=crate::rich::parse("Test","> [!NOTE]\n> Example").unwrap();
+  let mut theme=Presentation::default();theme.accent="#123456".into();
+  assert!(crate::html::render_with_theme(&doc,&theme).unwrap().contains("border-left: 3px solid #123456"));
+  assert!(crate::typst::render_with_theme(&doc,&theme).unwrap().contains("stroke: 0.5pt + rgb(\"#123456\")"));
+ }
+}

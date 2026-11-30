@@ -159,8 +159,10 @@ impl crate::locking::WriterGuard{
   use std::{fs,io::Write};
   // Validate date before reserving any run.
   self.review_dashboard(today)?;
-  let dir=self.run_directory(id,key)?;
-  self.execute_automation(id,key,trigger,|action|{
+  if today.len()!=10{return Err(io::Error::other("Invalid reporting date"));}
+  let key=format!("{key}-{today}");
+  let dir=self.run_directory(id,&key)?;
+  self.execute_automation(id,&key,trigger,|action|{
    let (name,bytes)=match action{
     Action::Validate=>{
      self.list_collections()?;let entries=self.list_documents()?;
@@ -184,5 +186,23 @@ impl crate::locking::WriterGuard{
    let mut file=tempfile::NamedTempFile::new_in(&dir)?;file.write_all(&bytes)?;file.as_file().sync_all()?;
    file.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
   })
+ }
+}
+
+#[cfg(test)]
+mod builtin_tests{
+ use super::*;
+ #[test]fn built_in_reports_are_private_and_repeatable(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let a=Automation::parse("schema_version: 1\nid: daily\ntrigger: manual\nactions: [validate, export_register, review_reminder]\nmax_retries: 0").unwrap();
+  g.create_automation(&a).unwrap();
+  for _ in 0..2{assert_eq!(g.execute_builtin_automation("daily","run",Trigger::Manual,"2026-11-30").unwrap(),RunOutcome::Succeeded);}
+  let dir=g.run_directory("daily","run-2026-11-30").unwrap();
+  assert!(dir.join("validation.txt").is_file());assert!(dir.join("register.csv").is_file());assert!(dir.join("reminders.json").is_file());
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+  std::fs::write(s.join("automations/daily.yaml"),"schema_version: 1\nid: daily\ntrigger: manual\nactions: [validate]\nmax_retries: 0").unwrap();
+  assert!(g.execute_builtin_automation("daily","run",Trigger::Manual,"2026-11-30").is_err());
  }
 }

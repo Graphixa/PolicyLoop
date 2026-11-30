@@ -22,3 +22,7 @@ Schema 1 is the only supported workspace version. Migration planning rejects all
 ## Release gates
 
 Record actual results for Windows offline installation, dependency licence review, traversal and malformed-input tests, crash/disk-full/read-only scenarios, keyboard accessibility, 250-document performance, and synthetic end-to-end approval/publication/restore. Record unresolved defects and maintainer decisions. Do not tag 1.0.0 until acceptance is established.
+
+### Opt-in MSI build
+
+Run `powershell -File scripts/build-windows-release.ps1` on a Windows build machine. The override enables MSI bundling and embeds the WebView2 offline installer. The build machine itself may require network access. The script requires lockfiles and pinned toolchain versions, and emits a SHA-256 sidecar for a single MSI. This is an experimental packaging path, not a signed release. Typst and font redistribution, bundled renderer discovery, icon verification and clean-machine acceptance remain outstanding.

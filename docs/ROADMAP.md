@@ -59,7 +59,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [ ] Image decoding/resource validation, table editing and safe paste.
 - [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
   - [x] Implementation: preliminary GitHub alert kind model, single-paragraph parsing/serialisation, HTML and Typst rendering and round-trip case (verification pending).
-  - [ ] Preserve multi-paragraph alert grouping, editor integration and ratify grammar with conformance fixtures.
+  - [x] Implementation: multi-paragraph alert group identity, Markdown serialisation and grouped HTML/Typst containers with boundary regression case (verification pending).
+  - [ ] Alert presentation tokens, editor integration, footnotes and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).

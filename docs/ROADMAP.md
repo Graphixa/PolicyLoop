@@ -97,8 +97,11 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
-  - [ ] Durable subsequent transitions, staging, archive and failure recovery.
+  - [x] Implementation: private artifact staging, manifest hash checks and staged journal marker (1b7fc49; verification pending).
+  - [ ] Commit/abort persistence, archive and failure recovery.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
+  - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
+  - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).

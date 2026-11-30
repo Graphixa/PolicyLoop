@@ -80,7 +80,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Bounded positional line comparison (CI 46271102375).
   - [x] Desktop changed-line view compiles (CI 46272911918).
   - [x] Implementation: bounded locally aligned comparison (9dd8dd7; verification pending).
-  - [ ] Runtime comparison acceptance, supersede and withdrawal.
+  - [x] Implementation: append-only candidate withdrawal and forward-only supersession records (verification pending).
+  - [ ] Runtime comparison acceptance, authorised revision supersession and withdrawal, lifecycle integration.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
   - [x] Private basic CSV register and IPC (CI 46271102375).
   - [x] Desktop register preview/download compiles (CI 46272911918).

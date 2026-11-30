@@ -35,13 +35,7 @@ impl WriterGuard {
                 let name = name
                     .to_str()
                     .ok_or_else(|| io::Error::other("Invalid path encoding"))?;
-                if name.contains(':')
-                    || name.contains('\\')
-                    || name.ends_with('.')
-                    || name.ends_with(' ')
-                {
-                    return Err(io::Error::other("Ambiguous dependency path"));
-                }
+                crate::paths::validate_component(name)?;
                 path.push(name);
                 if fs::symlink_metadata(&path)?.file_type().is_symlink() {
                     return Err(io::Error::other("Symlink dependency"));

@@ -1,7 +1,7 @@
 //! Preliminary bounded document persistence for cooperative local writers.
 //! External editors are not bound by the lock; hash checks cannot eliminate
 //! the race between the final check and replacement.
-use crate::locking::WriterGuard;
+use crate::{locking::WriterGuard, paths::validate_component};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -17,34 +17,6 @@ pub struct DocumentSnapshot {
 }
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
-}
-fn validate_component(name: &str) -> io::Result<()> {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(' ')
-        .to_ascii_uppercase();
-    let device = matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || ["COM", "LPT"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    });
-    if device
-        || name.ends_with(['.', ' '])
-        || name
-            .chars()
-            .any(|c| c.is_control() || matches!(c, ':' | '\\' | '<' | '>' | '"' | '|' | '?' | '*'))
-    {
-        return Err(invalid("Ambiguous or reserved path component"));
-    }
-    Ok(())
 }
 fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
     if relative.extension().and_then(|s| s.to_str()) != Some("md") {

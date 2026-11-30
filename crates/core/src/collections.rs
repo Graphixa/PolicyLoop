@@ -91,6 +91,7 @@ impl WriterGuard {
         let id = required("id")?;
         required("title")?;
         let collection = required("collection")?;
+        crate::paths::validate_component(&collection)?;
         if collection.len() > 80
             || !collection
                 .bytes()
@@ -235,6 +236,7 @@ impl WriterGuard {
                 .and_then(|s| s.to_str())
                 .ok_or_else(|| io::Error::other("Invalid collection name"))?
                 .to_owned();
+            crate::paths::validate_component(&id)?;
             let mut yaml = String::new();
             fs::File::open(path)?
                 .take(65537)
@@ -249,6 +251,7 @@ impl WriterGuard {
     }
     pub fn create_collection(&self, id: &str, schema: Collection) -> io::Result<()> {
         use std::io::Write;
+        crate::paths::validate_component(id)?;
         if id.is_empty()
             || id.len() > 80
             || !id
@@ -289,6 +292,7 @@ mod collection_creation_tests {
         guard.create_collection("policies", schema()).unwrap();
         assert!(guard.create_collection("policies", schema()).is_err());
         assert!(guard.create_collection("../escape", schema()).is_err());
+        assert!(guard.create_collection("AUX", schema()).is_err());
         assert_eq!(guard.list_collections().unwrap()[0].id, "policies");
     }
 }

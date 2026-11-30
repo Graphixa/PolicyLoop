@@ -19,3 +19,5 @@ One shared component validator now rejects Windows device names (including numbe
 ## P1-02 schema compatibility
 
 Schema 1 is the first supported workspace format, so reopening it requires no conversion. There is no supported schema 0 to migrate. Versions 0, 2 and u32::MAX fail without modifying the manifest, draft, published bytes or journal. An incomplete initialisation marker also blocks opening and remains available for recovery inspection. The added regression and all 23 Windows core tests passed, along with strict Clippy. Any future schema change must supply a version-specific, backup-preserving migration before that version is enabled. Broader filesystem acceptance remains open.
+
+The same portable component check now also protects collection identifiers and dependency paths. The collection creation regression rejects `AUX`, and all 23 Windows core tests and strict Clippy still pass. Foundation CI 46341442632 and 46341448250 passed on Linux and Windows.

@@ -100,3 +100,5 @@ pub mod dependencies;
 
 pub mod comparison;
 pub mod register;
+
+mod paths;

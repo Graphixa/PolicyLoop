@@ -71,14 +71,17 @@ pub enum RunOutcome{Succeeded,Failed}
 pub struct RunRecord{pub schema_version:u32,pub automation_id:String,pub run_key:String,pub attempt:u8,pub outcome:RunOutcome}
 fn run_key_valid(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_')}
 impl crate::locking::WriterGuard{
- fn run_directory(&self,id:&str,key:&str)->io::Result<std::path::PathBuf>{
+ fn run_path(&self,id:&str,key:&str)->io::Result<std::path::PathBuf>{
   if !run_key_valid(id)||!run_key_valid(key){return Err(io::Error::other("Invalid run identity"));}
   let dir=self.automation_dir()?.join(format!("run-{id}--{key}"));
   // Hash the pair to avoid ambiguous delimiter collisions.
   use sha2::{Digest,Sha256};
   let digest=Sha256::digest(serde_json::to_vec(&(id,key)).map_err(io::Error::other)?);
   let name=digest.iter().map(|b|format!("{b:02x}")).collect::<String>();
-  let dir=dir.with_file_name(format!("run-{name}"));
+  Ok(dir.with_file_name(format!("run-{name}")))
+ }
+ fn run_directory(&self,id:&str,key:&str)->io::Result<std::path::PathBuf>{
+  let dir=self.run_path(id,key)?;
   match std::fs::create_dir(&dir){Ok(())=>{},Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(e)}
   let m=std::fs::symlink_metadata(&dir)?;
   if !m.is_dir()||m.file_type().is_symlink()||!std::fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid run directory"));}
@@ -204,5 +207,35 @@ mod builtin_tests{
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
   std::fs::write(s.join("automations/daily.yaml"),"schema_version: 1\nid: daily\ntrigger: manual\nactions: [validate]\nmax_retries: 0").unwrap();
   assert!(g.execute_builtin_automation("daily","run",Trigger::Manual,"2026-11-30").is_err());
+ }
+}
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum AttemptState{Interrupted,Succeeded,Failed}
+#[derive(Debug,Serialize)]
+pub struct AttemptInspection{pub attempt:u8,pub state:AttemptState}
+impl crate::locking::WriterGuard{
+ /// Inspect existing attempt records without creating a directory or replaying actions.
+ pub fn inspect_automation_run(&self,id:&str,key:&str)->io::Result<Vec<AttemptInspection>>{
+  use std::{fs,io::Read};
+  let dir=self.run_path(id,key)?;
+  let m=match fs::symlink_metadata(&dir){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(Vec::new()),Err(e)=>return Err(e)};
+  if !m.is_dir()||m.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid run directory"));}
+  let mut out=Vec::new();
+  for attempt in 0..=3{
+   let started=dir.join(format!("{attempt}.started"));let result=dir.join(format!("{attempt}.json"));
+   let exists=|p:&std::path::Path|->io::Result<bool>{match fs::symlink_metadata(p){Ok(m) if m.is_file()&&!m.file_type().is_symlink()=>Ok(true),Ok(_)=>Err(io::Error::other("Invalid attempt file")),Err(e) if e.kind()==io::ErrorKind::NotFound=>Ok(false),Err(e)=>Err(e)}};
+   let reserved=exists(&started)?;
+   if exists(&result)?{
+    if !reserved{return Err(io::Error::other("Missing attempt reservation"));}
+    let mut bytes=Vec::new();fs::File::open(result)?.take(65537).read_to_end(&mut bytes)?;
+    if bytes.len()>65536{return Err(io::Error::other("Run record size limit"));}
+    let record:RunRecord=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if record.schema_version!=1||record.automation_id!=id||record.run_key!=key||record.attempt!=attempt{return Err(io::Error::other("Run record identity mismatch"));}
+    out.push(AttemptInspection{attempt,state:match record.outcome{RunOutcome::Succeeded=>AttemptState::Succeeded,RunOutcome::Failed=>AttemptState::Failed}});
+   }else if reserved{out.push(AttemptInspection{attempt,state:AttemptState::Interrupted});}
+  }
+  Ok(out)
  }
 }

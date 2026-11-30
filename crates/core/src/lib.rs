@@ -85,3 +85,5 @@ pub mod review_dates;
 pub mod assets;
 
 pub mod approval;
+
+pub mod publication;

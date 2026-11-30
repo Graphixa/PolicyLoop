@@ -127,7 +127,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 - [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
   - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).
   - [x] Implementation: CLI backup, verify-backup and restore commands with round-trip regression (6c256d2; verification pending).
-  - [ ] Build, publish and CLI acceptance.
+  - [x] Implementation: CLI draft HTML/Typst source preview (verification pending).
+  - [ ] Compiled PDF build, approved publication and CLI acceptance.
 - [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
   - [x] Implementation: bounded declarative trigger/action schema and pure dry-run planner with regression tests (verification pending).
   - [x] Implementation: private automation configuration creation and retrieval (f2f0f79; verification pending).
@@ -139,6 +140,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
   - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
+  - [x] Implementation: fixed converter argument planning and bounded conversion review with original hash and regression tests (verification pending).
+  - [ ] Sandboxed process execution, DOCX structure validation, asset extraction, explicit import acceptance and runtime tests.
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).
   - [x] Implementation: bounded backup manifest, streaming integrity verification and new-directory export (verification pending).
   - [x] Implementation: bounded manifest loading, complete file inventory verification and new-root restoration with round-trip regression (verification pending).

@@ -38,3 +38,12 @@ describe('component reference authoring',()=>{
   expect(()=>replaceComponentReference('```\n'+ref+'\n```','components/a.md','components/b.md')).toThrow();
  });
 });
+
+import { markdownAttributedImage, readPlainTable, replaceUniqueSourceBlock } from './sourceInsert';
+describe('structured source block editing',()=>{
+ it('round trips canonical plain tables',()=>{const source=markdownTable(['Name','Value'],[['A','B']],['left','right']);const t=readPlainTable(source);expect(markdownTable(t.cells[0],t.cells.slice(1),t.alignments)).toBe(source);});
+ it('rejects rich cell markup',()=>{expect(()=>readPlainTable('| **Name** |\n| --- |')).toThrow();});
+ it('encodes native image attributes',()=>{expect(markdownAttributedImage('../assets/'+'a'.repeat(64)+'.png','Diagram',{width:50,alignment:'centre',caption:'Stage 1'})).toContain('{width=50% align=centre caption=Stage%201}');});
+ it('preserves unrelated source bytes',()=>{expect(replaceUniqueSourceBlock('Before\r\n\r\nOld\r\n\r\nAfter','Old','New')).toBe('Before\r\n\r\nNew\r\n\r\nAfter');});
+ it('rejects ambiguous blocks',()=>{expect(()=>replaceUniqueSourceBlock('Old\n\nOld','Old','New')).toThrow();});
+});

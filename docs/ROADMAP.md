@@ -298,3 +298,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: reusable component reference source insertion, path validation and guarded unique-reference replacement helper with regression cases. Target picker and integrated replacement UI remain outstanding; verification deferred.
 
 - [x] Implementation: workspace component discovery, target validation, saved-document impact inspection and guarded working-source replacement controls. Runtime and platform path-safety acceptance pending.
+
+- [x] Implementation: canonical plain-table loading and replacement, image width/alignment/caption authoring, standalone image replacement and source preservation fixtures. Rich-cell editing and runtime acceptance remain outstanding.

@@ -49,3 +49,37 @@ export function replaceComponentReference(body:string,previous:string,next:strin
  lines[found]=after;
  return lines.join('');
 }
+
+export type ImageAttributes={width?:number;alignment?:'left'|'centre'|'right';caption?:string};
+export function markdownAttributedImage(destination:string,alt:string,attrs:ImageAttributes={}):string{
+ const image=markdownImage(destination,alt),parts:string[]=[];
+ if(attrs.width!==undefined){if(!Number.isInteger(attrs.width)||attrs.width<1||attrs.width>100)throw new Error('Image width must be 1–100%');parts.push('width='+attrs.width+'%');}
+ if(attrs.alignment!==undefined){if(!['left','centre','right'].includes(attrs.alignment))throw new Error('Invalid image alignment');parts.push('align='+attrs.alignment);}
+ if(attrs.caption!==undefined){if(!attrs.caption.trim()||new TextEncoder().encode(attrs.caption).length>1024||/[\u0000-\u001f\u007f-\u009f]/.test(attrs.caption))throw new Error('Invalid image caption');parts.push('caption='+encodeURIComponent(attrs.caption).replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()));}
+ return image+(parts.length?'{'+parts.join(' ')+'}':'');
+}
+export function readPlainTable(block:string):{cells:string[][];alignments:TableAlignment[]}{
+ const lines=block.split(/\r?\n/);
+ if(lines.length<2||lines.length>513)throw new Error('Invalid table size');
+ const parse=(line:string)=>{if(!line.startsWith('| ')||!line.endsWith(' |'))throw new Error('Expected canonical table rows');return line.slice(2,-2).split(/(?<!\\) \| /).map(cell=>cell.replace(/\\([\\|`*_<>\[\]])/g,'$1'));};
+ const headers=parse(lines[0]),markers=parse(lines[1]);
+ const mapping:Record<string,TableAlignment>={'---':'default',':---':'left',':---:':'center','---:':'right'};
+ const alignments=markers.map(m=>{if(!mapping[m])throw new Error('Unsupported table alignment');return mapping[m];});
+ const cells=[headers,...lines.slice(2).map(parse)];
+ if(markdownTable(headers,cells.slice(1),alignments)!==lines.join('\n'))throw new Error('Table is not losslessly editable in the plain-cell builder');
+ return {cells,alignments};
+}
+export function replaceUniqueSourceBlock(body:string,before:string,after:string):string{
+ if(!before||!after)throw new Error('Source block required');
+ const eol=body.includes('\r\n')?'\r\n':'\n';
+ const needle=before.replace(/\r?\n/g,eol),replacement=after.replace(/\r?\n/g,eol);
+ const lines=body.split(/\r?\n/);let offset=0,found=-1;let fence:string|undefined;
+ for(const line of lines){
+  const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if(marker){if(!fence)fence=marker[1];else if(marker[1][0]===fence[0]&&marker[1].length>=fence.length&&!marker[2].trim())fence=undefined;}
+  else if(!fence&&body.startsWith(needle,offset)&&(offset===0||body.slice(0,offset).endsWith(eol+eol))&&(offset+needle.length===body.length||body.slice(offset+needle.length)===eol||body.slice(offset+needle.length).startsWith(eol+eol))){if(found>=0)throw new Error('Multiple matching blocks');found=offset;}
+  offset+=line.length+eol.length;
+ }
+ if(found<0)throw new Error('Unique standalone block not found');
+ return body.slice(0,found)+replacement+body.slice(found+needle.length);
+}

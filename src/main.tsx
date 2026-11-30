@@ -6,7 +6,7 @@ import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility, richVisualEligibility } from './format';
 import './style.css';
 import { applyVisualBody, assertVisualEntry } from './roundtrip';
-import { appendSourceBlock, replaceComponentReference } from './sourceInsert';
+import { appendSourceBlock, replaceComponentReference, replaceUniqueSourceBlock } from './sourceInsert';
 import { SourceInsertPanel } from './SourceInsertPanel';
 import { MetadataPanel } from './MetadataPanel';
 import { WorkspacePanel } from './WorkspacePanel';
@@ -65,7 +65,7 @@ function App() {
     <p>Experimental authoring, governance and publication controls. Use synthetic documents only; runtime acceptance is pending.</p>
     <WorkspacePanel onBusy={setWorkspaceBusy} disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
     <MetadataPanel source={source} disabled={visual||workspaceBusy} onChange={setSource}/>
-    <SourceInsertPanel onReplace={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceComponentReference(doc.body,previous,next)}));}} disabled={visual||workspaceBusy} onInsert={body=>setSource(previous=>{const doc=splitSource(previous);return joinSource({...doc,body:appendSourceBlock(doc.body,body)});})}/>
+    <SourceInsertPanel onReplaceBlock={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceUniqueSourceBlock(doc.body,previous,next)}));}} onReplace={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceComponentReference(doc.body,previous,next)}));}} disabled={visual||workspaceBusy} onInsert={body=>setSource(previous=>{const doc=splitSource(previous);return joinSource({...doc,body:appendSourceBlock(doc.body,body)});})}/>
     <nav className="toolbar">
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual||workspaceBusy} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;

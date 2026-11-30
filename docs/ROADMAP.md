@@ -48,6 +48,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [x] Reject nonportable Windows device names and invalid filename characters on document paths; verify case-aliased root overlap on Windows.
+  - [x] Verify schema 1 reopens without migration and unsupported versions/interrupted initialisation preserve source and output.
   - [ ] Migration and full path safety acceptance.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).

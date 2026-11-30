@@ -109,6 +109,44 @@ mod tests {
         assert_eq!(fs::read_to_string(path).unwrap(), original);
         assert_eq!(fs::read_dir(output).unwrap().count(), 0);
     }
+    #[test]
+    fn rejects_unsupported_schemas_and_interrupted_initialisation_without_mutation() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        Workspace::initialise(&source, &output, "Test").unwrap();
+        let manifest = source.join("workspace.yaml");
+        let original = fs::read(&manifest).unwrap();
+        fs::write(source.join("content/policy.md"), "Preserve draft").unwrap();
+        fs::write(output.join("policy.pdf"), "Preserve published bytes").unwrap();
+        for version in [0, 2, u32::MAX] {
+            let text = format!("schema_version: {version}\nname: Test\n");
+            fs::write(&manifest, &text).unwrap();
+            assert!(Workspace::open(&source, &output).is_err());
+            assert_eq!(fs::read_to_string(&manifest).unwrap(), text);
+            assert_eq!(
+                fs::read_to_string(source.join("content/policy.md")).unwrap(),
+                "Preserve draft"
+            );
+            assert_eq!(
+                fs::read_to_string(output.join("policy.pdf")).unwrap(),
+                "Preserve published bytes"
+            );
+            assert_eq!(
+                fs::read_dir(source.join(".policyloop/journal"))
+                    .unwrap()
+                    .count(),
+                0
+            );
+        }
+        fs::write(&manifest, &original).unwrap();
+        fs::write(source.join(".policyloop-initialising"), "").unwrap();
+        assert!(Workspace::open(&source, &output).is_err());
+        assert!(source.join(".policyloop-initialising").exists());
+        assert_eq!(fs::read(manifest).unwrap(), original);
+    }
     #[cfg(unix)]
     #[test]
     fn rejects_symlink_manifest() {

@@ -15,3 +15,7 @@ Frontend lint, all 65 frontend tests and the production build passed. Native com
 ## P1-02 portable document paths
 
 One shared component validator now rejects Windows device names (including numbered and superscript COM/LPT forms), alternate streams, wildcard/control characters and trailing dots/spaces for both document reads and creates. This prevents Linux-created workspace names from becoming special devices or ambiguous paths on Windows. The creation regression covers eight additional invalid forms. A Windows-only regression verifies that differently cased aliases of equal or nested roots are rejected by the existing canonicalisation. All 22 Windows core tests and strict Clippy passed. Migration and broader path/race acceptance remain open.
+
+## P1-02 schema compatibility
+
+Schema 1 is the first supported workspace format, so reopening it requires no conversion. There is no supported schema 0 to migrate. Versions 0, 2 and u32::MAX fail without modifying the manifest, draft, published bytes or journal. An incomplete initialisation marker also blocks opening and remains available for recovery inspection. The added regression and all 23 Windows core tests passed, along with strict Clippy. Any future schema change must supply a version-specific, backup-preserving migration before that version is enabled. Broader filesystem acceptance remains open.

@@ -49,3 +49,7 @@ A standalone `{{include:components/name.md}}` directive is being tested for recu
 ### Experimental image attributes
 
 The rich semantic parser implements an experimental suffix immediately after an inline image destination: `![Alt](../assets/image.png){width=50% align=centre caption=Stage%201}`. Width is an integer from 1 to 100 percent; alignment is left, centre or right. Caption is separate from alt text and uses UTF-8 percent encoding (maximum 1024 decoded bytes, no control characters). Attributes are optional, unique and allowlisted. Unknown attributes are rejected. These extensions are not yet ratified by runtime conformance fixtures; visual editing and pinned asset interoperability remain unverified.
+
+### Experimental nested tight lists
+
+Native list items carry a zero-based nesting depth (omitted for flat items). Tight nested lists are implementation-stage, bounded to eight nested levels. Loose lists and complex item blocks remain unsupported. Runtime conformance is pending.

@@ -62,14 +62,23 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if notes.insert(note.label.clone(),(index+1,content)).is_some(){return Err("Duplicate footnote".into());}
  }
  let mut active_group=None;
- let mut active_list:Option<(u32,bool)>=None;
+ let mut active_list:Vec<(u32,bool)>=Vec::new();
  let mut containers:Vec<crate::rich::Container>=Vec::new();
  for block in &doc.blocks{
-  let next_list=block.list.as_ref().map(|l|(l.group,l.start.is_some()));
-  if active_list!=next_list{
-   if active_list.is_some(){out.push_str(")\n\n");}
-   if let Some(item)=&block.list{if let Some(start)=item.start{out.push_str(&format!("#enum(start: {start}, "));}else{out.push_str("#list(");}}
-   active_list=next_list;
+  let depth=block.list.as_ref().map(|l|l.depth);
+  let keep=depth.map(|d|d+1).unwrap_or(0);
+  if keep>active_list.len()+1||keep>9{return Err("Invalid list depth".into());}
+  while active_list.len()>keep{let (_,ordered)=active_list.pop().unwrap();let _=ordered;out.push_str("], )");}
+  if let Some(item)=&block.list{
+   let key=(item.group,item.start.is_some());
+   if active_list.len()==keep{
+    if active_list.last()==Some(&key){out.push_str("], ");}
+    else{let (_,ordered)=active_list.pop().unwrap();let _=ordered;out.push_str("], )");}
+   }
+   if active_list.len()<keep{
+    if let Some(start)=item.start{out.push_str(&format!("#enum(start: {start}, "));}else{out.push_str("#list(");}
+    active_list.push(key);
+   }
   }
   if let Some(t)=&block.table{
    if t.alignments.is_empty()||t.alignments.len()>32||t.rows.is_empty()||t.rows.len()>512{return Err("Invalid table shape".into());}
@@ -78,7 +87,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    for (i,row) in t.rows.iter().enumerate(){if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}for cell in row{out.push_str(&format!("[{}], ",nodes(cell,0,assets,&notes,&mut seen)?));}if i==0{out.push_str("), ");}}
    out.push_str(")\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;
   }
-  if block.list.is_some(){out.push_str(&format!("[{}], ",nodes(&block.children,0,assets,&notes,&mut seen)?));continue;}
+  if block.list.is_some(){out.push_str(&format!("[{}",nodes(&block.children,0,assets,&notes,&mut seen)?));if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;}
 
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
   if common!=containers.len()||common!=block.containers.len(){
@@ -96,7 +105,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
- if active_list.is_some(){out.push_str(")\n\n");}
+ while active_list.pop().is_some(){out.push_str("], )");}
  if active_group.is_some(){out.push_str("]\n");}
  for _ in &containers{out.push_str("]\n");}
  if seen.len()!=notes.len(){return Err("Unused footnote".into());}

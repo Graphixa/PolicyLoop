@@ -1,3 +1,4 @@
+pub mod typst;
 pub mod html;
 pub mod rich;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};

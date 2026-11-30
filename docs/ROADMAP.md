@@ -19,6 +19,8 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
   - [ ] Offline renderer distribution.
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
+  - [x] Document the verified subset and reproduce loss of GFM bare-autolink semantics in the native spike.
+  - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 
 ## Phase 1 — foundation (0.1)

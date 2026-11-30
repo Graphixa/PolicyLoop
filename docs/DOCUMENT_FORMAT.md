@@ -38,6 +38,12 @@ Parse → editor → serialise → parse must preserve semantic tree, unknown me
 
 Expose parse, serialise, diagnostics, capability discovery and migration over a typed semantic tree; preserve raw source spans where needed. Keep editor adapter separate from renderer. No universal plugin framework in 1.0.
 
+## Phase 0 spike coverage
+
+- Visual editing and the native renderer share verified fixtures for plain paragraphs and headings, including Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
+- The native adapter rejects recognised unsupported nodes, including images, styled text, lists, tables and HTML. It also rejects unused reference definitions and reserved PolicyLoop directives. The table PDF fixture supplies semantic rows directly to the layout.
+- Some wider-profile syntax is still treated as plain text. For example, the native CLI accepts `Visit www.example.com.` as a paragraph, while a GFM parser emits a link. Rendering this input would lose link semantics. The headless CLI is for the synthetic spike. Publication requires a tested capability check that detects unsupported input before rendering.
+
 ## CrabMark
 
 Future independent format adapter once specification, parser and conformance suite are stable. Prefer compatible conventions now, but do not depend on CrabMark or promise lossless migration until tested. Migration must dry-run, backup, compare semantic trees and retain original archives. Existing workspace profile remains readable.

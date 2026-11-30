@@ -584,3 +584,47 @@ impl crate::locking::WriterGuard{
   Ok(result)
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Explicitly resume a reserved first-time publication. Never replace a file.
+ pub fn resume_new_html_publication(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  use sha2::{Digest,Sha256};
+  let mut journal=self.prepared_publication(id)?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed"]{
+   match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Publication already closed")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  let path=root.join(format!("{id}.committing.json"));let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid commit reservation"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Reservation size limit"));}
+  let reserved:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  reserved.validate()?;
+  if reserved.transaction_id!=id||reserved.stage!=PublicationStage::Staged||reserved.manifest!=journal.manifest||journal.manifest.entries.is_empty(){return Err(io::Error::other("Reservation mismatch"));}
+  self.verify_publication_provenance(id)?;self.verify_stage_archive(id)?;
+  let states=self.inspect_staff_publication(id)?;
+  if states.iter().any(|s|s.state==StaffArtifactState::Conflicting){return Err(io::Error::other("Conflicting staff artifact; manual recovery required"));}
+  for (entry,state) in journal.manifest.entries.iter().zip(states){
+   if state.state==StaffArtifactState::Matching{continue;}
+   let path=root.join("archives").join(id).join(&entry.output_name);
+   let m=fs::symlink_metadata(&path)?;
+   if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid archive artifact"));}
+   let mut data=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut data)?;
+   let hash:[u8;32]=Sha256::digest(&data).into();
+   if data.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Archive changed"));}
+   if fs::canonicalize(&self.output)?!=self.output{return Err(io::Error::other("Staff root changed"));}
+   let mut file=tempfile::NamedTempFile::new_in(&self.output)?;
+   file.write_all(&data)?;file.as_file().sync_all()?;
+   file.persist_noclobber(self.output.join(&entry.output_name)).map_err(|e|e.error)?;
+  }
+  if self.inspect_staff_publication(id)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Staff output verification failed"));}
+  journal.advance(PublicationStage::Staged)?;journal.advance(PublicationStage::Committed)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}

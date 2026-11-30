@@ -252,3 +252,27 @@ mod impact_tests{
    assert!(expand_pinned_components("Plain",&pins).is_err());
   }
  }
+
+#[derive(Debug,serde::Serialize)]
+pub struct DependencyImpact{pub path:std::path::PathBuf,pub dependencies:Vec<String>,pub error:Option<String>}
+impl WriterGuard{
+ /// Scan working documents for references to a changed component or asset.
+ /// Discovery errors are returned explicitly rather than treated as unaffected.
+ pub fn dependency_impact(&self,changed:&str)->io::Result<Vec<DependencyImpact>>{
+  if !(changed.starts_with("components/")||changed.starts_with("assets/"))||changed.split('/').any(|p|p.is_empty()||p=="."||p=="..")||!changed.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_-.".contains(&b)){return Err(io::Error::other("Invalid changed dependency path"));}
+  let mut result=Vec::new();
+  for entry in self.list_documents()?{
+   let discovery=(||->io::Result<Vec<PinnedDependency>>{
+    let snapshot=self.read_document(&entry.path)?;
+    let path=entry.path.to_str().ok_or_else(||io::Error::other("Invalid document path"))?.replace('\\',"/");
+    self.discover_dependency_snapshot(&format!("content/{path}"),&snapshot.text)
+   })();
+   match discovery{
+    Ok(pins) if pins.iter().any(|p|p.path.eq_ignore_ascii_case(changed))=>result.push(DependencyImpact{path:entry.path,dependencies:pins.into_iter().map(|p|p.path).collect(),error:None}),
+    Ok(_)=>{},
+    Err(e)=>result.push(DependencyImpact{path:entry.path,dependencies:Vec::new(),error:Some(e.to_string())})
+   }
+  }
+  result.sort_by(|a,b|a.path.cmp(&b.path));Ok(result)
+ }
+}

@@ -47,6 +47,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));
  for block in &doc.blocks{
   let content=nodes(&block.children,0,assets)?;
+  if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt, inset: 8pt, width: 100%)[#strong[#text({})] #linebreak() {content}]",literal(kind.label())));out.push_str("\n\n");continue;}
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }

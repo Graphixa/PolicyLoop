@@ -16,7 +16,7 @@ pub enum Inline {
     SoftBreak,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind> }
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32> }
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
 pub enum AlertKind{Note,Tip,Important,Warning,Caution}
@@ -35,6 +35,7 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     let mut blocks=Vec::new();
     let mut current:Option<RichBlock>=None;
     let mut alert=None;
+    let mut group=0u32;let mut alert_paragraphs=0usize;
     let mut stack:Vec<(Kind,Vec<Inline>)>=Vec::new();
     fn append(current:&mut Option<RichBlock>,stack:&mut [(Kind,Vec<Inline>)],node:Inline)->Result<(),String>{
         if let Some((_,children))=stack.last_mut(){children.push(node);}
@@ -45,11 +46,12 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
         match event {
             Event::Start(Tag::BlockQuote(Some(kind))) if current.is_none()&&alert.is_none()=>{
                 use pulldown_cmark::BlockQuoteKind;
+                group+=1;alert_paragraphs=0;
                 alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
             }
-            Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{alert=None;}
-            Event::Start(Tag::Paragraph) if current.is_none()=>current=Some(RichBlock{level:None,children:Vec::new(),alert}),
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None}),
+            Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{if alert_paragraphs==0{return Err("Empty alert".into());}alert=None;}
+            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group)});},
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>blocks.push(current.take().ok_or("Unexpected block end")?),
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
@@ -140,13 +142,18 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
         Ok(out)
     }
     let mut blocks=Vec::new();
+    let mut previous_group=None;
     for block in &doc.blocks{
         let body=inline(&block.children,0)?;
         if let Some(kind)=block.alert{
             if block.level.is_some(){return Err("Alert heading unsupported".into());}
-            blocks.push(format!("> [!{}]\n{}",kind.label(),body.lines().map(|l|format!("> {l}")).collect::<Vec<_>>().join("\n")));
+            let group=block.alert_group.ok_or("Missing alert group")?;
+            let quoted=body.lines().map(|l|format!("> {l}")).collect::<Vec<_>>().join("\n");
+            if previous_group==Some(group){let last: &mut String=blocks.last_mut().ok_or("Missing alert block")?;last.push_str("\n>\n");last.push_str(&quoted);}else{blocks.push(format!("> [!{}]\n{quoted}",kind.label()));}
+            previous_group=Some(group);
             continue;
         }
+        previous_group=None;
         blocks.push(match block.level{
             Some(level @ 1..=6)=>format!("{} {body}","#".repeat(level as usize)),
             Some(_)=>return Err("Invalid heading level".into()),
@@ -170,7 +177,7 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None}]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None}]};
         assert!(serialise(&doc).is_err());
     }
 }
@@ -180,6 +187,16 @@ mod serialisation_tests{
  #[test]fn single_paragraph_alert_round_trip(){
   let doc=parse("Test","> [!WARNING]\n> **Check** equipment").unwrap();
   assert_eq!(doc.blocks[0].alert,Some(AlertKind::Warning));
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+}
+
+#[cfg(test)]mod alert_group_tests{
+ use super::*;
+ #[test]fn preserves_group_boundaries(){
+  let doc=parse("Test","> [!NOTE]\n> First\n>\n> Second\n\n> [!NOTE]\n> Separate").unwrap();
+  assert_eq!(doc.blocks[0].alert_group,doc.blocks[1].alert_group);
+  assert_ne!(doc.blocks[1].alert_group,doc.blocks[2].alert_group);
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }

@@ -17,7 +17,13 @@ pub enum Inline {
     SoftBreak,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32> }
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert_group: Option<u32>, #[serde(default,skip_serializing_if="Vec::is_empty")] pub containers: Vec<Container> }
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub struct Container{pub id:u32,pub kind:ContainerKind}
+#[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(rename_all="snake_case")]
+pub enum ContainerKind{Example,Definition}
+impl ContainerKind{pub fn name(self)->&'static str{match self{Self::Example=>"example",Self::Definition=>"definition"}}}
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
 pub enum AlertKind{Note,Tip,Important,Warning,Caution}
@@ -29,7 +35,33 @@ pub struct Footnote{pub label:String,pub paragraphs:Vec<RichBlock>}
 fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b"_-".contains(&b))}
 
 enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
-pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
+pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
+ if body.len()>4*1024*1024{return Err("Document exceeds size limit".into());}
+ if !body.lines().any(|l|l.trim_start().starts_with(":::")){return parse_plain(title,body);}
+ let mut stack:Vec<Container>=Vec::new();let mut blocks=Vec::new();let mut chunk=String::new();let mut id=0u32;let mut alert_offset=0u32;
+ fn flush(title:&str,chunk:&mut String,stack:&[Container],blocks:&mut Vec<RichBlock>,offset:&mut u32)->Result<(),String>{
+  let doc=parse_plain(title,chunk)?;
+  if !doc.footnotes.is_empty(){return Err("Footnotes with directives unsupported".into());}
+  let mut max=0;
+  for mut block in doc.blocks{if let Some(g)=block.alert_group{max=max.max(g);block.alert_group=Some(g+*offset);}block.containers=stack.to_vec();blocks.push(block);}
+  *offset+=max;chunk.clear();Ok(())
+ }
+ for line in body.lines(){
+  if line.trim_start().starts_with(":::"){
+   if line!=line.trim(){return Err("Indented directive unsupported".into());}
+   flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset)?;
+   match line{
+    ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().map_or(false,|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
+    ":::example"|":::definition"=>{if stack.len()>=8||id>=128{return Err("Container limit".into());}id+=1;stack.push(Container{id,kind:if line==":::example"{ContainerKind::Example}else{ContainerKind::Definition}});},
+    _=>return Err("Unknown directive".into()),
+   }
+  }else{chunk.push_str(line);chunk.push('\n');}
+ }
+ flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset)?;
+ if !stack.is_empty(){return Err("Unclosed directive".into());}
+ Ok(RichDocument{title:title.into(),blocks,footnotes:vec![]})
+}
+fn parse_plain(title: &str, body: &str) -> Result<RichDocument,String> {
     if body.len()>4*1024*1024 { return Err("Document exceeds size limit".into()); }
     if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
         return Err("Unsupported directive".into());
@@ -62,8 +94,8 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
                 alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
             }
             Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{if alert_paragraphs==0{return Err("Empty alert".into());}alert=None;}
-            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group)});},
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None}),
+            Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![]});},
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![]}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
@@ -157,7 +189,13 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
     }
     let mut blocks=Vec::new();
     let mut previous_group=None;
+    let mut active:Vec<Container>=Vec::new();
     for block in &doc.blocks{
+        let common=active.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
+        if common!=active.len()||common!=block.containers.len(){previous_group=None;}
+        for _ in common..active.len(){blocks.push(":::".into());}
+        for container in &block.containers[common..]{blocks.push(format!(":::{}",container.kind.name()));}
+        active=block.containers.clone();
         let body=inline(&block.children,0)?;
         if let Some(kind)=block.alert{
             if block.level.is_some(){return Err("Alert heading unsupported".into());}
@@ -174,6 +212,7 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
             None=>body,
         });
     }
+    for _ in &active{blocks.push(":::".into());}
     for note in &doc.footnotes{
         if !valid_footnote_label(&note.label)||note.paragraphs.is_empty(){return Err("Invalid footnote".into());}
         let mut paragraphs=Vec::new();for block in &note.paragraphs{if block.level.is_some()||block.alert.is_some(){return Err("Unsupported footnote block".into());}paragraphs.push(inline(&block.children,0)?);}
@@ -197,7 +236,7 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None}],footnotes:vec![]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None,alert_group:None,containers:vec![]}],footnotes:vec![]};
         assert!(serialise(&doc).is_err());
     }
 }
@@ -241,5 +280,17 @@ mod serialisation_tests{
   let doc=parse("Test","First[^a] and second[^a].\n\n[^a]: Detail.").unwrap();
   assert_eq!(doc.footnotes.len(),1);
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+}
+
+#[cfg(test)]mod container_tests{
+ use super::*;
+ #[test]fn nested_round_trip(){
+  let doc=parse("Test",":::example\nFirst\n\n:::definition\nSecond\n:::\n:::").unwrap();
+  assert_eq!(doc.blocks[1].containers.len(),2);
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+ #[test]fn malformed_directives_rejected(){
+  for body in [":::",":::example",":::example\n:::",":::unknown\nText\n:::"]{assert!(parse("Test",body).is_err());}
  }
 }

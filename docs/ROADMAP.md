@@ -94,7 +94,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
-  - [ ] Workspace theme persistence, renderer integration, visual token editor and PDF preview.
+  - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
+  - [ ] Theme editing, renderer integration, visual token editor and PDF preview.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [ ] Collection defaults, custom templates and desktop integration.
@@ -109,7 +110,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).
-  - [ ] Profile persistence, desktop configuration and staff setup guide.
+  - [x] Implementation: private output profile persistence and case collision regression (verification pending).
+  - [ ] Profile editing, desktop configuration and staff setup guide.
 Gate: approved-only batch rebrand; archived bytes unchanged; failure injection passes.
 
 ## Phase 5 — automation and migration (0.8)

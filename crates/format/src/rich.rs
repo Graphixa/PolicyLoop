@@ -415,3 +415,5 @@ fn decode_caption(value:&str)->Result<String,String>{
 #[cfg(test)]mod flat_list_tests{use super::*;#[test]fn flat_lists_roundtrip(){for body in ["- One\n- **Two**","3. First\n4. Second"]{let doc=parse("Test",body).unwrap();assert_eq!(doc.blocks.len(),2);assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}}}
 
 #[cfg(test)]mod table_tests{use super::*;#[test]fn table_roundtrip(){let d=parse("Test","| Name | Value |\n| :--- | ---: |\n| **A** | B |").unwrap();assert_eq!(d.blocks[0].table.as_ref().unwrap().rows.len(),2);assert_eq!(parse("Test",&serialise(&d).unwrap()).unwrap(),d);}}
+
+#[cfg(test)]mod table_renderer_tests{use super::*;#[test]fn renders_headers_and_alignment(){let d=parse("Test","| Name | Value |\n| :--- | ---: |\n| **A** | B |").unwrap();let html=crate::html::render(&d).unwrap();assert!(html.contains("<th scope=\"col\""));assert!(html.contains("text-align:right"));assert!(html.contains("<strong>A</strong>"));let typst=crate::typst::render(&d).unwrap();assert!(typst.contains("table.header("));assert!(typst.contains("columns: 2"));}}

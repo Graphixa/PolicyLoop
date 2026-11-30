@@ -521,7 +521,7 @@ impl crate::locking::WriterGuard{
   let mut journal=self.prepared_publication(id)?;
   if journal.manifest.entries.is_empty(){return Err(io::Error::other("Empty publication"));}
   let root=self.source.join("publications");
-  for suffix in ["aborted","committed","committing"]{
+  for suffix in ["aborted","committed","committing","replacement"]{
    match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
     Ok(_)=>return Err(io::Error::other("Closed or interrupted publication")),
     Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
@@ -792,5 +792,28 @@ impl crate::locking::WriterGuard{
    result.push(ReplacementInspection{output_name:item.output_name,state});
   }
   Ok(result)
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// Restore a missing historical artifact without overwriting staff content.
+ /// Requires the historical revision to remain actively approved and its
+ /// original rendering provenance to verify with the supplied renderer.
+ pub fn restore_missing_committed_artifact(&self,id:&str,name:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  let record=self.committed_publication(id)?;
+  self.verify_provenance_with_renderer(id,renderer)?;
+  let entry=record.manifest.entries.iter().find(|e|e.output_name==name).ok_or_else(||io::Error::other("Artifact not in committed manifest"))?;
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  let path=self.source.join("publications").join("archives").join(id).join(name);
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid archive artifact"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+  let hash:[u8;32]=Sha256::digest(&bytes).into();
+  if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Archive changed"));}
+  let mut file=tempfile::NamedTempFile::new_in(&roots.output)?;
+  file.write_all(&bytes)?;file.as_file().sync_all()?;
+  file.persist_noclobber(roots.output.join(name)).map_err(|e|e.error)?;Ok(())
  }
 }

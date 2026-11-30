@@ -447,15 +447,20 @@ impl crate::locking::WriterGuard{
   file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
   file.persist_noclobber(root.join(format!("{id}.{}.provenance.json",entry.output_name))).map_err(|e|e.error)?;Ok(())
  }
- /// Fail closed unless every planned artifact has verified approved HTML provenance.
+ /// Verify HTML provenance; PDF requires an explicitly trusted renderer.
  pub fn verify_publication_provenance(&self,id:&str)->io::Result<()>{
+  self.verify_provenance_with_renderer(id,None)
+ }
+ pub fn verify_provenance_with_renderer(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::Read};
   use sha2::{Digest,Sha256};
   self.validate_publication_approvals(id)?;
   let journal=self.prepared_publication(id)?;
   if self.inspect_publication_stage(id)?!=StageInspection::Verified{return Err(io::Error::other("Stage integrity failure"));}
   for entry in &journal.manifest.entries{
-   if !entry.output_name.ends_with(".html"){return Err(io::Error::other("PDF provenance not supported"));}
+   if entry.output_name.ends_with(".pdf"){
+    self.verify_pdf_provenance(id,entry,renderer.ok_or_else(||io::Error::other("Trusted PDF renderer required"))?)?;continue;
+   }
    let path=self.source.join("publications").join(format!("{id}.{}.provenance.json",entry.output_name));
    let m=fs::symlink_metadata(&path)?;
    if !m.is_file()||m.file_type().is_symlink()||m.len()>65536{return Err(io::Error::other("Invalid provenance file"));}
@@ -664,5 +669,26 @@ impl crate::locking::WriterGuard{
   let root=self.source.join("publications");let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
   file.persist_noclobber(root.join(format!("{id}.{name}.pdf-provenance.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}
+
+impl crate::locking::WriterGuard{
+ fn verify_pdf_provenance(&self,id:&str,entry:&PublicationEntry,renderer:&std::path::Path)->io::Result<()>{
+  use std::{fs,io::Read};use sha2::{Digest,Sha256};
+  let path=self.source.join("publications").join(format!("{id}.{}.pdf-provenance.json",entry.output_name));
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>65536{return Err(io::Error::other("Invalid PDF provenance file"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  if bytes.len()>65536{return Err(io::Error::other("PDF provenance size limit"));}
+  let record:PdfProvenance=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  let (_,approval)=self.approved_snapshot(&entry.id,entry.revision)?;
+  if record.schema_version!=1||record.transaction_id!=id||record.output_name!=entry.output_name||record.document_id!=entry.id||record.revision!=entry.revision||record.source_hash!=entry.source_hash||record.candidate_hash!=approval.candidate_hash||record.output_hash!=entry.output_hash{return Err(io::Error::other("PDF provenance identity mismatch"));}
+  let preview=self.preview_approved(&entry.id,entry.revision,&record.theme)?;
+  let source_hash:[u8;32]=Sha256::digest(preview.typst.as_bytes()).into();
+  if preview.source_hash!=entry.source_hash||source_hash!=record.typst_source_hash||executable_digest(renderer)?!=record.executable_hash{return Err(io::Error::other("PDF renderer or source mismatch"));}
+  let pdf=self.compile_approved_pdf(&entry.id,entry.revision,&record.theme,renderer)?;
+  let hash:[u8;32]=Sha256::digest(&pdf).into();
+  if hash!=entry.output_hash||executable_digest(renderer)?!=record.executable_hash{return Err(io::Error::other("PDF rebuild does not match staged output"));}
+  Ok(())
  }
 }

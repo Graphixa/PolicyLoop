@@ -49,7 +49,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: supplied raster bytes in self-contained HTML and Typst generators, signature checks and Base64 regression cases (verification pending).
   - [x] Implementation: captured direct image resolution and approved renderer integration with missing-asset regression case (verification pending).
-  - [ ] Nested component image rebasing, decoded dimensions and offline renderer compatibility.
+  - [x] Implementation: nested component image rebasing, combined captured rendering and preliminary PNG/GIF dimension inspection with regression cases (verification pending).
+  - [ ] JPEG dimension inspection, enforcement in import/render paths, full decoding and offline renderer compatibility.
   - [x] Implementation: rich Markdown image semantics and round-trip regression (d4039f5; verification pending).
   - [x] Implementation: bounded content-addressed raster asset import and deduplication regression (83d518f; verification pending).
   - [x] Implementation: document-relative asset references, IPC and desktop import with copyable Markdown (9ae0671; verification pending).

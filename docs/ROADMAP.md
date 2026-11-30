@@ -104,12 +104,14 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
-  - [ ] Collection defaults, custom templates and desktop integration.
+  - [x] Implementation: optional persistent collection template defaults and regression tests (f5e0582; verification pending).
+  - [ ] Default editing, automatic selection, custom templates and desktop integration.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
   - [x] Implementation: private artifact staging, manifest hash checks and staged journal marker (1b7fc49; verification pending).
-  - [ ] Commit/abort persistence, archive and failure recovery.
+  - [x] Implementation: read-only interrupted stage inspection and artifact integrity classification (verification pending).
+  - [ ] Commit/abort persistence, archive, recovery actions and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.

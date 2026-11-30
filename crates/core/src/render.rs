@@ -38,6 +38,7 @@ impl WriterGuard{
    heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
    alert_accents:tokens.alert_accents,
    container_accents:tokens.container_accents,
+   boxes:tokens.boxes,
   };
   Ok(Preview{source_hash,html:policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?})
  }

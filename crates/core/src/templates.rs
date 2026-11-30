@@ -167,3 +167,21 @@ impl crate::locking::WriterGuard {
   if expected.is_none(){temp.persist_noclobber(path).map_err(|e|e.error)?;}else{temp.persist(path).map_err(|e|e.error)?;}Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ pub fn clear_custom_template_default(&self,collection:&str,expected:&str)->io::Result<()>{
+  if self.custom_template_default(collection)?.as_deref()!=Some(expected){return Err(io::Error::other("Custom default changed"));}
+  let path=self.custom_template_path(collection)?.with_file_name(format!("{collection}.custom-default"));
+  std::fs::remove_file(path)
+ }
+ pub fn list_custom_templates(&self)->io::Result<Vec<String>>{
+  let dir=self.custom_template_path("probe")?.parent().unwrap().to_path_buf();
+  let mut ids=Vec::new();
+  for (i,entry) in std::fs::read_dir(dir)?.enumerate(){
+   if i>=10000{return Err(io::Error::other("Collection directory limit"));}
+   let entry=entry?;let name=entry.file_name();let Some(name)=name.to_str() else{continue};
+   if let Some(id)=name.strip_suffix(".custom-template.json"){self.load_custom_template(id)?;ids.push(id.to_owned());}
+  }
+  ids.sort();Ok(ids)
+ }
+}

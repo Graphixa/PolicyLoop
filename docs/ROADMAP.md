@@ -24,6 +24,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify shared rejection fixtures in both adapters and confirm the native CLI emits no render input for them.
   - [x] Verify bold and italic round trips through the editor, native semantic adapter and PDF spike.
   - [x] Verify nested bullets across the editor, native adapter and PDF, and preserve non-default numbering in native output.
+  - [x] Verify GFM double-tilde strikethrough across the editor, native adapter and PDF.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

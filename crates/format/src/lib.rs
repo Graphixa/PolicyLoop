@@ -31,6 +31,8 @@ pub struct TextRun {
     text: String,
     bold: bool,
     italic: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    strike: bool,
 }
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
@@ -70,7 +72,7 @@ fn parse_blocks<'a>(
 ) -> Result<Vec<Block>, String> {
     let mut blocks = Vec::new();
     let mut current: Option<(Option<u8>, Vec<TextRun>)> = None;
-    let (mut bold, mut italic) = (0, 0);
+    let (mut bold, mut italic, mut strike) = (0, 0, 0);
     while let Some(event) = events.next() {
         if list_depth > 0
             && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
@@ -80,7 +82,7 @@ fn parse_blocks<'a>(
             }
         }
         if list_depth > 0 && current.is_none() && matches!(
-            event, Event::Text(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis)
+            event, Event::Text(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
         ) {
             // Tight lists omit paragraph events.
             current = Some((None, Vec::new()));
@@ -108,19 +110,21 @@ fn parse_blocks<'a>(
             }
             Event::Start(Tag::Strong) => bold += 1,
             Event::Start(Tag::Emphasis) => italic += 1,
+            Event::Start(Tag::Strikethrough) => strike += 1,
             Event::End(TagEnd::Strong) => bold -= 1,
             Event::End(TagEnd::Emphasis) => italic -= 1,
+            Event::End(TagEnd::Strikethrough) => strike -= 1,
             Event::Text(_) | Event::SoftBreak => {
                 let text = match &event {
                     Event::Text(text) => text.as_ref(),
                     _ => " ",
                 };
                 let (_, runs) = current.as_mut().ok_or("Text outside block")?;
-                let (bold, italic) = (bold > 0, italic > 0);
-                if let Some(run) = runs.last_mut().filter(|run| run.bold == bold && run.italic == italic) {
+                let (bold, italic, strike) = (bold > 0, italic > 0, strike > 0);
+                if let Some(run) = runs.last_mut().filter(|run| (run.bold, run.italic, run.strike) == (bold, italic, strike)) {
                     run.text.push_str(text);
                 } else {
-                    runs.push(TextRun { text: text.into(), bold, italic });
+                    runs.push(TextRun { text: text.into(), bold, italic, strike });
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
@@ -136,7 +140,7 @@ fn parse_blocks<'a>(
 
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
     let text = runs.iter().map(|run| run.text.as_str()).collect();
-    if !runs.iter().any(|run| run.bold || run.italic) {
+    if !runs.iter().any(|run| run.bold || run.italic || run.strike) {
         runs.clear();
     }
     match level {
@@ -178,7 +182,7 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
     }

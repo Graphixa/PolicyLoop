@@ -12,6 +12,7 @@
     let content = text(run.text)
     if run.bold { content = strong(content) }
     if run.italic { content = emph(content) }
+    if run.at("strike", default: false) { content = strike(content) }
     content
   }
 }

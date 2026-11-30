@@ -143,6 +143,23 @@
     ]
   },
   {
+    "title": "Strikethrough",
+    "body": "- ~~Old **wording**~~. Use the updated wording.",
+    "blocks": [{
+      "type": "list",
+      "start": null,
+      "items": [[{
+        "type": "paragraph",
+        "text": "Old wording. Use the updated wording.",
+        "runs": [
+          { "text": "Old ", "bold": false, "italic": false, "strike": true },
+          { "text": "wording", "bold": true, "italic": false, "strike": true },
+          { "text": ". Use the updated wording.", "bold": false, "italic": false }
+        ]
+      }]]
+    }]
+  },
+  {
     "title": "Nested bullet list",
     "body": "- Review the request\n  - Check **details**\n- Confirm the outcome",
     "blocks": [

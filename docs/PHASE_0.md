@@ -187,3 +187,7 @@ A shared fixture checks asterisk bold, italic and combined emphasis in paragraph
 ## P0-06 list increment
 
 The native semantic model preserves nested bullet and numbered lists with paragraph-led items. The shared editor fixture round-trips bullets with one level of nesting and bold content in a child item. The native format suite preserves a numbered list starting at 3. The editor codec serialises that list starting at 1, so numbered lists remain source-only. Task lists and empty items remain gated. The Windows Typst render was inspected for nested bullets and numbering from 3. All 47 frontend and seven locked format tests passed, as did the frontend build.
+
+## P0-06 strikethrough increment
+
+A shared fixture round-trips double-tilde strikethrough mixed with bold in a bullet item. Tilde code fences remain outside the supported subset. The locked native CLI generated the sample JSON, and the Windows Typst PDF visibly crossed out the intended word. All 48 frontend tests, seven locked format tests and the frontend build passed.

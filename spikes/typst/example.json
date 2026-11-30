@@ -69,7 +69,25 @@
         [
           {
             "type": "paragraph",
-            "text": "Confirm the outcome"
+            "text": "Confirm the preliminary final outcome",
+            "runs": [
+              {
+                "text": "Confirm the ",
+                "bold": false,
+                "italic": false
+              },
+              {
+                "text": "preliminary",
+                "bold": false,
+                "italic": false,
+                "strike": true
+              },
+              {
+                "text": " final outcome",
+                "bold": false,
+                "italic": false
+              }
+            ]
           }
         ]
       ]

@@ -30,3 +30,14 @@ mod tests{
   assert!(pandoc_arguments(Path::new("relative.docx"),Path::new("relative.md")).is_err());
  }
 }
+
+ /// Convert a copy of the original DOCX for review only.
+ pub fn convert_docx(original:&[u8],executable:&Path)->io::Result<ConversionReview>{
+  if original.len()>32*1024*1024||!original.starts_with(b"PK\x03\x04"){return Err(io::Error::other("Invalid or oversized DOCX container"));}
+  let temp=tempfile::tempdir()?;let dir=std::fs::canonicalize(temp.path())?;
+  let input=dir.join("original.docx");let output=dir.join("converted.md");
+  std::fs::write(&input,original)?;
+  let args=pandoc_arguments(&input,&output)?;
+  let bytes=crate::converter::run(executable,&dir,&args,&output,4*1024*1024)?;
+  review_conversion(original,&bytes)
+ }

@@ -143,3 +143,38 @@ mod media_tests{
    Ok(markdown)
   }
  }
+
+impl crate::locking::WriterGuard{
+ /// Create a new managed draft from an explicitly accepted conversion.
+ /// Metadata is supplied separately; converted text cannot supply authority.
+ pub fn accept_conversion_draft(&self,review:&ConversionReview,expected:[u8;32],document:&Path,metadata:&std::collections::BTreeMap<String,String>)->io::Result<crate::documents::DocumentSnapshot>{
+  if conversion_digest(review)?!=expected{return Err(io::Error::other("Conversion review changed"));}
+  if metadata.len()>64||metadata.iter().any(|(k,v)|k.is_empty()||k.len()>80||!k.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||v.len()>4096||v.chars().any(char::is_control)){return Err(io::Error::other("Invalid import metadata"));}
+  if review.markdown.trim_start().starts_with("---"){return Err(io::Error::other("Converted front matter requires manual reconciliation"));}
+  let yaml=serde_yaml::to_string(metadata).map_err(io::Error::other)?;
+  let prefix=format!("---\n{}---\n\n",yaml);
+  self.validate_managed_document(document,&format!("{prefix}{}",review.markdown),false)?;
+  let body=self.accept_conversion_media(review,expected,document)?;
+  self.create_managed_document(document,&format!("{prefix}{body}"))
+ }
+}
+#[cfg(test)]
+mod acceptance_tests{
+ use super::*;
+ #[test]fn creates_new_draft_only_after_digest_acceptance(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();
+  let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  let review=review_conversion(b"PK\x03\x04synthetic",b"Imported body").unwrap();
+  let metadata=std::collections::BTreeMap::from([("id".into(),"P001".into()),("title".into(),"Imported".into()),("collection".into(),"policies".into())]);
+  let path=Path::new("imported.md");
+  assert!(g.accept_conversion_draft(&review,[0;32],path,&metadata).is_err());
+  let digest=conversion_digest(&review).unwrap();
+  let saved=g.accept_conversion_draft(&review,digest,path,&metadata).unwrap();
+  assert!(saved.text.contains("Imported body"));
+  assert!(g.accept_conversion_draft(&review,digest,path,&metadata).is_err());
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}

@@ -135,3 +135,42 @@ mod complete_tests{
   m.verify_complete(t.path()).unwrap();std::fs::write(t.path().join("unexpected"),b"x").unwrap();assert!(m.verify_complete(t.path()).is_err());
  }
 }
+
+/// Restore only to a new private root. Leave an initialisation marker on failure.
+pub fn restore_backup(backup:&Path,destination:&Path,staff:&Path)->io::Result<crate::workspace::Workspace>{
+ use std::{fs,io::{Read,Write}};
+ let manifest=BackupManifest::load(backup)?;manifest.verify_complete(backup)?;
+ let backup=fs::canonicalize(backup)?;let staff=fs::canonicalize(staff)?;
+ let parent=fs::canonicalize(destination.parent().ok_or_else(||io::Error::other("Missing restore parent"))?)?;
+ let target=parent.join(destination.file_name().ok_or_else(||io::Error::other("Missing restore name"))?);
+ if target.starts_with(&backup)||backup.starts_with(&target)||target.starts_with(&staff)||staff.starts_with(&target){return Err(io::Error::other("Restore roots overlap"));}
+ fs::create_dir(&target)?;
+ let marker=target.join(".policyloop-initialising");fs::OpenOptions::new().write(true).create_new(true).open(&marker)?.sync_all()?;
+ for dir in ["content","collections","themes","layouts","components","assets","automations","history","publications",".policyloop","publications/manifests","publications/archives",".policyloop/journal"]{fs::create_dir_all(target.join(dir))?;}
+ for entry in &manifest.entries{
+  let mut source=backup.clone();
+  for part in entry.path.split('/'){source.push(part);if fs::symlink_metadata(&source)?.file_type().is_symlink(){return Err(io::Error::other("Symlink in backup"));}}
+  let mut bytes=Vec::new();fs::File::open(source)?.take(entry.size+1).read_to_end(&mut bytes)?;
+  let hash:[u8;32]=Sha256::digest(&bytes).into();
+  if bytes.len() as u64!=entry.size||hash!=entry.hash{return Err(io::Error::other("Backup changed during restore"));}
+  let path=target.join(&entry.path);fs::create_dir_all(path.parent().ok_or_else(||io::Error::other("Missing parent"))?)?;
+  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(path)?;file.write_all(&bytes)?;file.sync_all()?;
+ }
+ manifest.verify(&target)?;
+ let yaml=fs::read_to_string(target.join("workspace.yaml"))?;crate::workspace::WorkspaceManifest::parse(&yaml)?;
+ fs::remove_file(marker)?;
+ crate::workspace::Workspace::open(&target,&staff)
+}
+#[cfg(test)]
+mod restore_tests{
+ use super::*;
+ #[test]fn restores_to_new_root_without_touching_staff(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");let b=t.path().join("backup");let d=t.path().join("restored");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  std::fs::write(s.join("content/example.md"),b"Example").unwrap();
+  g.export_backup(&b,&o).unwrap();restore_backup(&b,&d,&o).unwrap();
+  assert_eq!(std::fs::read(d.join("content/example.md")).unwrap(),b"Example");
+  assert!(restore_backup(&b,&d,&o).is_err());assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}

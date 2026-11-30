@@ -65,14 +65,16 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Persistent checkpoint-bound review request (CI 46269231694).
   - [x] Append-only return decision regression and status controls compile (CI 46269777561).
   - [x] Implementation: private no-clobber approval candidate capture with checkpoint binding, dependency bytes and regression tests (verification pending).
-  - [ ] Explicit final approval with complete dependency validation, return to draft and immutable authorised snapshots.
+  - [x] Implementation: explicit no-clobber final approval record and active approved snapshot lookup bound to candidate digest (verification pending).
+  - [ ] Complete dependency closure, return-to-draft lifecycle, approval UI and runtime acceptance.
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
   - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
   - [x] Explicit dependency byte/hash snapshot helper (CI 46269777561).
   - [x] Prototype recursive component discovery and cycle detection (CI 46270273171).
   - [x] Markdown-aware code exclusion regression (CI 46271102375).
   - [x] Implementation: recursive component and image dependency snapshot with deterministic ordering and regression tests (verification pending).
-  - [ ] Complete dependency closure validation and approval metadata.
+  - [x] Implementation: approval actor/time and source/candidate hash binding; discovered dependency change gate (verification pending).
+  - [ ] Complete dependency closure validation and approval regression tests.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
   - [x] Private history browser compiles (CI 46268041689).
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
@@ -112,7 +114,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: private artifact staging, manifest hash checks and staged journal marker (1b7fc49; verification pending).
   - [x] Implementation: read-only interrupted stage inspection and artifact integrity classification (verification pending).
   - [x] Implementation: persistent private abort records, closed-stage guards and verified sealed-stage archive creation (verification pending).
-  - [ ] Authorised staff commit, committed archive lifecycle, archive verification/restore, recovery actions and failure injection tests.
+  - [x] Implementation: publication plan approval identity and output profile validation (verification pending).
+  - [ ] Approved-source rendering provenance, authorised staff commit, committed archive lifecycle, archive verification/restore, recovery actions and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.

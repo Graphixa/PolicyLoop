@@ -33,7 +33,7 @@ export function visualEligibility(body: string): boolean {
       return true;
     }
     if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
-    const item = /^( {0,32})([-*]|\d{1,9}[.)]) ([^\s#].*)$/.exec(raw);
+    const item = /^( {0,32})([-*]|\d{1,9}[.)]) (?:\[[ xX]\] )?([^\s#].*)$/.exec(raw);
     if (item) {
       const column = item[1].length;
       while (listParents.length && listParents[listParents.length - 1].column >= column) listParents.pop();

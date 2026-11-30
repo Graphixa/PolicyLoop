@@ -1,5 +1,6 @@
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
 
 const PolicyStarterKit = StarterKit.extend({
   addExtensions() {
@@ -22,4 +23,4 @@ const PolicyStarterKit = StarterKit.extend({
   },
 });
 
-export const editorExtensions = [PolicyStarterKit, Markdown];
+export const editorExtensions = [PolicyStarterKit, TaskList, TaskItem.configure({nested: true}), Markdown];

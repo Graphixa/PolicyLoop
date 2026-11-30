@@ -23,6 +23,8 @@ pub enum Block {
     List {
         start: Option<u64>,
         items: Vec<Vec<Block>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        checks: Vec<Option<bool>>,
     },
     Code {
         language: Option<String>,
@@ -68,15 +70,16 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
-    let blocks = parse_blocks(&mut parser.into_iter().peekable(), 0)?;
+    let (blocks, _) = parse_blocks(&mut parser.into_iter().peekable(), 0)?;
     Ok(Document { title: title.into(), blocks })
 }
 
 fn parse_blocks<'a>(
     events: &mut std::iter::Peekable<impl Iterator<Item = Event<'a>>>,
     list_depth: usize,
-) -> Result<Vec<Block>, String> {
+) -> Result<(Vec<Block>, Option<bool>), String> {
     let mut blocks = Vec::new();
+    let mut checked = None;
     let mut current: Option<(Option<u8>, Vec<TextRun>)> = None;
     let (mut bold, mut italic, mut strike) = (0, 0, 0);
     while let Some(event) = events.next() {
@@ -94,6 +97,9 @@ fn parse_blocks<'a>(
             current = Some((None, Vec::new()));
         }
         match event {
+            Event::TaskListMarker(value) if list_depth > 0 && checked.is_none() => {
+                checked = Some(value);
+            }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
                 if list_depth == 0 && current.is_none() =>
             {
@@ -119,20 +125,25 @@ fn parse_blocks<'a>(
             }
             Event::Start(Tag::List(start)) if list_depth < 32 && current.is_none() => {
                 let mut items = Vec::new();
+                let mut checks = Vec::new();
                 while matches!(events.peek(), Some(Event::Start(Tag::Item))) {
                     events.next();
-                    let item = parse_blocks(events, list_depth + 1)?;
+                    let (item, checked) = parse_blocks(events, list_depth + 1)?;
                     if !matches!(item.first(), Some(Block::Paragraph { .. })) {
                         return Err("Unsupported empty or non-paragraph list item".into());
                     }
                     items.push(item);
+                    checks.push(checked);
                 }
                 if !matches!(events.next(), Some(Event::End(TagEnd::List(_)))) {
                     return Err("Unexpected list content".into());
                 }
-                blocks.push(Block::List { start, items });
+                if checks.iter().all(Option::is_none) {
+                    checks.clear();
+                }
+                blocks.push(Block::List { start, items, checks });
             }
-            Event::End(TagEnd::Item) if list_depth > 0 => return Ok(blocks),
+            Event::End(TagEnd::Item) if list_depth > 0 => return Ok((blocks, checked)),
             Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, Vec::new())),
             Event::Start(Tag::Heading { level, id, classes, attrs }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
                 current = Some((Some(level as u8), Vec::new()));
@@ -165,7 +176,7 @@ fn parse_blocks<'a>(
         }
     }
     if current.is_some() || list_depth > 0 { return Err("Unclosed block".into()); }
-    Ok(blocks)
+    Ok((blocks, checked))
 }
 
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
@@ -212,14 +223,14 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
     }
     #[test]
     fn preserves_non_default_list_start() {
         let doc = parse("Policy", "3. First\n   - Child\n4. Second").unwrap();
-        assert!(matches!(&doc.blocks[..], [Block::List { start: Some(3), items }]
+        assert!(matches!(&doc.blocks[..], [Block::List { start: Some(3), items, .. }]
             if matches!(&items[0][..], [Block::Paragraph { .. }, Block::List { start: None, .. }])
             && items.len() == 2));
     }

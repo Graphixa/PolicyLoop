@@ -228,6 +228,20 @@
     }]
   },
   {
+    "title": "Task list",
+    "body": "- [x] Record the decision\n- [ ] Publish the outcome",
+    "sameSource": true,
+    "blocks": [{
+      "type": "list",
+      "start": null,
+      "checks": [true, false],
+      "items": [
+        [{ "type": "paragraph", "text": "Record the decision" }],
+        [{ "type": "paragraph", "text": "Publish the outcome" }]
+      ]
+    }]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

@@ -31,7 +31,15 @@
         ..block.rows.flatten(),
       )
     } else if block.type == "list" {
-      let items = block.items.map(item => item.map(render-block).join())
+      let checks = block.at("checks", default: ())
+      let items = block.items.enumerate().map(((index, item)) => {
+        let checked = checks.at(index, default: none)
+        if checked == none { item.map(render-block).join() }
+        else {
+          par((if checked { "[x] " } else { "[ ] " }) + inline(item.first()))
+          item.slice(1).map(render-block).join()
+        }
+      })
       if block.start == none { list(..items) }
       else { enum(start: block.start, ..items) }
     } else {

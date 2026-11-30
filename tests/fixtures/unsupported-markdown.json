@@ -2,7 +2,7 @@
   { "name": "asterisk thematic break", "body": "* * *" },
   { "name": "indented code containing a list marker", "body": "    - Item" },
   { "name": "empty ordered list item", "body": "1." },
-  { "name": "task list", "body": "- [x] Done" },
+  { "name": "task item with unsupported inline link", "body": "- [x] [Policy](/policy.md)" },
   { "name": "inline link", "body": "[Policy](/policy.md)" },
   { "name": "bare link", "body": "Visit www.example.com." },
   { "name": "unused reference", "body": "Policy text\n\n[policy]: /policy.md" },

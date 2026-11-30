@@ -41,7 +41,7 @@ Expose parse, serialise, diagnostics, capability discovery and migration over a 
 ## Phase 0 spike coverage
 
 - Visual editing and the native renderer share verified fixtures for paragraphs, headings and asterisk bold and italic, including nested emphasis, Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
-- The native renderer and visual editor support bullet and numbered lists with paragraph-led items. Shared fixtures cover nested bullets and preserve numbering from 9 to 10 with a nested bullet under item 10. Task markers and empty list items remain outside the spike subset.
+- The native renderer and visual editor support bullet, numbered and task lists with paragraph-led items. Shared fixtures cover nested bullets, numbering from 9 to 10 with a nested bullet under item 10, and both task checkbox states. Empty list items remain outside the visual subset.
 - Double-tilde strikethrough round-trips in the editor and renders in PDF, including when combined with bold in a list item.
 - Single-line, single-backtick code spans and top-level triple-backtick code blocks round-trip in the editor and render as literal text in PDF. The block fixture preserves a language label, indentation, blank lines and markup-like text. The visual gate keeps unclosed fences, tilde fences, indented blocks and fence attributes in source mode.
 - The native adapter rejects recognised unsupported nodes, including images, tables and HTML. It also rejects unused reference definitions and reserved PolicyLoop directives. The table PDF fixture supplies semantic rows directly to the layout.

@@ -203,3 +203,7 @@ The shared fixture verifies a top-level triple-backtick block with a language la
 ## P0-06 numbered-list round trip
 
 The editor now serialises numbered lists from their stored start and indents nested blocks by the actual marker width. The shared fixture starts at 9 and nests a bullet under item 10. Both adapters agree on the tree, and the editor reproduces the fixture Markdown. Empty numbered items and standalone indented code remain gated. The frontend build, 50 frontend tests and seven locked format tests passed.
+
+## P0-06 task-list increment
+
+A shared fixture verifies checked and unchecked items, including exact Markdown on editor re-serialisation. The task extensions were already in the locked dependency tree and are now declared as a direct dependency. Windows Typst output showed both states beside the correct labels. All 52 frontend tests, seven locked format tests and the frontend build passed.

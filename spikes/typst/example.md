@@ -9,6 +9,9 @@
 3. Record the result
 4. Close the request
 
+- [x] Record the decision
+- [ ] Publish the outcome
+
 ```text
 policy_id = DEMO-001
   status = draft

@@ -27,6 +27,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button aria-pressed={emphasis?.strike ?? false} onClick={() => editor.chain().focus().toggleStrike().run()}>Strikethrough</button>
       <button onClick={() => editor.chain().focus().toggleBulletList().run()}>Bullets</button>
       <button onClick={() => editor.chain().focus().toggleOrderedList().run()}>Numbered list</button>
+      <button onClick={() => editor.chain().focus().toggleTaskList().run()}>Task list</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>

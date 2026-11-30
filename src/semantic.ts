@@ -4,7 +4,7 @@ type InlineContent = { text: string; runs?: TextRun[] };
 export type Block =
   | (({ type: 'heading'; level: number } | { type: 'paragraph' }) & InlineContent)
   | { type: 'code'; language: string | null; text: string }
-  | { type: 'list'; start: number | null; items: Block[][] };
+  | { type: 'list'; start: number | null; items: Block[][]; checks?: boolean[] };
 export type SemanticDocument = { title: string; blocks: Block[] };
 type Node = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: {type?: string}[]; content?: Node[] };
 export function toSemantic(title: string, root: Node): SemanticDocument {
@@ -26,18 +26,24 @@ function toBlock(node: Node): Block {
     }).join('');
     return {type:'code', language, text};
   }
-  if (node.type === 'bulletList' || node.type === 'orderedList') {
+  if (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList') {
     const start = node.type === 'orderedList' ? (node.attrs?.start ?? 1) : null;
     if (start !== null && (typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0)) {
       throw new Error('Unsupported list start');
     }
+    const task = node.type === 'taskList';
+    const checks: boolean[] = [];
     const items = (node.content ?? []).map(item => {
-      if (item.type !== 'listItem' || item.content?.[0]?.type !== 'paragraph' || !item.content[0].content?.length) {
+      if (item.type !== (task ? 'taskItem' : 'listItem') || item.content?.[0]?.type !== 'paragraph' || !item.content[0].content?.length) {
         throw new Error('Unsupported empty or non-paragraph list item');
+      }
+      if (task) {
+        if (typeof item.attrs?.checked !== 'boolean') throw new Error('Missing task state');
+        checks.push(item.attrs.checked);
       }
       return item.content.map(toBlock);
     });
-    return {type:'list', start, items};
+    return {type:'list', start, items, ...(task ? {checks} : {})};
   }
   const runs: TextRun[] = (node.content ?? []).map(child => {
     const marks = child.marks ?? [];

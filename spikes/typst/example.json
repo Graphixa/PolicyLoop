@@ -122,6 +122,28 @@
       ]
     },
     {
+      "type": "list",
+      "start": null,
+      "items": [
+        [
+          {
+            "type": "paragraph",
+            "text": "Record the decision"
+          }
+        ],
+        [
+          {
+            "type": "paragraph",
+            "text": "Publish the outcome"
+          }
+        ]
+      ],
+      "checks": [
+        true,
+        false
+      ]
+    },
+    {
       "type": "code",
       "language": "text",
       "text": "policy_id = DEMO-001\n  status = draft"

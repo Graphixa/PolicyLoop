@@ -26,4 +26,7 @@ describe('source preservation', () => {
     expect(visualEligibility(body)).toBe(false);
     expect(joinSource(splitSource(body))).toBe(body);
   });
+  it('keeps empty task items in source mode', () => {
+    expect(visualEligibility('- [x]')).toBe(false);
+  });
 });

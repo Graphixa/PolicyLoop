@@ -123,7 +123,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: HTML provenance records, deterministic approved-source re-render verification and private readiness marker requiring verified archive (verification pending).
   - [x] Implementation: first-time HTML staff commit with readiness revalidation, no-clobber distribution, durable reservation/completion records and read-only staff artifact inspection (verification pending).
   - [x] Implementation: explicit first-time publication resume with conflict rejection and final staff hash verification (verification pending).
-  - [ ] Existing-output replacement, PDF provenance, committed archive lifecycle, archive restore and failure injection tests.
+  - [x] Implementation: private approved PDF staging with source, candidate, generated Typst and executable digest provenance (verification pending).
+  - [ ] Existing-output replacement, mandatory PDF provenance verification and distribution, committed archive lifecycle, archive restore and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.
@@ -137,6 +138,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 ## Phase 5 — automation and migration (0.8)
 
 - [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
+  - [x] Implementation: CLI approved PDF compilation and standalone review-only DOCX conversion (verification pending).
   - [x] Implementation: CLI first-time HTML publication commit, resume and staff inspection (verification pending).
   - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).
   - [x] Implementation: CLI backup, verify-backup and restore commands with round-trip regression (6c256d2; verification pending).

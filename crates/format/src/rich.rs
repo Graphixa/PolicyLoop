@@ -37,11 +37,12 @@ fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(
 enum Kind { Emphasis, Strong, Strike, Link(String,String), Image(String,String) }
 pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
  if body.len()>4*1024*1024{return Err("Document exceeds size limit".into());}
- if !body.lines().any(|l|l.trim_start().starts_with(":::")){return parse_plain(title,body);}
- let mut stack:Vec<Container>=Vec::new();let mut blocks=Vec::new();let mut chunk=String::new();let mut id=0u32;let mut alert_offset=0u32;
- fn flush(title:&str,chunk:&mut String,stack:&[Container],blocks:&mut Vec<RichBlock>,offset:&mut u32)->Result<(),String>{
-  let doc=parse_plain(title,chunk)?;
-  if !doc.footnotes.is_empty(){return Err("Footnotes with directives unsupported".into());}
+ if !body.lines().any(|l|l.trim_start().starts_with(":::")){return parse_plain(title,body,true);}
+ let mut stack:Vec<Container>=Vec::new();let mut blocks=Vec::new();let mut chunk=String::new();let mut id=0u32;let mut alert_offset=0u32;let mut footnotes:Vec<Footnote>=Vec::new();
+ fn flush(title:&str,chunk:&mut String,stack:&[Container],blocks:&mut Vec<RichBlock>,offset:&mut u32,footnotes:&mut Vec<Footnote>)->Result<(),String>{
+  let doc=parse_plain(title,chunk,false)?;
+  if !stack.is_empty()&&!doc.footnotes.is_empty(){return Err("Footnote definitions inside containers unsupported".into());}
+  for note in doc.footnotes{if footnotes.len()>=128||footnotes.iter().any(|f|f.label.eq_ignore_ascii_case(&note.label)){return Err("Invalid or duplicate footnote".into());}footnotes.push(note); }
   let mut max=0;
   for mut block in doc.blocks{if let Some(g)=block.alert_group{max=max.max(g);block.alert_group=Some(g+*offset);}block.containers=stack.to_vec();blocks.push(block);}
   *offset+=max;chunk.clear();Ok(())
@@ -49,7 +50,7 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
  for line in body.lines(){
   if line.trim_start().starts_with(":::"){
    if line!=line.trim(){return Err("Indented directive unsupported".into());}
-   flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset)?;
+   flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset,&mut footnotes)?;
    match line{
     ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().map_or(false,|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
     ":::example"|":::definition"=>{if stack.len()>=8||id>=128{return Err("Container limit".into());}id+=1;stack.push(Container{id,kind:if line==":::example"{ContainerKind::Example}else{ContainerKind::Definition}});},
@@ -57,11 +58,15 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
    }
   }else{chunk.push_str(line);chunk.push('\n');}
  }
- flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset)?;
+ flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset,&mut footnotes)?;
  if !stack.is_empty(){return Err("Unclosed directive".into());}
- Ok(RichDocument{title:title.into(),blocks,footnotes:vec![]})
+ let mut references=std::collections::BTreeSet::new();
+ fn collect(nodes:&[Inline],refs:&mut std::collections::BTreeSet<String>){for node in nodes{match node{Inline::FootnoteReference{label}=>{refs.insert(label.clone());},Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}|Inline::Link{children,..}|Inline::Image{children,..}=>collect(children,refs),_=>{}}}}
+ for block in &blocks{collect(&block.children,&mut references);}
+ if references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label)){return Err("Missing or unused footnote definition".into());}
+ Ok(RichDocument{title:title.into(),blocks,footnotes})
 }
-fn parse_plain(title: &str, body: &str) -> Result<RichDocument,String> {
+fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<RichDocument,String> {
     if body.len()>4*1024*1024 { return Err("Document exceeds size limit".into()); }
     if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
         return Err("Unsupported directive".into());
@@ -127,7 +132,7 @@ fn parse_plain(title: &str, body: &str) -> Result<RichDocument,String> {
         }
     }
     if current.is_some()||alert.is_some()||definition.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
-    if references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label)){return Err("Missing or unused footnote definition".into());}
+    if validate_references&&(references.len()!=footnotes.len()||footnotes.iter().any(|f|!references.contains(&f.label))){return Err("Missing or unused footnote definition".into());}
     Ok(RichDocument{title:title.into(),blocks,footnotes})
 }
 #[cfg(test)]
@@ -292,5 +297,14 @@ mod serialisation_tests{
  }
  #[test]fn malformed_directives_rejected(){
   for body in [":::",":::example",":::example\n:::",":::unknown\nText\n:::"]{assert!(parse("Test",body).is_err());}
+ }
+}
+
+#[cfg(test)]mod container_note_tests{
+ use super::*;
+ #[test]fn external_definition_round_trip(){
+  let doc=parse("Test",":::example\nText[^a].\n:::\n\n[^a]: Detail.").unwrap();
+  assert_eq!(doc.footnotes.len(),1);
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }

@@ -312,6 +312,10 @@ impl crate::locking::WriterGuard{
    Ok(_)=>{if self.inspect_publication_replacement(id)?.iter().any(|s|!matches!(s.state,ReplacementArtifactState::Previous|ReplacementArtifactState::Unchanged)){return Err(io::Error::other("Replacement has changed or missing staff artifacts; restore previous generation before abort"));}},
    Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
   }
+  match fs::symlink_metadata(root.join(format!("{id}.lifecycle.json"))){
+   Ok(_)=>{if self.inspect_lifecycle(id)?.iter().any(|(c,s)|if c.previous_hash.is_none(){s!="absent"}else{s!="previous"&&s!="unchanged"}){return Err(io::Error::other("Lifecycle must be restored before abort"));}},
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+  }
   journal.advance(PublicationStage::Aborted)?;
   let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
@@ -528,7 +532,7 @@ impl crate::locking::WriterGuard{
   let mut journal=self.prepared_publication(id)?;
   if journal.manifest.entries.is_empty(){return Err(io::Error::other("Empty publication"));}
   let root=self.source.join("publications");
-  for suffix in ["aborted","committed","committing","replacement"]{
+  for suffix in ["aborted","committed","committing","replacement","lifecycle"]{
    match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
     Ok(_)=>return Err(io::Error::other("Closed or interrupted publication")),
     Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
@@ -1001,6 +1005,7 @@ impl crate::locking::WriterGuard{
   if ids.len()>1000{return Err(io::Error::other("Publication count limit"));}
   let mut successors=BTreeMap::new();
   for id in &ids{match fs::symlink_metadata(root.join(format!("{id}.replacement.json"))){Ok(_)=>{let r=self.replacement_reservation(id)?;if !ids.contains(&r.previous)||successors.insert(r.previous,id.clone()).is_some(){return Err(io::Error::other("Ambiguous publication lineage"));}},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}}
+  for id in &ids{match fs::symlink_metadata(root.join(format!("{id}.lifecycle.json"))){Ok(_)=>{let r=self.lifecycle_record(id)?;if !ids.contains(&r.previous)||successors.insert(r.previous,id.clone()).is_some(){return Err(io::Error::other("Ambiguous lifecycle lineage"));}},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}}
   for id in &ids{let mut seen=BTreeSet::new();let mut cursor=id;while let Some(next)=successors.get(cursor){if !seen.insert(cursor){return Err(io::Error::other("Publication lineage cycle"));}cursor=next;}}
   let mut names=BTreeSet::new();let mut current=Vec::new();
   for id in ids.iter().filter(|id|!successors.contains_key(*id)){for entry in self.committed_publication(id)?.manifest.entries{if !names.insert(entry.output_name.to_ascii_lowercase()){return Err(io::Error::other("Overlapping current publications"));}}current.push(id.clone());}
@@ -1141,10 +1146,10 @@ impl crate::locking::WriterGuard{
   for (i,item) in fs::read_dir(&root)?.enumerate(){
    if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}
    let item=item?;let name=item.file_name();
-   let Some(id)=name.to_str().and_then(|n|n.strip_suffix(".replacement.json")) else{continue};
+   let Some(id)=name.to_str().and_then(|n|n.strip_suffix(".replacement.json").or_else(||n.strip_suffix(".lifecycle.json"))) else{continue};
    if except==Some(id){continue;}
-   let record=self.replacement_reservation(id)?;
-   if record.previous!=previous{continue;}
+   let prior=if name.to_str().unwrap_or("").ends_with(".lifecycle.json"){self.lifecycle_record(id)?.previous}else{self.replacement_reservation(id)?.previous};
+   if prior!=previous{continue;}
    let mut closed=false;
    for suffix in ["committed","aborted"]{
     match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
@@ -1377,5 +1382,55 @@ impl crate::locking::WriterGuard{
   let states=self.inspect_lifecycle(id)?;
   if states.iter().any(|(c,s)|if c.previous_hash.is_none(){s!="absent"}else{s!="previous"&&s!="unchanged"}){return Err(io::Error::other("Lifecycle staff state changed"));}
   self.abort_publication(id)
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// Apply or restore a reserved lifecycle. Caller must ensure exclusive
+ /// external access; file hashes are rechecked immediately before mutation.
+ pub fn apply_lifecycle(&self,id:&str,rollback:bool,allow_removal:bool,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  let r=self.lifecycle_record(id)?;
+  self.require_current_publication(&r.previous)?;
+  self.reject_pending_replacement(&r.previous,Some(id))?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing","replacement"]{match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e),Ok(_)=>return Err(io::Error::other("Lifecycle closed or incompatible"))}}
+  let target=if rollback{&r.previous}else{&r.next};
+  let other=if rollback{&r.next}else{&r.previous};
+  self.verify_provenance_with_renderer(target,renderer)?;
+  self.verify_stage_archive(target)?;self.verify_stage_archive(other)?;
+  let states=self.inspect_lifecycle(id)?;
+  if states.iter().any(|(c,s)|s=="conflict"||matches!(c.kind,ManifestChangeKind::IdentityConflict|ManifestChangeKind::Downgrade)||(!rollback&&c.kind==ManifestChangeKind::Removed&&(!r.allow_removal||!allow_removal))){return Err(io::Error::other("Lifecycle conflict or removal not authorised"));}
+  let read=|path:&std::path::Path,expected:[u8;32]|->io::Result<Vec<u8>>{
+   let m=fs::symlink_metadata(path)?;if !m.is_file()||m.file_type().is_symlink()||m.len()>64*1024*1024{return Err(io::Error::other("Invalid lifecycle artifact"));}
+   let mut b=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut b)?;
+   let h:[u8;32]=Sha256::digest(&b).into();if b.len()>64*1024*1024||h!=expected{return Err(io::Error::other("Lifecycle artifact changed"));}Ok(b)
+  };
+  // Restore/create desired files before removing obsolete files.
+  for (c,state) in &states{
+   let (wanted,prior)=if rollback{(c.previous_hash,c.next_hash)}else{(c.next_hash,c.previous_hash)};
+   let Some(hash)=wanted else{continue};
+   if state=="unchanged"||state==if rollback{"previous"}else{"next"}{continue;}
+   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+   let data=read(&root.join("archives").join(target).join(&c.output_name),hash)?;
+   let dest=roots.output.join(&c.output_name);let mut staged=tempfile::NamedTempFile::new_in(&roots.output)?;
+   staged.write_all(&data)?;staged.as_file().sync_all()?;
+   if state=="absent"{staged.persist_noclobber(&dest).map_err(|e|e.error)?;}else{read(&dest,prior.ok_or_else(||io::Error::other("Unexpected existing artifact"))?)?;staged.persist(&dest).map_err(|e|e.error)?;}
+  }
+  for (c,state) in &states{
+   let (wanted,prior)=if rollback{(c.previous_hash,c.next_hash)}else{(c.next_hash,c.previous_hash)};
+   if wanted.is_some()||state=="absent"{continue;}
+   let hash=prior.ok_or_else(||io::Error::other("Missing obsolete hash"))?;
+   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+   read(&root.join("archives").join(other).join(&c.output_name),hash)?;
+   let dest=roots.output.join(&c.output_name);read(&dest,hash)?;fs::remove_file(dest)?;
+  }
+  if self.inspect_lifecycle(id)?.iter().any(|(c,s)|{let wanted=if rollback{c.previous_hash}else{c.next_hash};if wanted.is_none(){s!="absent"}else{s!="unchanged"&&s!=if rollback{"previous"}else{"next"}}}){return Err(io::Error::other("Lifecycle verification failed"));}
+  if rollback{return self.abort_publication(id);}
+  let mut j=self.prepared_publication(id)?;j.advance(PublicationStage::Staged)?;j.advance(PublicationStage::Committed)?;
+  let mut staged=tempfile::NamedTempFile::new_in(&root)?;staged.write_all(&serde_json::to_vec(&j).map_err(io::Error::other)?)?;staged.as_file().sync_all()?;
+  staged.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }

@@ -8,7 +8,7 @@ import { CollectionPanel } from './CollectionPanel';
 import { invoke } from '@tauri-apps/api/core';
 type Snapshot = { text: string; hash: number[] };
 type Entry = { path: string; title: string; id: string | null; duplicate_id: boolean };
-export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; disabled: boolean; buffer: string; dirty: boolean }) {
+export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; onBusy: (busy:boolean)=>void; disabled: boolean; buffer: string; dirty: boolean }) {
   const [diagnostics,setDiagnostics]=useState<{path:string;hash:string;items:{field:string;code:string;message:string}[]}|null>(null);
   const [source, setSource] = useState('');
   const [output, setOutput] = useState('');
@@ -20,6 +20,7 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [autosave,setAutosave]=useState(false);
   const [saveBlocked,setSaveBlocked]=useState(false);
   const [external,setExternal]=useState<{path:string;snapshot:Snapshot}|null>(null);
+  const [merged,setMerged]=useState('');
   const running=useRef(false);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
@@ -41,8 +42,8 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [assetReference,setAssetReference]=useState('');
   useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);setAssetReference('');};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
-    if(running.current)return;running.current=true;setBusy(true); setError('');
-    try { await action(); } catch (e) { setError(String(e)); } finally { running.current=false;setBusy(false); }
+    if(running.current)return;running.current=true;onBusy(true);setBusy(true); setError('');
+    try { await action(); } catch (e) { setError(String(e)); } finally { running.current=false;setBusy(false);onBusy(false); }
   }
   const refresh = async () => setEntries(await invoke<Entry[]>('list_documents',{force:true}));
   useEffect(()=>{if(!name || busy || disabled)return;let cancelled=false;let running=false;const timer=window.setInterval(()=>{if(running)return;running=true;void invoke<Entry[]>('list_documents',{force:false}).then(rows=>{if(!cancelled)setEntries(rows);}).catch(e=>{if(!cancelled)setError(String(e));}).finally(()=>{running=false;});},5000);return()=>{cancelled=true;window.clearInterval(timer);};},[name,busy,disabled]);
@@ -94,8 +95,8 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label><input type="checkbox" checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Autosave saved workspace drafts after two seconds of inactivity</label>
       {saveBlocked&&<p role="alert">Automatic saving paused after a failed save. Working text is retained. Inspect the saved file before retrying.</p>}
       <button disabled={busy||disabled||!active||!dirty} onClick={()=>void run(saveWorking)}>Save document</button>
-      <button disabled={busy||disabled||!active} onClick={()=>void run(async()=>{if(!active)return;const snapshot=await invoke<Snapshot>('read_document',{path:active.path});if(snapshot.hash.join(',')!==active.hash.join(',')){setExternal({path:active.path,snapshot});setSaveBlocked(true);}else{setExternal(null);setSaveBlocked(false);}})}>Inspect external edits</button>
-      {external&&external.path===active?.path&&<section><h4>External saved version</h4><p>Working text has not been replaced. Export a draft copy before discarding changes.</p><textarea readOnly value={external.snapshot.text} rows={10}/><button disabled={busy||disabled} onClick={()=>void run(async()=>{if(!window.confirm('Discard working edits and reload the latest saved file?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:external.path});setActive({path:external.path,hash:snapshot.hash});onRead(snapshot.text);setExternal(null);setSaveBlocked(false);})}>Reload latest saved version</button></section>}
+      <button disabled={busy||disabled||!active} onClick={()=>void run(async()=>{if(!active)return;const snapshot=await invoke<Snapshot>('read_document',{path:active.path});if(snapshot.hash.join(',')!==active.hash.join(',')){setExternal({path:active.path,snapshot});setMerged(buffer);setSaveBlocked(true);}else{setExternal(null);setSaveBlocked(false);}})}>Inspect external edits</button>
+      {external&&external.path===active?.path&&<section><h4>External saved version</h4><p>Working text has not been replaced. Export a draft copy before discarding changes.</p><label>Working version<textarea readOnly value={buffer} rows={10}/></label><label>Manually reconciled version<textarea value={merged} disabled={busy||disabled} onChange={e=>setMerged(e.target.value)} rows={10}/></label><button disabled={busy||disabled} onClick={()=>void run(async()=>{if(!window.confirm('Save reconciled text against the inspected external version?'))return;const saved=await invoke<Snapshot>('save_document',{path:external.path,expected:external.snapshot.hash,text:merged});setActive({path:external.path,hash:saved.hash});onRead(saved.text);setExternal(null);setSaveBlocked(false);await refresh();})}>Save reconciled version</button><textarea readOnly value={external.snapshot.text} rows={10}/><button disabled={busy||disabled} onClick={()=>void run(async()=>{if(!window.confirm('Discard working edits and reload the latest saved file?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:external.path});setActive({path:external.path,hash:snapshot.hash});onRead(snapshot.text);setExternal(null);setSaveBlocked(false);})}>Reload latest saved version</button></section>}
       <label>Import raster asset <input type="file" accept=".png,.jpg,.jpeg,.gif" disabled={busy||disabled||!active} onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';if(!file||!active)return;
         const path=active.path;setAssetReference('');

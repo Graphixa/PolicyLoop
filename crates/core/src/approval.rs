@@ -1,0 +1,47 @@
+//! Private approval candidate snapshots. Not publication authorisation.
+use crate::{locking::WriterGuard,dependencies::PinnedDependency,revisions::directory};
+use sha2::{Digest,Sha256};
+use std::{fs,io::{self,Read,Write},path::Path};
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+pub struct ApprovalCandidate{
+ pub schema_version:u32,pub id:String,pub number:u64,pub source_path:String,
+ pub source:String,pub hash:[u8;32],pub approver:String,pub captured_at_unix:u64,
+ pub dependencies:Vec<PinnedDependency>,
+}
+impl WriterGuard{
+ pub fn capture_approval_candidate(&self,path:&Path,number:u64,expected:[u8;32],approver:&str)->io::Result<ApprovalCandidate>{
+  if approver.trim().is_empty()||approver.len()>240||approver.chars().any(char::is_control){return Err(io::Error::other("Invalid approver"));}
+  let current=self.read_document(path)?;
+  if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
+  self.validate_managed_document(path,&current.text,true)?;
+  let id=crate::library::metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
+  let request=self.review_request(&id,number)?.ok_or_else(||io::Error::other("No review request"))?;
+  if request.hash!=expected||self.returned(&id,number)?{return Err(io::Error::other("Review is stale or returned"));}
+  let source_path=format!("content/{}",path.to_str().ok_or_else(||io::Error::other("Invalid source path"))?.replace('\\',"/"));
+  let dependencies=self.discover_dependency_snapshot(&source_path,&current.text)?;
+  let candidate=ApprovalCandidate{schema_version:1,id:id.clone(),number,source_path,source:current.text,hash:expected,approver:approver.into(),captured_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs(),dependencies};
+  let bytes=serde_json::to_vec(&candidate).map_err(io::Error::other)?;
+  if bytes.len()>80*1024*1024{return Err(io::Error::other("Candidate size limit"));}
+  let dir=directory(self,&id,false)?;
+  let mut staged=tempfile::NamedTempFile::new_in(&dir)?;
+  staged.write_all(&bytes)?;staged.as_file().sync_all()?;
+  staged.persist_noclobber(dir.join(format!("{number:020}.candidate"))).map_err(|e|e.error)?;
+  Ok(candidate)
+ }
+ pub fn approval_candidate(&self,id:&str,number:u64)->io::Result<ApprovalCandidate>{
+  let path=directory(self,id,false)?.join(format!("{number:020}.candidate"));
+  let meta=fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid candidate file"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(80*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>80*1024*1024{return Err(io::Error::other("Candidate size limit"));}
+  let candidate:ApprovalCandidate=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  let hash:[u8;32]=Sha256::digest(candidate.source.as_bytes()).into();
+  let request=self.review_request(id,number)?.ok_or_else(||io::Error::other("Missing review"))?;
+  if candidate.schema_version!=1||candidate.id!=id||candidate.number!=number||candidate.hash!=hash||request.hash!=hash{return Err(io::Error::other("Candidate integrity failure"));}
+  for pin in &candidate.dependencies{
+   let hash:[u8;32]=Sha256::digest(&pin.bytes).into();
+   if hash!=pin.hash{return Err(io::Error::other("Dependency integrity failure"));}
+  }
+  Ok(candidate)
+ }
+}

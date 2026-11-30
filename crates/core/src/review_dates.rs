@@ -69,3 +69,13 @@ mod tests {
         assert_eq!(classify(Some("bad"), today), ReviewStatus::Invalid);
     }
 }
+
+impl WriterGuard {
+ /// Working-document reminders only; caller supplies the local reporting date.
+ pub fn review_reminders(&self,today:&str)->io::Result<Vec<ReviewEntry>>{
+  let mut entries=self.review_dashboard(today)?;
+  entries.retain(|e|matches!(e.status,ReviewStatus::Overdue|ReviewStatus::DueToday));
+  entries.sort_by(|a,b|a.review_date.cmp(&b.review_date).then_with(||a.path.cmp(&b.path)));
+  Ok(entries)
+ }
+}

@@ -92,3 +92,46 @@ impl crate::locking::WriterGuard{
   Ok(manifest)
  }
 }
+
+impl BackupManifest{
+ pub fn load(root:&Path)->io::Result<Self>{
+  use std::{fs,io::Read};
+  let m=fs::symlink_metadata(root)?;
+  if !m.is_dir()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid backup root"));}
+  let path=root.join("backup-manifest.json");let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid backup manifest file"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Manifest size limit"));}
+  let manifest:Self=serde_json::from_slice(&bytes).map_err(io::Error::other)?;manifest.validate()?;Ok(manifest)
+ }
+ pub fn verify_complete(&self,root:&Path)->io::Result<()>{
+  use std::fs;
+  self.verify(root)?;
+  let expected:BTreeSet<_>=self.entries.iter().map(|e|e.path.as_str()).collect();
+  fn walk(root:&Path,prefix:&str,expected:&BTreeSet<&str>,count:&mut usize,depth:usize)->io::Result<()>{
+   if depth>32{return Err(io::Error::other("Backup depth limit"));}
+   for entry in fs::read_dir(root.join(prefix))?{
+    let entry=entry?;*count+=1;if *count>20000{return Err(io::Error::other("Backup inventory limit"));}
+    let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid backup filename"))?;
+    let relative=if prefix.is_empty(){name.to_owned()}else{format!("{prefix}/{name}")};
+    let kind=entry.file_type()?;
+    if relative=="backup-manifest.json"&&kind.is_file(){continue;}
+    if kind.is_dir(){
+     if !safe_path(&format!("{relative}/placeholder")){return Err(io::Error::other("Unexpected backup directory"));}
+     walk(root,&relative,expected,count,depth+1)?;
+    }else if !kind.is_file()||!expected.contains(relative.as_str()){return Err(io::Error::other("Unexpected backup entry"));}
+   }
+   Ok(())
+  }
+  walk(root,"",&expected,&mut 0,0)
+ }
+}
+#[cfg(test)]
+mod complete_tests{
+ use super::*;
+ #[test]fn rejects_unlisted_files(){
+  let t=tempfile::tempdir().unwrap();std::fs::write(t.path().join("workspace.yaml"),b"test").unwrap();
+  let m=BackupManifest{schema_version:1,entries:vec![BackupEntry{path:"workspace.yaml".into(),size:4,hash:Sha256::digest(b"test").into()}]};
+  m.verify_complete(t.path()).unwrap();std::fs::write(t.path().join("unexpected"),b"x").unwrap();assert!(m.verify_complete(t.path()).is_err());
+ }
+}

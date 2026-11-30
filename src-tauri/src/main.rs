@@ -3,7 +3,7 @@ use policyloop_core::{workspace::Workspace, locking::WriterGuard, library::Entry
 use std::{path::Path, sync::Mutex};
 #[derive(Default)]
 struct Session(Mutex<Option<ActiveWorkspace>>);
-struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf }
+struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf, conversion:Option<policyloop_core::import::ConversionReview> }
 impl std::ops::Deref for ActiveWorkspace {
  type Target=WriterGuard;
  fn deref(&self)->&WriterGuard { &self.guard }
@@ -12,7 +12,7 @@ impl ActiveWorkspace {
  fn open(workspace:&Workspace)->Result<Self,String>{
   let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
   let cache=policyloop_core::index::LibraryCache::persistent(&workspace.roots.source).map_err(|e|e.to_string())?;
-  Ok(Self{guard,cache,output:workspace.roots.output.clone()})
+  Ok(Self{guard,cache,output:workspace.roots.output.clone(),conversion:None})
  }
 }
 #[tauri::command]
@@ -350,9 +350,34 @@ fn publication_restore_missing(id:String,name:String,renderer:Option<String>,sta
  let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
  g.restore_missing_committed_artifact(&id,&name,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
 }
+#[derive(serde::Serialize)]
+struct ConversionPreview{digest:[u8;32],markdown:String,warnings:Vec<String>,assets:Vec<String>}
+#[tauri::command]
+fn convert_docx_review(bytes:Vec<u8>,executable:String,state:tauri::State<'_,Session>)->Result<ConversionPreview,String>{
+ let mut session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ let active=session.as_mut().ok_or("No open workspace".to_string())?;
+ active.conversion=None;
+ let review=active.guard.convert_docx(&bytes,Path::new(&executable)).map_err(|e|e.to_string())?;
+ let digest=policyloop_core::import::conversion_digest(&review).map_err(|e|e.to_string())?;
+ let preview=ConversionPreview{digest,markdown:review.markdown.clone(),warnings:review.warnings.clone(),assets:review.assets.iter().map(|a|a.path.clone()).collect()};
+ active.conversion=Some(review);Ok(preview)
+}
+#[tauri::command]
+fn accept_docx_review(path:String,expected:[u8;32],metadata:std::collections::BTreeMap<String,String>,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ let mut session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ let active=session.as_mut().ok_or("No open workspace".to_string())?;
+ let review=active.conversion.as_ref().ok_or("No pending conversion".to_string())?;
+ let snapshot=active.guard.accept_conversion_draft(review,expected,Path::new(&path),&metadata).map_err(|e|e.to_string())?;
+ active.conversion=None;Ok(Snapshot::from(snapshot))
+}
+#[tauri::command]
+fn discard_docx_review(state:tauri::State<'_,Session>)->Result<(),String>{
+ let mut session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ session.as_mut().ok_or("No open workspace".to_string())?.conversion=None;Ok(())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

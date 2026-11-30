@@ -211,3 +211,44 @@ mod impact_tests{
   assert!(dependency_changes(&a,&a).unwrap().is_empty());
  }
 }
+
+ /// Expand only captured component bytes. No workspace reads or asset rebasing.
+ /// Images remain unsupported by the current approved renderers.
+ pub fn expand_pinned_components(body:&str,pins:&[PinnedDependency])->io::Result<String>{
+  dependency_changes(pins,pins)?;
+  if pins.iter().any(|p|!p.path.starts_with("components/")||p.bytes.len()>4*1024*1024)||pins.iter().map(|p|p.bytes.len()).sum::<usize>()>16*1024*1024{return Err(io::Error::other("Unsupported pinned dependency"));}
+  fn expand(body:&str,pins:&[PinnedDependency],stack:&mut Vec<String>,used:&mut std::collections::HashSet<String>,out:&mut String)->io::Result<()>{
+   if stack.len()>16||body.len()>4*1024*1024{return Err(io::Error::other("Component expansion limit"));}
+   let ranges:Vec<_>=pulldown_cmark::Parser::new(body).into_offset_iter().filter_map(|(e,r)|if matches!(e,pulldown_cmark::Event::Start(pulldown_cmark::Tag::CodeBlock(_))){Some(r)}else{None}).collect();
+   let mut offset=0;
+   for raw in body.split_inclusive('\n'){
+    let start=offset;offset+=raw.len();let line=raw.trim();
+    if !ranges.iter().any(|r|r.contains(&start))&&line.contains("{{include:"){
+     let path=line.strip_prefix("{{include:").and_then(|s|s.strip_suffix("}}")).ok_or_else(||io::Error::other("Malformed component directive"))?;
+     if !path.starts_with("components/")||!path.ends_with(".md")||!path.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_-.".contains(&b))||path.split('/').any(|p|p.is_empty()||p=="."||p==".."){return Err(io::Error::other("Invalid component path"));}
+     if stack.iter().any(|p|p.eq_ignore_ascii_case(path)){return Err(io::Error::other("Component cycle"));}
+     let pin=pins.iter().find(|p|p.path==path).ok_or_else(||io::Error::other("Missing pinned component"))?;
+     used.insert(path.into());stack.push(path.into());out.push_str("\n\n");
+     expand(std::str::from_utf8(&pin.bytes).map_err(io::Error::other)?,pins,stack,used,out)?;
+     stack.pop();out.push_str("\n\n");
+    }else{out.push_str(raw);}
+    if out.len()>4*1024*1024{return Err(io::Error::other("Expanded source size limit"));}
+   }
+   Ok(())
+  }
+  let mut out=String::new();let mut used=std::collections::HashSet::new();
+  expand(body,pins,&mut Vec::new(),&mut used,&mut out)?;
+  if used.len()!=pins.len(){return Err(io::Error::other("Unused pinned dependency"));}
+  Ok(out)
+ }
+ #[cfg(test)]
+ mod expansion_tests{
+  use super::*;
+  fn pin(path:&str,text:&str)->PinnedDependency{PinnedDependency{path:path.into(),hash:Sha256::digest(text.as_bytes()).into(),bytes:text.as_bytes().to_vec()}}
+  #[test]fn expands_nested_captured_components_and_rejects_missing_or_unused(){
+   let pins=vec![pin("components/a.md","{{include:components/b.md}}"),pin("components/b.md","Captured text")];
+   assert!(expand_pinned_components("{{include:components/a.md}}",&pins).unwrap().contains("Captured text"));
+   assert!(expand_pinned_components("{{include:components/a.md}}",&pins[..1]).is_err());
+   assert!(expand_pinned_components("Plain",&pins).is_err());
+  }
+ }

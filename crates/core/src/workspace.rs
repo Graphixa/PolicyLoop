@@ -113,6 +113,14 @@ impl Workspace {
         let marker = roots.source.join(".policyloop-initialising");
         let reservation = fs::OpenOptions::new().write(true).create_new(true).open(&marker)?;
         reservation.sync_all()?;
+        // Recheck after reservation to detect entries introduced before it.
+        for entry in fs::read_dir(&roots.source)? {
+            if entry?.file_name() != std::ffi::OsStr::new(".policyloop-initialising") {
+                drop(reservation);
+                fs::remove_file(&marker)?;
+                return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Private workspace directory changed during initialisation"));
+            }
+        }
         for directory in ["content", "collections", "themes", "layouts", "components", "assets", "automations", "history", "publications", ".policyloop"] {
             fs::create_dir(roots.source.join(directory))?;
         }

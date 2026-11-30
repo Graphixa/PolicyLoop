@@ -50,3 +50,19 @@ mod tests{
   assert_eq!(g.read_document(path).unwrap().text,source);assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }
+
+impl WriterGuard{
+ /// Compile generated approved Typst source in an isolated temporary directory.
+ /// The explicitly configured executable must be trusted.
+ pub fn compile_approved_pdf(&self,id:&str,number:u64,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
+  let preview=self.preview_approved(id,number,theme)?;
+  let temp=tempfile::tempdir()?;
+  let dir=std::fs::canonicalize(temp.path())?;
+  std::fs::write(dir.join("document.typ"),preview.typst.as_bytes())?;
+  let output=dir.join("document.pdf");
+  let args=vec!["compile".into(),"--root".into(),dir.as_os_str().into(),"--ignore-system-fonts".into(),"document.typ".into(),"document.pdf".into()];
+  let bytes=crate::converter::run(executable,&dir,&args,&output,64*1024*1024)?;
+  if !bytes.starts_with(b"%PDF-"){return Err(io::Error::other("Invalid PDF output"));}
+  Ok(bytes)
+ }
+}

@@ -328,3 +328,38 @@ mod abort_tests{
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Preserve a verified sealed stage privately. This is not a committed publication.
+ pub fn archive_sealed_stage(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  use sha2::{Digest,Sha256};
+  let prepared=self.prepared_publication(id)?;
+  let root=self.source.join("publications");
+  let marker=root.join(format!("{id}.staged.json"));let m=fs::symlink_metadata(&marker)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid staged marker"));}
+  let mut bytes=Vec::new();fs::File::open(marker)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Journal size limit"));}
+  let staged:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  staged.validate()?;
+  if staged.transaction_id!=id||staged.stage!=PublicationStage::Staged||staged.manifest!=prepared.manifest{return Err(io::Error::other("Staged journal mismatch"));}
+  if self.inspect_publication_stage(id)?!=StageInspection::Verified{return Err(io::Error::other("Stage integrity failure"));}
+  let archives=root.join("archives");let m=fs::symlink_metadata(&archives)?;
+  if !m.is_dir()||m.file_type().is_symlink()||!fs::canonicalize(&archives)?.starts_with(&root){return Err(io::Error::other("Invalid archive root"));}
+  let target=archives.join(id);fs::create_dir(&target)?;
+  let pending=target.join(".incomplete");fs::OpenOptions::new().write(true).create_new(true).open(&pending)?.sync_all()?;
+  let source=root.join(format!("{id}.stage"));let mut total=0usize;
+  for entry in &staged.manifest.entries{
+   let path=source.join(&entry.output_name);let m=fs::symlink_metadata(&path)?;
+   if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid staged file"));}
+   let mut data=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut data)?;
+   let hash:[u8;32]=Sha256::digest(&data).into();total+=data.len();
+   if data.len()>64*1024*1024||total>1024*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Archive integrity or size failure"));}
+   let mut file=fs::OpenOptions::new().write(true).create_new(true).open(target.join(&entry.output_name))?;
+   file.write_all(&data)?;file.sync_all()?;
+  }
+  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(target.join("stage-manifest.json"))?;
+  file.write_all(&bytes)?;file.sync_all()?;drop(file);fs::remove_file(pending)?;
+  Ok(())
+ }
+}

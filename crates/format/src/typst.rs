@@ -31,12 +31,12 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
     crate::raster::dimensions(bytes)?;
     let format=match crate::raster::mime(bytes)?{"image/png"=>"png","image/jpeg"=>"jpg","image/gif"=>"gif",_=>return Err("Unsupported image".into())};
-    if !title.is_empty(){return Err("Unsupported PDF image title".into());}
+    if title.len()>1024||title.chars().any(char::is_control){return Err("Invalid PDF image title".into());}
     let mut alt=String::new();for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
     let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
     let sizing=width_percent.map(|w|format!(", width: {w}%")).unwrap_or_default();
     let image=format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt));
-    let image=if let Some(c)=caption{format!("#figure([{image}], caption: text({}))",literal(c))}else{image};
+    let image=if let Some(c)=caption.as_ref().or_else(||if title.is_empty(){None}else{Some(title)}){format!("#figure([{image}], caption: text({}))",literal(c))}else{image};
     if let Some(a)=alignment{let pos=match a{crate::rich::ImageAlignment::Left=>"left",crate::rich::ImageAlignment::Centre=>"center",crate::rich::ImageAlignment::Right=>"right"};format!("#align({pos})[{image}]")}else{image}
    },
   };
@@ -68,12 +68,12 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if common!=containers.len()||common!=block.containers.len(){
    if active_group.is_some(){out.push_str("]\n\n");active_group=None;}
    for _ in common..containers.len(){out.push_str("]\n\n");}
-   for container in &block.containers[common..]{out.push_str(&format!("#block(inset: 8pt, stroke: 0.5pt + rgb({}))[#strong[#text({})]\n\n",literal(theme.container_accent(container.kind)),literal(container.kind.name())));}
+   for container in &block.containers[common..]{out.push_str(&format!("#block(inset: {}pt, stroke: {}pt + rgb({}){})[#strong[#text({})]\n\n",theme.box_style(container.kind.name()).padding_pt.unwrap_or(8),theme.box_style(container.kind.name()).border_pt.map(f32::from).unwrap_or(0.5),literal(theme.container_accent(container.kind)),box_fill(theme,container.kind.name()),literal(container.kind.name())));}
    containers=block.containers.clone();
   }
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("]\n\n");}
-   if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt + rgb({}), inset: 8pt, width: 100%)[#strong[#text({})]\n\n",literal(theme.alert_accent(kind)),literal(kind.label())));}
+   if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: {}pt + rgb({}), inset: {}pt, width: 100%{})[#strong[#text({})]\n\n",theme.box_style(&kind.label().to_ascii_lowercase()).border_pt.map(f32::from).unwrap_or(0.5),literal(theme.alert_accent(kind)),theme.box_style(&kind.label().to_ascii_lowercase()).padding_pt.unwrap_or(8),box_fill(theme,&kind.label().to_ascii_lowercase()),literal(kind.label())));}
    active_group=block.alert_group;
   }
   let content=nodes(&block.children,0,assets,&notes,&mut seen)?;
@@ -107,3 +107,5 @@ mod tests{
   assert!(!source.contains("#heading(level: 2)[Footnotes]"));
  }
 }
+
+fn box_fill(theme:&crate::presentation::Presentation,key:&str)->String{theme.box_style(key).background.map(|bg|format!(", fill: rgb({})",literal(&bg))).unwrap_or_default()}

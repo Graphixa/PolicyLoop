@@ -68,7 +68,7 @@ describe('visual entry safety', () => {
     expect(() => assertVisualEntry(body)).not.toThrow();
   });
   it.each([
-    '**bold**', '- List entry', '[label](https://example.test)', 'Hello &amp; world',
+    '***nested***', '- List entry', '[label](https://example.test)', 'Hello &amp; world',
     'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
   ])('blocks unsupported or normalising source before editing: %s', body => {
     expect(() => assertVisualEntry(body)).toThrow();
@@ -98,4 +98,14 @@ it('retains CRLF convention when visual content changes',()=>{
  const editor=create(body);
  try{editor.commands.insertContent('Updated ');const next=applyVisualBody(editor,body);expect(next).toContain('\r\n');expect(next.replace(/\r\n/g,'')).not.toContain('\n');}
  finally{editor.destroy();}
+});
+
+describe('restricted rich visual editing',()=>{
+ it.each(['**Bold** text.','*Italic* text.','## **Heading**','A **bold** and *italic* example.'])('round trips canonical marks: %s',body=>{
+  expect(()=>assertVisualEntry(body)).not.toThrow();
+  const editor=create(body);try{expect(applyVisualBody(editor,body)).toBe(body);}finally{editor.destroy();}
+ });
+ it('serialises a newly applied bold mark',()=>{
+  const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleBold();expect(assertRoundTrip(editor)).toBe('**Example**');}finally{editor.destroy();}
+ });
 });

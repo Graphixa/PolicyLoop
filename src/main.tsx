@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-import { splitSource, joinSource, visualEligibility } from './format';
+import { splitSource, joinSource, visualEligibility, richVisualEligibility } from './format';
 import './style.css';
 import { applyVisualBody, assertVisualEntry } from './roundtrip';
 import { appendSourceBlock } from './sourceInsert';
@@ -29,17 +29,17 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <div className="toolbar">
       <button onClick={() => editor.chain().focus().setParagraph().run()}>Paragraph</button>
       <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
-      <button disabled title="Bold is not yet supported by the visual round-trip gate">Bold</button>
-      <button disabled title="Italic is not yet supported by the visual round-trip gate">Italic</button>
+      <button onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
+      <button onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
-    <p>Visual mode currently supports plain paragraphs and headings. Use source mode for other formatting.</p>
+    <p>Visual mode supports paragraphs, headings and simple bold and italic spans. Other formatting requires source mode.</p>
     <EditorContent editor={editor}/>
     <div className="toolbar"><button onClick={() => {
       let body: string;
       try { body = applyVisualBody(editor, doc.body); } catch(e) {setError(String(e));return;}
-      if (!visualEligibility(body)) { setError('Unsupported formatting. Remove it or cancel and edit the source.'); return; }
+      if (!richVisualEligibility(body)) { setError('Unsupported formatting. Remove it or cancel and edit the source.'); return; }
       onApply(joinSource({...doc, body}));
     }}>Apply to source</button><button onClick={onCancel}>Cancel visual changes</button></div>
     {error && <p role="alert">{error}</p>}

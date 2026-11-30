@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-import { visualEligibility } from './format';
+import { richVisualEligibility } from './format';
 
 // Check source-to-editor and editor-to-source transitions. ProseMirror parity alone
 // cannot identify source syntax already lost during the initial Markdown parse.
@@ -10,7 +10,7 @@ function create(body: string): Editor {
 }
 
 export function assertVisualEntry(body: string): void {
-  if (!visualEligibility(body))
+  if (!richVisualEligibility(body))
     throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.');
   const editor = create(body);
   try {
@@ -23,7 +23,7 @@ export function assertVisualEntry(body: string): void {
 // Check model fidelity before applying visual changes to the authoritative source.
 export function assertRoundTrip(editor: Editor): string {
   const markdown = editor.getMarkdown();
-  if (!visualEligibility(markdown))
+  if (!richVisualEligibility(markdown))
     throw new Error('Visual edit produced unsupported Markdown. Source remains unchanged.');
   const copy = create(markdown);
   try {

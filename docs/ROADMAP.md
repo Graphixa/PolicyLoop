@@ -60,6 +60,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: failed standalone file imports retain the current workspace save target (verification pending).
   - [x] Implementation: preserve uniform CRLF convention on changed visual bodies, with regression case (verification pending).
   - [x] Implementation: disable unsupported visual mark controls and explain current formatting limits (verification pending; rich mark activation outstanding).
+  - [x] Implementation: restricted canonical strong/emphasis visual entry and editing with round-trip regression cases (verification pending; nested marks and cross-adapter parity outstanding).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: structured source table builder and imported image insertion with description, bounded dimensions, escaping and regression cases (verification pending; in-place visual editing outstanding).

@@ -26,3 +26,11 @@ export function visualEligibility(body: string): boolean {
     && !/^#{1,6} $/.test(line)
     && !/ {2,}$/.test(line));
 }
+
+// Narrow rich subset: canonical asterisk-delimited emphasis and strong spans.
+// Plain-text paste continues to use visualEligibility, not this gate.
+export function richVisualEligibility(body:string):boolean {
+ const plain=body.replace(/(?<!\*)\*\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*\*(?!\*)/gu,'$1')
+  .replace(/(?<!\*)\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*(?!\*)/gu,'$1');
+ return visualEligibility(plain);
+}

@@ -42,7 +42,7 @@ mod tests {
 #[derive(serde::Deserialize)]
 struct SavedRecord { schema_version: u32, path: PathBuf, original: String, replacement_hash: Option<[u8;32]> }
 #[derive(serde::Serialize)]
-pub struct RecoveryReport { pub record: String, pub path: PathBuf, pub status: String }
+pub struct RecoveryReport { pub record: String, pub path: PathBuf, pub status: String, pub replacement_hash: Option<[u8;32]> }
 impl WriterGuard {
     pub fn inspect_recovery(&self) -> io::Result<Vec<RecoveryReport>> {
         use std::io::Read;
@@ -64,7 +64,7 @@ impl WriterGuard {
                 (Ok(_), None) => "LegacyRecord".into(),
                 (Err(_), _) => "Unavailable".into(),
             };
-            reports.push(RecoveryReport { record:entry.file_name().to_string_lossy().into_owned(),path:record.path,status });
+            reports.push(RecoveryReport { record:entry.file_name().to_string_lossy().into_owned(),path:record.path,status,replacement_hash:record.replacement_hash });
         }
         Ok(reports)
     }

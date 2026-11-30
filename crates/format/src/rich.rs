@@ -16,7 +16,11 @@ pub enum Inline {
     SoftBreak,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline> }
+pub struct RichBlock { pub level: Option<u8>, pub children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] pub alert: Option<AlertKind> }
+#[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(rename_all="snake_case")]
+pub enum AlertKind{Note,Tip,Important,Warning,Caution}
+impl AlertKind{pub fn label(self)->&'static str{match self{Self::Note=>"NOTE",Self::Tip=>"TIP",Self::Important=>"IMPORTANT",Self::Warning=>"WARNING",Self::Caution=>"CAUTION"}}}
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct RichDocument { pub title: String, pub blocks: Vec<RichBlock> }
 
@@ -26,10 +30,11 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
         return Err("Unsupported directive".into());
     }
-    let parser=Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES);
+    let parser=Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES|Options::ENABLE_GFM);
     if parser.reference_definitions().iter().next().is_some(){return Err("Unsupported reference definitions".into());}
     let mut blocks=Vec::new();
     let mut current:Option<RichBlock>=None;
+    let mut alert=None;
     let mut stack:Vec<(Kind,Vec<Inline>)>=Vec::new();
     fn append(current:&mut Option<RichBlock>,stack:&mut [(Kind,Vec<Inline>)],node:Inline)->Result<(),String>{
         if let Some((_,children))=stack.last_mut(){children.push(node);}
@@ -38,8 +43,13 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
     }
     for event in parser {
         match event {
-            Event::Start(Tag::Paragraph) if current.is_none()=>current=Some(RichBlock{level:None,children:Vec::new()}),
-            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new()}),
+            Event::Start(Tag::BlockQuote(Some(kind))) if current.is_none()&&alert.is_none()=>{
+                use pulldown_cmark::BlockQuoteKind;
+                alert=Some(match kind{BlockQuoteKind::Note=>AlertKind::Note,BlockQuoteKind::Tip=>AlertKind::Tip,BlockQuoteKind::Important=>AlertKind::Important,BlockQuoteKind::Warning=>AlertKind::Warning,BlockQuoteKind::Caution=>AlertKind::Caution});
+            }
+            Event::End(TagEnd::BlockQuote(Some(_))) if current.is_none()&&alert.is_some()=>{alert=None;}
+            Event::Start(Tag::Paragraph) if current.is_none()=>current=Some(RichBlock{level:None,children:Vec::new(),alert}),
+            Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>blocks.push(current.take().ok_or("Unexpected block end")?),
             Event::Start(tag) if current.is_some()=>{
                 let kind=match tag{
@@ -70,7 +80,7 @@ pub fn parse(title: &str, body: &str) -> Result<RichDocument,String> {
             other=>return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if current.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
+    if current.is_some()||alert.is_some()||!stack.is_empty(){return Err("Unclosed semantic structure".into());}
     Ok(RichDocument{title:title.into(),blocks})
 }
 #[cfg(test)]
@@ -132,6 +142,11 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
     let mut blocks=Vec::new();
     for block in &doc.blocks{
         let body=inline(&block.children,0)?;
+        if let Some(kind)=block.alert{
+            if block.level.is_some(){return Err("Alert heading unsupported".into());}
+            blocks.push(format!("> [!{}]\n{}",kind.label(),body.lines().map(|l|format!("> {l}")).collect::<Vec<_>>().join("\n")));
+            continue;
+        }
         blocks.push(match block.level{
             Some(level @ 1..=6)=>format!("{} {body}","#".repeat(level as usize)),
             Some(_)=>return Err("Invalid heading level".into()),
@@ -155,7 +170,16 @@ mod serialisation_tests{
     }
     #[test]
     fn rejects_unrepresentable_tree(){
-        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![]}]};
+        let doc=RichDocument{title:"Test".into(),blocks:vec![RichBlock{level:Some(7),children:vec![],alert:None}]};
         assert!(serialise(&doc).is_err());
     }
+}
+
+#[cfg(test)]mod alert_tests{
+ use super::*;
+ #[test]fn single_paragraph_alert_round_trip(){
+  let doc=parse("Test","> [!WARNING]\n> **Check** equipment").unwrap();
+  assert_eq!(doc.blocks[0].alert,Some(AlertKind::Warning));
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
 }

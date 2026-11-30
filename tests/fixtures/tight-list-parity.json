@@ -1,0 +1,77 @@
+[
+  {
+    "body": "- Parent\n  - Child\n- Next",
+    "items": [
+      {
+        "group": 1,
+        "start": null,
+        "depth": 0,
+        "text": "Parent"
+      },
+      {
+        "group": 2,
+        "start": null,
+        "depth": 1,
+        "text": "Child"
+      },
+      {
+        "group": 1,
+        "start": null,
+        "depth": 0,
+        "text": "Next"
+      }
+    ]
+  },
+  {
+    "body": "3. First\n   - Child\n4. Next",
+    "items": [
+      {
+        "group": 1,
+        "start": 3,
+        "depth": 0,
+        "text": "First"
+      },
+      {
+        "group": 2,
+        "start": null,
+        "depth": 1,
+        "text": "Child"
+      },
+      {
+        "group": 1,
+        "start": 3,
+        "depth": 0,
+        "text": "Next"
+      }
+    ]
+  },
+  {
+    "body": "- One\n  - Two\n    - Three\n- Four",
+    "items": [
+      {
+        "group": 1,
+        "start": null,
+        "depth": 0,
+        "text": "One"
+      },
+      {
+        "group": 2,
+        "start": null,
+        "depth": 1,
+        "text": "Two"
+      },
+      {
+        "group": 3,
+        "start": null,
+        "depth": 2,
+        "text": "Three"
+      },
+      {
+        "group": 1,
+        "start": null,
+        "depth": 0,
+        "text": "Four"
+      }
+    ]
+  }
+]

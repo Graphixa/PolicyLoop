@@ -431,3 +431,25 @@ fn decode_caption(value:&str)->Result<String,String>{
 #[cfg(test)]mod table_renderer_tests{use super::*;#[test]fn renders_headers_and_alignment(){let d=parse("Test","| Name | Value |\n| :--- | ---: |\n| **A** | B |").unwrap();let html=crate::html::render(&d).unwrap();assert!(html.contains("<th scope=\"col\""));assert!(html.contains("text-align:right"));assert!(html.contains("<strong>A</strong>"));let typst=crate::typst::render(&d).unwrap();assert!(typst.contains("table.header("));assert!(typst.contains("columns: 2"));}}
 
 #[cfg(test)] mod nested_list_tests { use super::*; #[test] fn nested_tight_roundtrip(){let d=parse("Test","- Parent\n  - Child\n- Next").unwrap();assert_eq!(d.blocks[1].list.as_ref().unwrap().depth,1);assert_eq!(parse("Test",&serialise(&d).unwrap()).unwrap(),d);assert!(crate::html::render(&d).unwrap().contains("<li>Parent<ul><li>Child</li></ul></li>"));assert!(crate::typst::render(&d).unwrap().contains("#list("));} }
+
+#[cfg(test)]
+mod shared_tight_list_parity {
+    use super::*;
+    #[test]
+    fn matches_frontend_projection() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/tight-list-parity.json")).unwrap();
+        for fixture in fixtures {
+            let doc = parse("Synthetic", fixture["body"].as_str().unwrap()).unwrap();
+            let items: Vec<_> = doc.blocks.iter().map(|block| {
+                let item = block.list.as_ref().unwrap();
+                let text = match block.children.as_slice() {
+                    [Inline::Text{text}] => text,
+                    _ => panic!("Unexpected list inline structure"),
+                };
+                serde_json::json!({"group":item.group,"start":item.start,"depth":item.depth,"text":text})
+            }).collect();
+            assert_eq!(serde_json::json!(items), fixture["items"]);
+            assert_eq!(parse("Synthetic", &serialise(&doc).unwrap()).unwrap(), doc);
+        }
+    }
+}

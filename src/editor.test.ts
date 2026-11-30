@@ -141,3 +141,16 @@ describe('guarded visual lists', () => {
     finally { editor.destroy(); }
   });
 });
+
+import tightLists from '../tests/fixtures/tight-list-parity.json';
+import { toTightListItems } from './semantic';
+describe('shared tight-list semantic parity', () => {
+  it.each(tightLists)('projects native-compatible list hierarchy: $body', fixture => {
+    const editor = create(fixture.body);
+    try { expect(toTightListItems(editor.getJSON())).toEqual(fixture.items); }
+    finally { editor.destroy(); }
+  });
+  it('rejects complex item content rather than flattening it', () => {
+    expect(() => toTightListItems({type:'doc',content:[{type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'First'}]},{type:'paragraph',content:[{type:'text',text:'Second'}]}]}]}]})).toThrow();
+  });
+});

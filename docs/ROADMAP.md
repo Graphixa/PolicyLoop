@@ -292,3 +292,5 @@ Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/secu
 CrabMark adapter and migration, advanced tables/diagrams if deferred, additional platforms, richer workflow builder, optional cloud API, staff acknowledgements and DOCX export. No multi-user commitment.
 
 - [x] Implementation batch: native tight-list nesting metadata, parser, serialiser and HTML/Typst adapters; regression fixture added. Compilation, renderer execution and frontend parity pending.
+
+- [x] Implementation: shared native/frontend tight-list projection corpus covering mixed list types, non-default numbering and multiple depths. Executable conformance remains pending.

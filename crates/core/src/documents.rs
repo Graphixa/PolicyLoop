@@ -14,6 +14,11 @@ pub struct DocumentSnapshot {
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
+
+fn portable_component(name:&str)->bool{
+ let stem=name.split('.').next().unwrap_or("").to_ascii_uppercase();
+ !name.is_empty()&&!name.contains([':', '\\', '/', '<', '>', '"', '|', '?', '*'])&&!name.chars().any(char::is_control)&&!name.ends_with('.')&&!name.ends_with(' ')&&!matches!(stem.as_str(),"CON"|"PRN"|"AUX"|"NUL"|"CONIN$"|"CONOUT$"|"COM1"|"COM2"|"COM3"|"COM4"|"COM5"|"COM6"|"COM7"|"COM8"|"COM9"|"LPT1"|"LPT2"|"LPT3"|"LPT4"|"LPT5"|"LPT6"|"LPT7"|"LPT8"|"LPT9"|"COM¹"|"COM²"|"COM³"|"LPT¹"|"LPT²"|"LPT³")
+}
 fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
     if relative.extension().and_then(|s| s.to_str()) != Some("md") {
         return Err(invalid("Expected a Markdown document"));
@@ -28,7 +33,7 @@ fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
         let Component::Normal(name) = part else { return Err(invalid("Invalid relative path")); };
         // Reject Windows alternate streams and ambiguous names on every platform.
         let name = name.to_str().ok_or_else(|| invalid("Non-UTF-8 path"))?;
-        if name.contains(':') || name.contains('\\') || name.ends_with('.') || name.ends_with(' ') {
+        if !portable_component(name) {
             return Err(invalid("Ambiguous path component"));
         }
         path.push(name);
@@ -119,7 +124,7 @@ impl WriterGuard {
         while let Some(part) = parts.next() {
             let Component::Normal(name) = part else { return Err(invalid("Invalid relative path")); };
             let name = name.to_str().ok_or_else(|| invalid("Non-UTF-8 path"))?;
-            if name.contains(':') || name.contains('\\') || name.ends_with('.') || name.ends_with(' ') {
+            if !portable_component(name) {
                 return Err(invalid("Ambiguous path component"));
             }
             path.push(name);
@@ -173,7 +178,7 @@ impl WriterGuard {
         }
         let old = document_path(self, from)?;
         let name = to.file_name().and_then(|s|s.to_str()).ok_or_else(||invalid("Invalid destination name"))?;
-        if name.contains([':', '\\', '/', '<', '>', '"', '|', '?', '*']) || name.chars().any(char::is_control) || name.ends_with('.') || name.ends_with(' ') {
+        if !portable_component(name) {
             return Err(invalid("Ambiguous destination name"));
         }
         let new = old.with_file_name(name);
@@ -244,3 +249,5 @@ impl WriterGuard{
   let c=Path::new("c.md");let snap=g.create_document(c,"[Link](sub/a.md)").unwrap();assert!(g.move_unlinked_document(c,Path::new("sub/c.md"),snap.hash).is_err());
  }
 }
+
+#[cfg(test)]mod portable_tests{use super::*;#[test]fn rejects_windows_devices_and_ambiguous_names(){for n in ["CON.md","aux.txt","COM¹.md","a:b.md","bad?.md","trailing."]{assert!(!portable_component(n),"{n}");}assert!(portable_component("Clinical policy.md"));}}

@@ -2,8 +2,8 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview> ..."))?;
+ let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"=>4,"verify-backup"=>2,"automation-plan"=>5,"automation-run"=>7,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="verify-backup"{
   let root=PathBuf::from(&args[1]);let manifest=backup::BackupManifest::load(&root)?;manifest.verify_complete(&root)?;
@@ -30,6 +30,16 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
    let outcome=guard.execute_builtin_automation(id,arg(5)?,trigger,arg(6)?)?;
    if outcome!=RunOutcome::Succeeded{return Err(io::Error::other("Automation failed; inspect private run records"));}
    writeln!(out,"Automation succeeded")?;
+  }
+  return Ok(());
+ }
+ if command=="build-preview"{
+  let theme=args[4].to_str().ok_or_else(||io::Error::other("Invalid theme"))?;
+  let preview=guard.preview_document(&PathBuf::from(&args[3]),theme)?;
+  match args[5].to_str(){
+   Some("html")=>out.write_all(preview.html.as_bytes())?,
+   Some("typst")=>out.write_all(preview.typst.as_bytes())?,
+   _=>return Err(io::Error::other("Unsupported preview format"))
   }
   return Ok(());
  }

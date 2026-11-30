@@ -108,9 +108,11 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
         });
       }}/></label>
       {assetReference&&<label>Imported Markdown reference (copy into source)<input readOnly value={assetReference}/></label>}
-      <label>Rename or move document (existing directory) <input value={renamePath} onChange={e=>setRenamePath(e.target.value)}/></label>
+      <label>Rename or move document (existing directory) <input value={renamePath} onChange={e=>{setRenamePath(e.target.value);setMoveReport('');}}/></label>
+      <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{if(active)setMoveReport(JSON.stringify(await invoke('move_preflight',{from:active.path,to:renamePath,expected:active.hash}),null,2));})}>Inspect move preflight</button>
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
         if(!active||!window.confirm('Rename the saved document? Existing destination files will not be overwritten.'))return;
+        const preflight=await invoke<{blockers:string[]}>('move_preflight',{from:active.path,to:renamePath,expected:active.hash});if(preflight.blockers.length){setMoveReport(JSON.stringify(preflight,null,2));return;}
         const id=crypto.randomUUID();setMoveId(id);setMoveReport('');
         const saved=await invoke<Snapshot>('move_unlinked_document',{id,from:active.path,to:renamePath,expected:active.hash});
         setActive({path:renamePath,hash:saved.hash});setAssetReference('');setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();

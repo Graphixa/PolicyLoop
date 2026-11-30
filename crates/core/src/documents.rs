@@ -232,16 +232,9 @@ impl WriterGuard{
  /// Conservative cross-directory move: reject any Markdown links/images in the
  /// library rather than silently changing relative destinations.
  pub fn move_unlinked_document(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<DocumentSnapshot>{
-  use pulldown_cmark::{Parser,Event,Tag};
-  
   let old=document_path(self,from)?;let snapshot=read(&old)?;
-  if snapshot.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Document changed externally"));}
-  for entry in self.list_documents()?{
-   let text=self.read_document(&entry.path)?.text;
-   if Parser::new(&text).any(|e|matches!(e,Event::Start(Tag::Link{..}|Tag::Image{..})|Event::Html(_)|Event::InlineHtml(_)))||text.contains("{{include:")||text.contains("](")||text.contains("]["){
-    return Err(invalid("Move blocked: library contains references requiring explicit migration"));
-   }
-  }
+  let report=self.move_preflight(from,to,expected)?;
+  if !report.blockers.is_empty(){return Err(invalid(&format!("Move blocked: {}",report.blockers.join("; "))));}
   if from.parent()==to.parent(){return self.rename_document(from,to,expected);}
   self.create_document(to,&snapshot.text)?;
   if document_path(self,from)?!=old||read(&old)?.hash!=expected||self.read_document(to)?.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Move interrupted; inspect both paths"));}
@@ -378,5 +371,50 @@ mod save_fault_tests {
   });
   assert_eq!(result.unwrap_err().kind(),io::ErrorKind::WouldBlock);
   assert_eq!(guard.read_document(path).unwrap().text,"External");
+ }
+}
+
+#[derive(Debug,serde::Serialize)]
+pub struct MovePreflight{pub from:PathBuf,pub to:PathBuf,pub blockers:Vec<String>,pub scanned:usize}
+impl WriterGuard{
+ pub fn move_preflight(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<MovePreflight>{
+  use pulldown_cmark::{Parser,Event,Tag};
+  let mut report=MovePreflight{from:from.into(),to:to.into(),blockers:vec![],scanned:0};
+  let snapshot=self.read_document(from)?;
+  if snapshot.hash!=expected{report.blockers.push("Source changed externally".into());}
+  if from==to{report.blockers.push("Source and destination are identical".into());}
+  match document_path(self,to){
+   Ok(path)=>match fs::symlink_metadata(path){Ok(_)=>report.blockers.push("Destination already exists".into()),Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>report.blockers.push(e.to_string())},
+   Err(e)=>report.blockers.push(format!("Destination: {e}"))
+  }
+  for entry in self.list_documents()?{
+   report.scanned+=1;
+   let text=self.read_document(&entry.path)?.text;
+   let mut unsafe_reference=false;
+   for event in Parser::new(&text){
+    match event{
+     Event::Start(Tag::Link{dest_url,..})=>{
+      let url=dest_url.as_ref();
+      if !(url.starts_with("https://")||url.starts_with("http://")||url.starts_with("mailto:")||url.starts_with('#')){unsafe_reference=true;}
+     },
+     Event::Start(Tag::Image{..})|Event::Html(_)|Event::InlineHtml(_)=>unsafe_reference=true,
+     _=>()
+    }
+   }
+   // Keep the existing conservative fallback for syntax not classified by the parser.
+   if unsafe_reference||text.contains("{{include:")||text.contains("][")||text.contains("]("){
+    report.blockers.push(format!("{}: references require explicit migration",entry.path.display()));
+   }
+  }
+  Ok(report)
+ }
+}
+#[cfg(test)]mod move_preflight_tests{
+ use super::*;
+ #[test]fn reports_collision_and_reference_without_mutation(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let a=Path::new("a.md");let b=Path::new("b.md");let snap=g.create_document(a,"Original").unwrap();g.create_document(b,"[Link](a.md)").unwrap();
+  let report=g.move_preflight(a,b,snap.hash).unwrap();assert!(report.blockers.len()>=2);assert_eq!(g.read_document(a).unwrap().hash,snap.hash);
  }
 }

@@ -123,7 +123,18 @@ impl crate::locking::WriterGuard{
     Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
    }
    fs::OpenOptions::new().write(true).create_new(true).open(reservation)?.sync_all()?;
-   let outcome=if plan.iter().try_for_each(|action|execute(action)).is_ok(){RunOutcome::Succeeded}else{RunOutcome::Failed};
+   let outcome=if plan.iter().enumerate().try_for_each(|(index,action)|->io::Result<()>{
+    let marker=dir.join(format!("action-{index}.done"));
+    let expected=serde_json::to_vec(&(id,key,index,action,&config_hash[..])).map_err(io::Error::other)?;
+    match fs::symlink_metadata(&marker){
+     Ok(m) if m.is_file()&&!m.file_type().is_symlink()&&m.len()==expected.len() as u64=>{if fs::read(&marker)?==expected{return Ok(());}return Err(io::Error::other("Action completion mismatch"));},
+     Ok(_)=>return Err(io::Error::other("Invalid action completion marker")),
+     Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+    }
+    execute(action)?;
+    let mut staged=tempfile::NamedTempFile::new_in(&dir)?;staged.write_all(&expected)?;staged.as_file().sync_all()?;
+    staged.persist_noclobber(marker).map_err(|e|e.error)?;Ok(())
+   }).is_ok(){RunOutcome::Succeeded}else{RunOutcome::Failed};
    let record=RunRecord{schema_version:1,automation_id:id.into(),run_key:key.into(),attempt,outcome};
    let mut file=tempfile::NamedTempFile::new_in(&dir)?;
    file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;

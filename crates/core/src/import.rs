@@ -34,6 +34,7 @@ mod tests{
  /// Convert a copy of the original DOCX for review only.
  pub fn convert_docx(original:&[u8],executable:&Path)->io::Result<ConversionReview>{
   if original.len()>32*1024*1024||!original.starts_with(b"PK\x03\x04"){return Err(io::Error::other("Invalid or oversized DOCX container"));}
+  validate_docx_directory(original)?;
   let temp=tempfile::tempdir()?;let dir=std::fs::canonicalize(temp.path())?;
   let input=dir.join("original.docx");let output=dir.join("converted.md");
   std::fs::write(&input,original)?;
@@ -179,3 +180,31 @@ mod acceptance_tests{
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }
+
+ /// Bounded ZIP central-directory preflight, not XML or decompression validation.
+ pub fn validate_docx_directory(bytes:&[u8])->io::Result<()>{
+  let invalid=||io::Error::other("Invalid DOCX ZIP directory");
+  if bytes.len()<22||bytes.len()>32*1024*1024{return Err(invalid());}
+  let u16at=|p:usize|->io::Result<u16>{Ok(u16::from_le_bytes(bytes.get(p..p+2).ok_or_else(invalid)?.try_into().map_err(|_|invalid())?))};
+  let u32at=|p:usize|->io::Result<u32>{Ok(u32::from_le_bytes(bytes.get(p..p+4).ok_or_else(invalid)?.try_into().map_err(|_|invalid())?))};
+  let end=(bytes.len().saturating_sub(65557)..=bytes.len()-22).rev().find(|&p|bytes.get(p..p+4)==Some(b"PK\x05\x06")&&u16at(p+20).ok().map(|n|p+22+n as usize)==Some(bytes.len())).ok_or_else(invalid)?;
+  let count=u16at(end+10)? as usize;
+  if u16at(end+4)?!=0||u16at(end+6)?!=0||u16at(end+8)? as usize!=count||count==0||count>4096{return Err(invalid());}
+  let mut p=u32at(end+16)? as usize;let size=u32at(end+12)? as usize;
+  if p.checked_add(size)!=Some(end){return Err(invalid());}
+  let mut names=std::collections::BTreeSet::new();let mut total=0u64;
+  for _ in 0..count{
+   if p+46>end||bytes.get(p..p+4)!=Some(b"PK\x01\x02"){return Err(invalid());}
+   let flags=u16at(p+8)?;let method=u16at(p+10)?;
+   if flags&1!=0||!matches!(method,0|8)||u16at(p+34)?!=0{return Err(invalid());}
+   let compressed=u32at(p+20)? as usize;let expanded=u32at(p+24)? as u64;
+   total+=expanded;if total>128*1024*1024||expanded>32*1024*1024||compressed>bytes.len(){return Err(invalid());}
+   let n=u16at(p+28)? as usize;let extra=u16at(p+30)? as usize;let comment=u16at(p+32)? as usize;
+   let next=p+46+n+extra+comment;if next>end{return Err(invalid());}
+   let name=std::str::from_utf8(&bytes[p+46..p+46+n]).map_err(io::Error::other)?;
+   if name.is_empty()||name.contains('\\')||name.contains(':')||name.chars().any(char::is_control)||name.trim_end_matches('/').split('/').any(|x|x.is_empty()||x=="."||x=="..")||!names.insert(name.to_ascii_lowercase()){return Err(invalid());}
+   let local=u32at(p+42)? as usize;if local>=p||bytes.get(local..local+4)!=Some(b"PK\x03\x04"){return Err(invalid());}
+   p=next;
+  }
+  if p!=end||!names.contains("[content_types].xml")||!names.contains("word/document.xml")||!names.contains("_rels/.rels"){return Err(invalid());}Ok(())
+ }

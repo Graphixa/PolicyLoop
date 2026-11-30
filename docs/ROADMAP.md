@@ -324,3 +324,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: immutable private changed-set reservation with removal authorisation flag, manifest binding, union staff hash inspection, unchanged-state cancellation and desktop controls. Execution and cross-transaction exclusion remain outstanding; no staff writes enabled.
 
 - [x] Implementation: changed-set forward/resume and rollback, no-clobber additions/restoration, archive-verified hash-guarded removals, lineage integration, same-predecessor reservation exclusion and abort guards. Cross-profile collision acceptance, directory durability, external race protection and fault-injection verification remain outstanding.
+
+- [x] Implementation: automation per-action completion markers bound to configuration and run identity, interrupted backup export marker and atomic manifest publication, read-only backup classification, bounded DOCX ZIP central-directory preflight. Runtime verification pending; full DOCX XML/decompression validation, decoded image validation, profile migration and remaining phase items outstanding.

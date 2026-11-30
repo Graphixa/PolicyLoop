@@ -62,6 +62,8 @@ impl crate::locking::WriterGuard{
   let target=parent.join(name);let staff=fs::canonicalize(staff_root)?;
   if target.starts_with(&self.source)||target.starts_with(&staff)||self.source.starts_with(&target)||staff.starts_with(&target){return Err(io::Error::other("Backup must be outside workspace roots"));}
   fs::create_dir(&target)?;
+  let marker=target.join(".backup-incomplete");
+  fs::OpenOptions::new().write(true).create_new(true).open(&marker)?.sync_all()?;
   let mut manifest=BackupManifest{schema_version:1,entries:Vec::new()};let mut total=0u64;
   fn copy(source:&Path,target:&Path,relative:&str,m:&mut BackupManifest,total:&mut u64,depth:usize)->io::Result<()>{
    if depth>32||!safe_path(relative){return Err(io::Error::other("Invalid backup path"));}
@@ -87,8 +89,11 @@ impl crate::locking::WriterGuard{
    for entry in fs::read_dir(self.source.join(dir))?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(&self.source,&target,&format!("{dir}/{name}"),&mut manifest,&mut total,1)?;}
   }
   manifest.entries.sort_by(|a,b|a.path.cmp(&b.path));manifest.verify(&target)?;
-  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(target.join("backup-manifest.json"))?;
-  file.write_all(&serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?)?;file.sync_all()?;
+  let mut file=tempfile::NamedTempFile::new_in(&target)?;
+  file.write_all(&serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(target.join("backup-manifest.json")).map_err(|e|e.error)?;
+  fs::remove_file(marker)?;
+  manifest.verify_complete(&target)?;
   Ok(manifest)
  }
 }
@@ -173,4 +178,20 @@ mod restore_tests{
   assert_eq!(std::fs::read(d.join("content/example.md")).unwrap(),b"Example");
   assert!(restore_backup(&b,&d,&o).is_err());assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
+}
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum BackupInspection{Incomplete,Verified,Invalid}
+/// Inspect without changing or deleting a partial export.
+pub fn inspect_backup(root:&Path)->io::Result<BackupInspection>{
+ use std::fs;
+ let m=fs::symlink_metadata(root)?;
+ if !m.is_dir()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid backup root"));}
+ match fs::symlink_metadata(root.join(".backup-incomplete")){
+  Ok(m) if m.is_file()&&!m.file_type().is_symlink()=>return Ok(BackupInspection::Incomplete),
+  Ok(_)=>return Ok(BackupInspection::Invalid),
+  Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+ }
+ Ok(match BackupManifest::load(root).and_then(|m|m.verify_complete(root)){Ok(())=>BackupInspection::Verified,Err(_)=>BackupInspection::Invalid})
 }

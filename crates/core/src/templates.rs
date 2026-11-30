@@ -91,3 +91,19 @@ mod default_tests{
   assert!(g.template_default("../escape").is_err());
  }
 }
+
+impl crate::locking::WriterGuard{
+ pub fn create_default_template_draft(&self,path:&std::path::Path,id:&str,title:&str,collection:&str,fields:&std::collections::BTreeMap<String,String>)->io::Result<crate::documents::DocumentSnapshot>{
+  let template=self.template_default(collection)?.ok_or_else(||io::Error::other("Collection has no template default"))?;
+  self.create_template_draft(path,template,id,title,collection,fields)
+ }
+ /// Replace an existing default only if the caller's expected value still matches.
+ pub fn change_template_default(&self,collection:&str,expected:Template,next:Template)->io::Result<()>{
+  use std::{fs,io::Write};
+  if self.template_default(collection)?.map(Template::key)!=Some(expected.key()){return Err(io::Error::other("Template default changed"));}
+  let dir=self.source.join("collections");let path=dir.join(format!("{collection}.template"));
+  let mut temp=tempfile::NamedTempFile::new_in(&dir)?;temp.write_all(next.key().as_bytes())?;temp.as_file().sync_all()?;
+  if self.template_default(collection)?.map(Template::key)!=Some(expected.key()){return Err(io::Error::other("Template default changed"));}
+  temp.persist(path).map_err(|e|e.error)?;Ok(())
+ }
+}

@@ -133,7 +133,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: private automation configuration creation and retrieval (f2f0f79; verification pending).
   - [x] Implementation: durable attempt reservations, result records, successful-run deduplication and bounded retries with regression tests (verification pending).
   - [x] Implementation: built-in private report dispatch, configuration hash binding, date-specific run identity and no-clobber report reuse with regression test (verification pending).
-  - [ ] CLI/desktop dispatch, full per-action idempotency, interrupted run inspection and runtime acceptance.
+  - [x] Implementation: CLI automation planning/execution and read-only attempt inspection (verification pending).
+  - [ ] Desktop dispatch, CLI inspection, full per-action idempotency, inspection regression tests and runtime acceptance.
 - [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
   - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.

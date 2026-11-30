@@ -12,6 +12,7 @@ fn extension(bytes:&[u8])->io::Result<&'static str>{
 impl WriterGuard{
     pub fn import_asset(&self,bytes:&[u8])->io::Result<PathBuf>{
         if bytes.len()>LIMIT{return Err(io::Error::other("Asset exceeds size limit"));}
+        policyloop_format::raster::dimensions(bytes).map_err(io::Error::other)?;
         let ext=extension(bytes)?;
         let directory=self.source.join("assets");
         let meta=fs::symlink_metadata(&directory)?;
@@ -46,7 +47,7 @@ mod tests{
         fs::create_dir(&source).unwrap();fs::create_dir(&output).unwrap();
         let workspace=crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();
         let guard=WriterGuard::acquire(&workspace).unwrap();
-        let bytes=b"\x89PNG\r\n\x1a\nsynthetic";
+        let bytes=b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01";
         let path=guard.import_asset(bytes).unwrap();
         assert_eq!(guard.import_asset(bytes).unwrap(),path);
         assert_eq!(fs::read(source.join(path)).unwrap(),bytes);

@@ -139,3 +139,42 @@ impl WriterGuard{
   Ok(Some(record))
  }
 }
+
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FinalApproval{
+ pub schema_version:u32,pub id:String,pub number:u64,pub source_hash:[u8;32],
+ pub candidate_hash:[u8;32],pub actor:String,pub approved_at_unix:u64,
+}
+fn candidate_digest(candidate:&ApprovalCandidate)->io::Result<[u8;32]>{
+ Ok(Sha256::digest(serde_json::to_vec(candidate).map_err(io::Error::other)?).into())
+}
+impl WriterGuard{
+ /// Explicit approval of a captured candidate, not permission to publish.
+ pub fn finalise_approval(&self,id:&str,number:u64,expected_candidate:[u8;32],actor:&str)->io::Result<FinalApproval>{
+  let candidate=self.approval_candidate(id,number)?;
+  if actor.trim().is_empty()||actor.len()>240||actor.chars().any(char::is_control)||actor!=candidate.approver{return Err(io::Error::other("Approver identity mismatch"));}
+  if self.returned(id,number)?||self.candidate_withdrawal(id,number)?.is_some()||self.candidate_supersession(id,number)?.is_some(){return Err(io::Error::other("Inactive candidate"));}
+  let digest=candidate_digest(&candidate)?;
+  if digest!=expected_candidate{return Err(io::Error::other("Candidate changed since review"));}
+  // Require the currently discoverable dependency snapshot to match the reviewed bytes.
+  let current=self.discover_dependency_snapshot(&candidate.source_path,&candidate.source)?;
+  if crate::dependencies::dependency_changes(&candidate.dependencies,&current)?.len()!=0{return Err(io::Error::other("Dependencies changed since capture"));}
+  let record=FinalApproval{schema_version:1,id:id.into(),number,source_hash:candidate.hash,candidate_hash:digest,actor:actor.into(),approved_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs()};
+  let dir=directory(self,id,false)?;let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(format!("{number:020}.approved"))).map_err(|e|e.error)?;Ok(record)
+ }
+ pub fn approval_candidate_digest(&self,id:&str,number:u64)->io::Result<[u8;32]>{candidate_digest(&self.approval_candidate(id,number)?)}
+ pub fn approved_snapshot(&self,id:&str,number:u64)->io::Result<(ApprovalCandidate,FinalApproval)>{
+  let candidate=self.approval_candidate(id,number)?;
+  if self.returned(id,number)?||self.candidate_withdrawal(id,number)?.is_some()||self.candidate_supersession(id,number)?.is_some(){return Err(io::Error::other("Inactive approval"));}
+  let path=directory(self,id,false)?.join(format!("{number:020}.approved"));let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid approval record"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  if bytes.len()>65536{return Err(io::Error::other("Approval record size limit"));}
+  let record:FinalApproval=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  if record.schema_version!=1||record.id!=id||record.number!=number||record.source_hash!=candidate.hash||record.candidate_hash!=candidate_digest(&candidate)?||record.actor!=candidate.approver{return Err(io::Error::other("Approval integrity failure"));}
+  Ok((candidate,record))
+ }
+}

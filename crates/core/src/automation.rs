@@ -62,3 +62,58 @@ impl crate::locking::WriterGuard {
   let a=Automation::parse(&yaml)?;if a.id!=id{return Err(io::Error::other("Automation identity mismatch"));}Ok(a)
  }
 }
+
+#[derive(Debug,Serialize,Deserialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum RunOutcome{Succeeded,Failed}
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunRecord{pub schema_version:u32,pub automation_id:String,pub run_key:String,pub attempt:u8,pub outcome:RunOutcome}
+fn run_key_valid(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_')}
+impl crate::locking::WriterGuard{
+ fn run_directory(&self,id:&str,key:&str)->io::Result<std::path::PathBuf>{
+  if !run_key_valid(id)||!run_key_valid(key){return Err(io::Error::other("Invalid run identity"));}
+  let dir=self.automation_dir()?.join(format!("run-{id}--{key}"));
+  // Hash the pair to avoid ambiguous delimiter collisions.
+  use sha2::{Digest,Sha256};
+  let digest=Sha256::digest(serde_json::to_vec(&(id,key)).map_err(io::Error::other)?);
+  let name=digest.iter().map(|b|format!("{b:02x}")).collect::<String>();
+  let dir=dir.with_file_name(format!("run-{name}"));
+  match std::fs::create_dir(&dir){Ok(())=>{},Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(e)}
+  let m=std::fs::symlink_metadata(&dir)?;
+  if !m.is_dir()||m.file_type().is_symlink()||!std::fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid run directory"));}
+  Ok(dir)
+ }
+ /// Execute a bounded, read-only action plan via a caller-supplied executor.
+ /// A durable reservation precedes execution; interrupted attempts require inspection.
+ pub fn execute_automation<F>(&self,id:&str,key:&str,trigger:Trigger,mut execute:F)->io::Result<RunOutcome>
+ where F:FnMut(&Action)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  let a=self.load_automation(id)?;let plan=a.dry_run(trigger)?;
+  if plan.is_empty(){return Err(io::Error::other("Trigger does not match"));}
+  let dir=self.run_directory(id,key)?;
+  for attempt in 0..=a.max_retries{
+   let result=dir.join(format!("{attempt}.json"));let reservation=dir.join(format!("{attempt}.started"));
+   match fs::symlink_metadata(&result){
+    Ok(m)=>{
+     if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid run record"));}
+     let mut bytes=Vec::new();fs::File::open(&result)?.take(65537).read_to_end(&mut bytes)?;
+     if bytes.len()>65536{return Err(io::Error::other("Run record size limit"));}
+     let record:RunRecord=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+     if record.schema_version!=1||record.automation_id!=id||record.run_key!=key||record.attempt!=attempt{return Err(io::Error::other("Run record identity mismatch"));}
+     if record.outcome==RunOutcome::Succeeded{return Ok(RunOutcome::Succeeded);}
+     continue;
+    },
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+   fs::OpenOptions::new().write(true).create_new(true).open(reservation)?.sync_all()?;
+   let outcome=if plan.iter().try_for_each(|action|execute(action)).is_ok(){RunOutcome::Succeeded}else{RunOutcome::Failed};
+   let record=RunRecord{schema_version:1,automation_id:id.into(),run_key:key.into(),attempt,outcome};
+   let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+   file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+   file.persist_noclobber(result).map_err(|e|e.error)?;
+   if record.outcome==RunOutcome::Succeeded{return Ok(RunOutcome::Succeeded);}
+  }
+  Ok(RunOutcome::Failed)
+ }
+}

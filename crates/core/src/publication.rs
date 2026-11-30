@@ -728,6 +728,7 @@ impl crate::locking::WriterGuard{
   for entry in &new.manifest.entries{
    let prior=old.manifest.entries.iter().find(|e|e.output_name==entry.output_name&&e.id==entry.id).ok_or_else(||io::Error::other("Replacement artifact identity mismatch"))?;
    if entry.revision<prior.revision{return Err(io::Error::other("Replacement would downgrade revision"));}
+   if entry.revision==prior.revision{self.validate_unchanged_approved_dependencies(entry)?;}
   }
   if self.inspect_staff_publication(previous)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Existing staff output differs from committed archive"));}
   self.verify_provenance_with_renderer(next,renderer)?;self.verify_stage_archive(next)?;
@@ -833,6 +834,11 @@ impl crate::locking::WriterGuard{
    }
   }
   self.verify_provenance_with_renderer(next,renderer)?;self.verify_stage_archive(next)?;
+  for entry in &journal.manifest.entries{
+   let old=record.previous_manifest.entries.iter().find(|e|e.id==entry.id&&e.output_name==entry.output_name).ok_or_else(||io::Error::other("Replacement identity mismatch"))?;
+   if entry.revision<old.revision{return Err(io::Error::other("Replacement downgrade"));}
+   if entry.revision==old.revision{self.validate_unchanged_approved_dependencies(entry)?;}
+  }
   let states=self.inspect_publication_replacement(next)?;
   if states.iter().any(|s|matches!(s.state,ReplacementArtifactState::Missing|ReplacementArtifactState::Conflicting)){return Err(io::Error::other("Missing or conflicting staff file; manual recovery required"));}
   let read=|path:&std::path::Path,expected:[u8;32]|->io::Result<Vec<u8>>{
@@ -952,5 +958,16 @@ impl crate::locking::WriterGuard{
    entries.push(PublicationEntry{output_hash:Sha256::digest(&bytes).into(),..entry});
   }
   self.prepare_publication(&PublicationJournal{schema_version:1,transaction_id:next.into(),manifest:PublicationManifest{schema_version:1,profile:old.manifest.profile,entries},stage:PublicationStage::Prepared})
+ }
+}
+
+impl crate::locking::WriterGuard{
+ fn validate_unchanged_approved_dependencies(&self,entry:&PublicationEntry)->io::Result<()>{
+  let (candidate,_)=self.approved_snapshot(&entry.id,entry.revision)?;
+  if candidate.hash!=entry.source_hash{return Err(io::Error::other("Approved source mismatch"));}
+  let paths:Vec<String>=candidate.dependencies.iter().map(|p|p.path.clone()).collect();
+  let current=self.pin_dependencies(&paths)?;
+  if !crate::dependencies::dependency_changes(&candidate.dependencies,&current)?.is_empty(){return Err(io::Error::other("Substantive dependency changes require new approval"));}
+  Ok(())
  }
 }

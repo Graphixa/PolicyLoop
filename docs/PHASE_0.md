@@ -215,3 +215,7 @@ The native adapter reads table alignment and inline cell marks. It checks each d
 ## P0-06 visual tables
 
 The editor uses the MIT-licensed Tiptap table package pinned to 3.7.0. The shared aligned-table fixture reproduces Markdown with bold cell text and column alignment. The editor insertion regression also reopens an edited table with empty cells. The comparison ignores only an empty terminal paragraph after a table, which StarterKit adds for cursor access. All 55 frontend tests, eight locked format tests and the frontend build passed. Advanced cell editing remains in P2-03.
+
+## P0-06 relative document links
+
+The shared fixture preserves an inline relative Markdown link with its label and destination. Visual links use plain labels, and the editor disables click navigation while editing. The native adapter rejects empty, parent-relative, titled and absolute destinations for the spike. The generated Windows PDF contained the expected relative URI annotation. All 59 frontend tests, eight locked format tests and the frontend build passed.

@@ -2,6 +2,8 @@
 
 **Synthetic content** for *rendering feasibility* only.
 
+Read [the reference policy](policies/reference.md).
+
 - Review the request
   - Check **details** for `policy_id`
 - Confirm the ~~preliminary~~ final outcome

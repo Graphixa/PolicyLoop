@@ -31,6 +31,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify checked and unchecked task items across the editor, native adapter and PDF.
   - [x] Render Markdown tables through the native adapter and reject rows that would lose data.
   - [x] Verify visual table insertion and aligned Markdown table round trips.
+  - [x] Verify relative document links across the editor, native adapter and PDF annotations.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

@@ -13,6 +13,7 @@
     if run.bold { content = strong(content) }
     if run.italic { content = emph(content) }
     if run.at("strike", default: false) { content = strike(content) }
+    if "link" in run { content = link(run.link, underline(content)) }
     content
   }
 }

@@ -13,6 +13,11 @@ export function joinSource(doc: SourceDocument): string {
   return doc.frontmatter + doc.body;
 }
 
+export function isDocumentLink(path: string): boolean {
+  return path.endsWith('.md') && path.split('/').every(segment =>
+    segment !== '.' && segment !== '..' && /^[A-Za-z0-9._-]+$/.test(segment));
+}
+
 // Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
   let inFence = false;
@@ -59,7 +64,10 @@ export function visualEligibility(body: string): boolean {
       listParents.length = 0;
     }
     const line = item?.[3] ?? raw;
-    const plain = line.replace(/(?<!`)`[^`\s](?:[^`]*[^`\s])?`(?!`)/g, 'x').replace(/~~([^~]+)~~/g, '$1');
+    const plain = line.replace(/(?<!!)\[([^\[\]*~`]+)\]\(([^()]+)\)/g, (match, label: string, path: string) =>
+        isDocumentLink(path) ? label : match)
+      .replace(/(?<!`)`[^`\s](?:[^`]*[^`\s])?`(?!`)/g, 'x')
+      .replace(/~~([^~]+)~~/g, '$1');
     return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(plain)
     && !/www\.|@|:\/\//i.test(line)
     && !/^\s*(?:[-+] |\d+[.)](?: |$)| {4}|---+$)/.test(line)

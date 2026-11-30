@@ -33,6 +33,28 @@
       ]
     },
     {
+      "type": "paragraph",
+      "text": "Read the reference policy.",
+      "runs": [
+        {
+          "text": "Read ",
+          "bold": false,
+          "italic": false
+        },
+        {
+          "text": "the reference policy",
+          "bold": false,
+          "italic": false,
+          "link": "policies/reference.md"
+        },
+        {
+          "text": ".",
+          "bold": false,
+          "italic": false
+        }
+      ]
+    },
+    {
       "type": "list",
       "start": null,
       "items": [

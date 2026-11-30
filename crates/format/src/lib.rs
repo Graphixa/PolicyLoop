@@ -1,4 +1,4 @@
-use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -46,6 +46,8 @@ pub struct TextRun {
     strike: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     code: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<String>,
 }
 
 /// Experimental strict subset. Input is Markdown body, not YAML frontmatter.
@@ -89,6 +91,8 @@ fn parse_blocks<'a>(
     let mut checked = None;
     let mut current: Option<(Option<u8>, Vec<TextRun>)> = in_cell.then(|| (None, Vec::new()));
     let (mut bold, mut italic, mut strike) = (0, 0, 0);
+    let mut link = None;
+    let mut has_link_text = false;
     while let Some((event, _)) = events.next() {
         if list_depth > 0
             && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
@@ -98,12 +102,20 @@ fn parse_blocks<'a>(
             }
         }
         if list_depth > 0 && current.is_none() && matches!(
-            event, Event::Text(_) | Event::Code(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough)
+            event, Event::Text(_) | Event::Code(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. })
         ) {
             // Tight lists omit paragraph events.
             current = Some((None, Vec::new()));
         }
         match event {
+            Event::Start(Tag::Link { link_type: LinkType::Inline, dest_url, title, .. })
+                if current.is_some() && link.is_none() && title.is_empty()
+                    && is_document_link(&dest_url) =>
+            {
+                link = Some(dest_url.into_string());
+                has_link_text = false;
+            }
+            Event::End(TagEnd::Link) if link.is_some() && has_link_text => link = None,
             Event::End(TagEnd::TableCell) if in_cell => {
                 let (_, runs) = current.take().ok_or("Unexpected table cell end")?;
                 return Ok((vec![text_block(None, runs)], None));
@@ -201,11 +213,15 @@ fn parse_blocks<'a>(
                     _ => " ",
                 };
                 let (_, runs) = current.as_mut().ok_or("Text outside block")?;
+                has_link_text |= link.is_some() && !text.is_empty();
                 let (bold, italic, strike) = (bold > 0, italic > 0, strike > 0);
-                if let Some(run) = runs.last_mut().filter(|run| (run.bold, run.italic, run.strike, run.code) == (bold, italic, strike, code)) {
+                if let Some(run) = runs.last_mut().filter(|run| {
+                    (run.bold, run.italic, run.strike, run.code) == (bold, italic, strike, code)
+                        && run.link == link
+                }) {
                     run.text.push_str(text);
                 } else {
-                    runs.push(TextRun { text: text.into(), bold, italic, strike, code });
+                    runs.push(TextRun { text: text.into(), bold, italic, strike, code, link: link.clone() });
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
@@ -237,9 +253,16 @@ fn parse_table_cells(
     Ok(cells)
 }
 
+fn is_document_link(path: &str) -> bool {
+    path.ends_with(".md") && path.split('/').all(|segment| {
+        !segment.is_empty() && segment != "." && segment != ".."
+            && segment.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+    })
+}
+
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
     let text = runs.iter().map(|run| run.text.as_str()).collect();
-    if !runs.iter().any(|run| run.bold || run.italic || run.strike || run.code) {
+    if !runs.iter().any(|run| run.bold || run.italic || run.strike || run.code || run.link.is_some()) {
         runs.clear();
     }
     match level {

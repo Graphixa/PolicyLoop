@@ -259,6 +259,19 @@
     }]
   },
   {
+    "title": "Document link",
+    "body": "Read [the policy](policies/policy.md).",
+    "blocks": [{
+      "type": "paragraph",
+      "text": "Read the policy.",
+      "runs": [
+        { "text": "Read ", "bold": false, "italic": false },
+        { "text": "the policy", "bold": false, "italic": false, "link": "policies/policy.md" },
+        { "text": ".", "bold": false, "italic": false }
+      ]
+    }]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

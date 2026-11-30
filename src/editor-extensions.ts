@@ -69,6 +69,7 @@ const PolicyStarterKit = StarterKit.extend({
 });
 
 export const editorExtensions = [
-  PolicyStarterKit, TaskList, TaskItem.configure({nested: true}),
+  PolicyStarterKit.configure({link: {openOnClick: false, autolink: false, linkOnPaste: false}}),
+  TaskList, TaskItem.configure({nested: true}),
   PolicyTable, PolicyTableHeader, PolicyTableCell, TableRow, Markdown,
 ];

@@ -5,6 +5,7 @@ use std::{collections::BTreeMap,io};
 #[serde(deny_unknown_fields)]
 pub struct ThemeTokens{
  pub brand:Option<String>,pub accent:Option<String>,pub body_size:Option<u16>,pub heading_size:Option<u16>,
+ #[serde(default,skip_serializing_if="BTreeMap::is_empty")] pub alert_accents:BTreeMap<String,String>,
 }
 #[derive(Debug,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
@@ -24,6 +25,7 @@ impl Theme{
    t.body_size.is_some_and(|n|!(8..=24).contains(&n))||t.heading_size.is_some_and(|n|!(10..=48).contains(&n)){
    return Err(io::Error::other("Invalid theme tokens"));
   }
+  for (key,value) in &t.alert_accents{if !matches!(key.as_str(),"note"|"tip"|"important"|"warning"|"caution")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err(io::Error::other("Invalid alert accent"));}}
   Ok(())
  }
 }
@@ -38,6 +40,7 @@ pub fn resolve_theme(name:&str,themes:&BTreeMap<String,Theme>)->io::Result<Theme
   if t.tokens.accent.is_some(){out.accent=t.tokens.accent.clone();}
   if t.tokens.body_size.is_some(){out.body_size=t.tokens.body_size;}
   if t.tokens.heading_size.is_some(){out.heading_size=t.tokens.heading_size;}
+  out.alert_accents.extend(t.tokens.alert_accents.clone());
   Ok(out)
  }
  let out=visit(name,themes,&mut Vec::new())?;
@@ -103,3 +106,5 @@ mod persistence_tests{
   assert_eq!(resolve_theme("base",&g.load_themes().unwrap()).unwrap().body_size,Some(11));
  }
 }
+
+#[cfg(test)]mod alert_inheritance_tests{use super::*;#[test]fn merges_alert_overrides(){let mut themes=BTreeMap::new();themes.insert("base".into(),Theme::parse("schema_version: 1\ntokens:\n  brand: Example\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n  alert_accents:\n    note: '#112233'\n    warning: '#445566'").unwrap());themes.insert("child".into(),Theme::parse("schema_version: 1\nextends: base\ntokens:\n  alert_accents:\n    warning: '#778899'").unwrap());let t=resolve_theme("child",&themes).unwrap();assert_eq!(t.alert_accents["note"],"#112233");assert_eq!(t.alert_accents["warning"],"#778899");}}

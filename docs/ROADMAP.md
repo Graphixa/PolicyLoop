@@ -78,6 +78,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
   - [ ] Document references, editor integration and full conformance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
+  - [x] Implementation: structured required-field, unknown collection and duplicate-ID diagnostics with regression case and CLI (verification pending).
+  - [ ] Desktop metadata form and accessibility acceptance.
 Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
 
 ## Phase 3 — governance (0.3)
@@ -111,7 +113,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Private basic CSV register and IPC (CI 46271102375).
   - [x] Desktop register preview/download compiles (CI 46272911918).
   - [x] Implementation: working-document review-date dashboard and IPC (24145de; verification pending).
-  - [ ] Runtime WebView download acceptance and approved-revision review dates.
+  - [x] Implementation: current committed revision review dashboard from captured approved metadata (verification pending).
+  - [ ] Runtime WebView download acceptance and published dashboard UI.
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 
 ## Phase 4 — publishing and design (0.5)
@@ -136,7 +139,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
   - [x] Implementation: optional persistent collection template defaults and regression tests (f5e0582; verification pending).
   - [x] Implementation: expected-value guarded default editing and automatic template selection with CLI creation (verification pending).
-  - [ ] Custom templates, desktop integration and default editing regression tests.
+  - [x] Implementation: custom template schema, private persistence, explicit managed draft creation and CLI (verification pending).
+  - [ ] Desktop integration, custom default selection and persistence regression tests.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
@@ -159,12 +163,14 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: working-library dependency impact scan with explicit unresolved-document diagnostics (verification pending).
   - [x] Implementation: committed-publication dependency comparison, presentation rebuild validation gate and private HTML rebuild planning (verification pending).
   - [x] Implementation: workspace-wide committed publication enumeration, mixed HTML/PDF rebuild planning and same-revision replacement dependency gate (verification pending).
-  - [ ] Current-publication selection, full dependency closure validation and runtime acceptance.
+  - [x] Implementation: committed replacement lineage selection, cycle/overlap rejection and current impact report (verification pending).
+  - [ ] Full dependency closure validation and runtime acceptance.
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).
   - [x] Implementation: private output profile persistence and case collision regression (verification pending).
-  - [ ] Profile editing, desktop configuration and staff setup guide.
+  - [x] Implementation: guarded unused profile editing and preliminary staff setup guidance (verification pending).
+  - [ ] Existing profile migration, desktop configuration and setup acceptance.
 Gate: approved-only batch rebrand; archived bytes unchanged; failure injection passes.
 
 ## Phase 5 — automation and migration (0.8)
@@ -189,7 +195,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [ ] Desktop dispatch, full per-action idempotency, inspection regression tests and runtime acceptance.
 - [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
-  - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.
+  - [x] Implementation: published revision reminders and CLI (verification pending).
+  - [ ] Regression tests and scheduled execution acceptance.
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
   - [x] Implementation: optional trusted local Pandoc execution on temporary DOCX copy, bounded Markdown output and review-only result (verification pending).
   - [x] Implementation: fixed converter argument planning and bounded conversion review with original hash and regression tests (verification pending).
@@ -211,6 +218,8 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
 - [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
+  - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
+  - [ ] Complete user guide, troubleshooting and release notes.
 - [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.

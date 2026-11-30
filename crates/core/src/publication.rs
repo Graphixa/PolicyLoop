@@ -895,3 +895,22 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Prepare a presentation-only rebuild of a committed HTML artifact set.
+ /// PDF plans require separate deterministic compilation support.
+ pub fn prepare_html_rebuild(&self,previous:&str,next:&str,theme:&str)->io::Result<()>{
+  use sha2::{Digest,Sha256};
+  self.validate_presentation_rebuild(previous)?;
+  let old=self.committed_publication(previous)?;
+  if old.manifest.entries.is_empty()||old.manifest.entries.iter().any(|e|!e.output_name.ends_with(".html")){return Err(io::Error::other("HTML-only rebuild required"));}
+  let mut entries=Vec::new();
+  for entry in old.manifest.entries{
+   let preview=self.preview_approved(&entry.id,entry.revision,theme)?;
+   if preview.source_hash!=entry.source_hash{return Err(io::Error::other("Rebuild source mismatch"));}
+   entries.push(PublicationEntry{output_hash:Sha256::digest(preview.html.as_bytes()).into(),..entry});
+  }
+  let journal=PublicationJournal{schema_version:1,transaction_id:next.into(),manifest:PublicationManifest{schema_version:1,profile:old.manifest.profile,entries},stage:PublicationStage::Prepared};
+  self.prepare_publication(&journal)
+ }
+}

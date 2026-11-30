@@ -49,6 +49,7 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <button disabled={!previous||!id} onClick={()=>action('publication_replacement_reserve',{...args,previous},'Reserve replacement of the previous publication?')}>Reserve replacement</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_inspect',{id})}>Inspect replacement progress</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_execute',args,'Replace or resume staff output? Confirm exclusive access and review the replacement inspection first.')}>Execute or resume replacement</button>
+ <button disabled={!id} onClick={()=>action('publication_replacement_rollback',args,'Restore the previous verified publication and abort this replacement? Exclusive staff-folder access is required. Conflicting or missing files will block restoration.')}>Restore previous publication</button>
  </fieldset>
  {result&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</pre>}
  </details>;

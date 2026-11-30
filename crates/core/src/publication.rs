@@ -308,6 +308,10 @@ impl crate::locking::WriterGuard{
    Ok(_)=>return Err(io::Error::other("Committed publication cannot be aborted")),
    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
   }
+  match fs::symlink_metadata(root.join(format!("{id}.replacement.json"))){
+   Ok(_)=>{if self.inspect_publication_replacement(id)?.iter().any(|s|!matches!(s.state,ReplacementArtifactState::Previous|ReplacementArtifactState::Unchanged)){return Err(io::Error::other("Replacement has changed or missing staff artifacts; restore previous generation before abort"));}},
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)
+  }
   journal.advance(PublicationStage::Aborted)?;
   let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
@@ -1151,5 +1155,45 @@ impl crate::locking::WriterGuard{
    if !closed{return Err(io::Error::other("Another replacement is pending"));}
   }
   Ok(())
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// Restore the previous generation of an uncommitted replacement.
+ /// Requires exclusive staff-folder access, like forward replacement.
+ pub fn rollback_publication_replacement(&self,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  let record=self.replacement_reservation(next)?;
+  self.require_current_publication(&record.previous)?;
+  self.reject_pending_replacement(&record.previous,Some(next))?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing"]{
+   match fs::symlink_metadata(root.join(format!("{next}.{suffix}.json"))){Ok(_)=>return Err(io::Error::other("Replacement closed or incompatible")),Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)}
+  }
+  self.verify_provenance_with_renderer(&record.previous,renderer)?;
+  self.verify_stage_archive(&record.previous)?;
+  let states=self.inspect_publication_replacement(next)?;
+  if states.iter().any(|s|matches!(s.state,ReplacementArtifactState::Conflicting|ReplacementArtifactState::Missing)){return Err(io::Error::other("Missing or conflicting staff artifact; manual recovery required"));}
+  let read=|path:&std::path::Path,expected:[u8;32]|->io::Result<Vec<u8>>{
+   let m=fs::symlink_metadata(path)?;
+   if !m.is_file()||m.file_type().is_symlink()||m.len()>64*1024*1024{return Err(io::Error::other("Invalid rollback artifact"));}
+   let mut bytes=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+   let hash:[u8;32]=Sha256::digest(&bytes).into();
+   if bytes.len()>64*1024*1024||hash!=expected{return Err(io::Error::other("Rollback artifact changed"));}Ok(bytes)
+  };
+  for state in states{
+   if state.state!=ReplacementArtifactState::Next{continue;}
+   let old=record.previous_manifest.entries.iter().find(|e|e.output_name==state.output_name).ok_or_else(||io::Error::other("Missing previous entry"))?;
+   let new=record.next_manifest.entries.iter().find(|e|e.output_name==state.output_name&&e.id==old.id).ok_or_else(||io::Error::other("Missing next entry"))?;
+   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+   let data=read(&root.join("archives").join(&record.previous).join(&old.output_name),old.output_hash)?;
+   let destination=roots.output.join(&old.output_name);
+   let mut staged=tempfile::NamedTempFile::new_in(&roots.output)?;staged.write_all(&data)?;staged.as_file().sync_all()?;
+   read(&destination,new.output_hash)?;
+   staged.persist(destination).map_err(|e|e.error)?;
+  }
+  if self.inspect_staff_publication(&record.previous)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Rollback verification failed"));}
+  self.abort_publication(next)
  }
 }

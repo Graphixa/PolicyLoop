@@ -36,6 +36,7 @@ impl WriterGuard{
    accent:tokens.accent.ok_or_else(||io::Error::other("Missing accent"))?,
    body_size:tokens.body_size.ok_or_else(||io::Error::other("Missing body size"))?,
    heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
+   alert_accents:tokens.alert_accents,
   };
   Ok(Preview{source_hash,html:policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?})
  }

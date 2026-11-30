@@ -177,3 +177,5 @@ P6-02 owns the audit of the actual installer payload. That audit must verify MPL
 ## P0-06 bare GFM autolinks
 
 The native spike previously turned bare GFM links and email addresses into paragraph text. It now returns a diagnostic for possible autolinks, and visual entry keeps them in source mode. The guard intentionally rejects literal uses of the same markers. Regression coverage includes plain domains without an autolink prefix so they remain usable. See the [GFM autolink specification](https://github.github.com/gfm/#autolinks-extension-). The full Phase 0 conformance gate remains open.
+
+The shared unsupported-Markdown corpus adds 19 cases for markup outside the spike profile. The editor tests verify the visual gate and source preservation. The locked Rust format tests verify native rejection. A Windows run of the built CLI confirmed that every case exits with an error and leaves stdout empty, so it emits no partial semantic JSON.

@@ -114,4 +114,15 @@ mod parity {
             assert_eq!(serde_json::to_value(actual).unwrap()["blocks"], fixture["blocks"]);
         }
     }
+
+    #[test]
+    fn rejects_shared_unsupported_corpus() {
+        let fixtures: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../tests/fixtures/unsupported-markdown.json")).unwrap();
+        for fixture in fixtures {
+            let name = fixture["name"].as_str().unwrap();
+            let body = fixture["body"].as_str().unwrap();
+            assert!(parse("Policy", body).is_err(), "Accepted {name}: {body}");
+        }
+    }
 }

@@ -1,0 +1,21 @@
+[
+  { "name": "emphasis", "body": "**bold** and *italic*" },
+  { "name": "nested list", "body": "1. Parent\n   - Child" },
+  { "name": "task list", "body": "- [x] Done" },
+  { "name": "strikethrough", "body": "~~old wording~~" },
+  { "name": "inline link", "body": "[Policy](/policy.md)" },
+  { "name": "bare link", "body": "Visit www.example.com." },
+  { "name": "unused reference", "body": "Policy text\n\n[policy]: /policy.md" },
+  { "name": "image", "body": "![Example](logo.png)" },
+  { "name": "inline code", "body": "Use `code`." },
+  { "name": "indented code", "body": "    code" },
+  { "name": "fenced code", "body": "```text\ncode\n```" },
+  { "name": "table", "body": "| Role | Duty |\n| --- | --- |\n| Staff | Review |" },
+  { "name": "hard break", "body": "First  \nSecond" },
+  { "name": "footnote", "body": "Text[^note]\n\n[^note]: Note" },
+  { "name": "heading attribute", "body": "## Heading {#anchor}" },
+  { "name": "alert", "body": "> [!IMPORTANT]\n> Read the policy." },
+  { "name": "container", "body": "::: warning" },
+  { "name": "shared component", "body": "{{include:components/example.md}}" },
+  { "name": "raw HTML", "body": "<div>Policy text</div>" }
+]

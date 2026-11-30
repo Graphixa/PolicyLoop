@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitSource, joinSource, visualEligibility } from './format';
+import unsupported from '../tests/fixtures/unsupported-markdown.json';
+
 describe('source preservation', () => {
   it('retains unknown metadata and CRLF verbatim', () => {
     const source = '---\r\ntitle: Test\r\ncustom: [one, two]\r\n---\r\n## Purpose\r\n';
@@ -11,9 +13,9 @@ describe('source preservation', () => {
   it('rejects duplicate metadata keys', () => {
     expect(() => splitSource('---\ntitle: A\ntitle: B\n---\n')).toThrow();
   });
-  it('gates unsupported structures', () => {
-    for (const body of ['| A | B |', '::: warning', '<script>', '![x](a.png)', '- item', '**bold**', '    code']) expect(visualEligibility(body), body).toBe(false);
-    expect(visualEligibility('## Purpose\n\nA simple policy.')).toBe(true);
+  it.each(unsupported)('keeps $name in source mode without changing the body', ({ body }) => {
+    expect(visualEligibility(body)).toBe(false);
+    expect(joinSource(splitSource(body))).toBe(body);
   });
   it('keeps bare autolinks in source mode', () => {
     expect(visualEligibility('Visit (WWW.example.com).')).toBe(false);

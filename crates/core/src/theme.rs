@@ -56,3 +56,50 @@ mod tests{
   assert!(Theme::parse("schema_version: 1\ntokens:\n  accent: red").is_err());
  }
 }
+
+fn theme_id(id:&str)->bool{!id.is_empty()&&id.len()<=80&&id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_')}
+impl crate::locking::WriterGuard{
+ fn theme_directory(&self)->io::Result<std::path::PathBuf>{
+  let dir=self.source.join("themes");let meta=std::fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!std::fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid theme directory"));}
+  Ok(dir)
+ }
+ pub fn load_themes(&self)->io::Result<BTreeMap<String,Theme>>{
+  use std::{fs,io::Read};
+  let mut themes=BTreeMap::new();
+  for (i,entry) in fs::read_dir(self.theme_directory()?)?.enumerate(){
+   if i>=256{return Err(io::Error::other("Theme count limit"));}
+   let entry=entry?;let path=entry.path();
+   if path.extension().and_then(|s|s.to_str())!=Some("yaml"){continue;}
+   if !entry.file_type()?.is_file(){return Err(io::Error::other("Invalid theme file"));}
+   let id=path.file_stem().and_then(|s|s.to_str()).filter(|s|theme_id(s)).ok_or_else(||io::Error::other("Invalid theme ID"))?;
+   let mut yaml=String::new();fs::File::open(&path)?.take(65537).read_to_string(&mut yaml)?;
+   themes.insert(id.into(),Theme::parse(&yaml)?);
+  }
+  Ok(themes)
+ }
+ pub fn create_theme(&self,id:&str,theme:Theme)->io::Result<()>{
+  use std::io::Write;
+  if !theme_id(id){return Err(io::Error::other("Invalid theme ID"));}
+  let yaml=serde_yaml::to_string(&theme).map_err(io::Error::other)?;
+  Theme::parse(&yaml)?;
+  let mut themes=self.load_themes()?;
+  if themes.contains_key(id){return Err(io::Error::other("Theme already exists"));}
+  themes.insert(id.into(),theme);resolve_theme(id,&themes)?;
+  let dir=self.theme_directory()?;let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(yaml.as_bytes())?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(format!("{id}.yaml"))).map_err(|e|e.error)?;Ok(())
+ }
+}
+#[cfg(test)]
+mod persistence_tests{
+ use super::*;
+ #[test]fn persists_valid_themes_without_overwriting(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let base=||Theme::parse("schema_version: 1\ntokens:\n  brand: Example\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18").unwrap();
+  g.create_theme("base",base()).unwrap();assert!(g.create_theme("base",base()).is_err());assert!(g.create_theme("../escape",base()).is_err());
+  assert_eq!(resolve_theme("base",&g.load_themes().unwrap()).unwrap().body_size,Some(11));
+ }
+}

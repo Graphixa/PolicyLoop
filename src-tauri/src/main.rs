@@ -260,9 +260,99 @@ fn restore_backup(backup:String,destination:String,staff:String,state:tauri::Sta
  let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;if session.is_some(){return Err("Close the workspace before restoring".into());}
  policyloop_core::backup::restore_backup(Path::new(&backup),Path::new(&destination),Path::new(&staff)).map(|_|()).map_err(|e|e.to_string())
 }
+#[tauri::command]
+fn publication_prepare(id:String,profile:String,theme:String,selection:Vec<policyloop_core::publication::PublicationSelection>,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<policyloop_core::publication::PublicationJournal,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.prepare_selected_publication(&id,&profile,&theme,&selection,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_plan(id:String,state:tauri::State<'_,Session>)->Result<policyloop_core::publication::PublicationJournal,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.prepared_publication(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_stage_html(id:String,name:String,theme:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.stage_approved_html(&id,&name,&theme).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_stage_pdf(id:String,name:String,theme:String,renderer:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.stage_approved_pdf(&id,&name,&theme,Path::new(&renderer)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_seal(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.seal_publication_stage(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_archive(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.archive_sealed_stage(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_ready(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.mark_publication_ready_with_renderer(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_commit(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.commit_new_publication(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_resume(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.resume_new_publication(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_abort(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.abort_publication(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_stage_inspect(id:String,state:tauri::State<'_,Session>)->Result<String,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.inspect_publication_stage(&id).map(|s|format!("{s:?}")).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_staff_inspect(id:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::StaffArtifactInspection>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.inspect_staff_publication(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_rebuild(previous:String,id:String,theme:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.prepare_publication_rebuild(&previous,&id,&theme,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_replacement_check(previous:String,id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.validate_publication_replacement(&previous,&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_replacement_reserve(previous:String,id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.reserve_publication_replacement(&previous,&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_replacement_execute(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.execute_publication_replacement(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_replacement_inspect(id:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::ReplacementInspection>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.inspect_publication_replacement(&id).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn publication_restore_missing(id:String,name:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
+ g.restore_missing_committed_artifact(&id,&name,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+}
 fn main() {
     tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup])
+        .invoke_handler(tauri::generate_handler![open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

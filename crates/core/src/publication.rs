@@ -729,6 +729,8 @@ impl crate::locking::WriterGuard{
  /// No staff writes: the caller must separately implement a recoverable swap.
  pub fn validate_publication_replacement(&self,previous:&str,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   if previous==next{return Err(io::Error::other("Replacement requires distinct transactions"));}
+  self.require_current_publication(previous)?;
+  self.reject_pending_replacement(previous,Some(next))?;
   let old=self.committed_publication(previous)?;
   let new=self.prepared_publication(next)?;
   if old.manifest.profile!=new.manifest.profile||old.manifest.entries.is_empty()||old.manifest.entries.len()!=new.manifest.entries.len(){return Err(io::Error::other("Replacement requires identical profile and artifact set"));}
@@ -809,6 +811,8 @@ impl crate::locking::WriterGuard{
  /// original rendering provenance to verify with the supplied renderer.
  pub fn restore_missing_committed_artifact(&self,id:&str,name:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  self.require_current_publication(id)?;
+  self.reject_pending_replacement(id,None)?;
   let record=self.committed_publication(id)?;
   self.verify_provenance_with_renderer(id,renderer)?;
   let entry=record.manifest.entries.iter().find(|e|e.output_name==name).ok_or_else(||io::Error::other("Artifact not in committed manifest"))?;
@@ -832,6 +836,8 @@ impl crate::locking::WriterGuard{
  pub fn execute_publication_replacement(&self,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
   let record=self.replacement_reservation(next)?;
+  self.require_current_publication(&record.previous)?;
+  self.reject_pending_replacement(&record.previous,Some(next))?;
   let mut journal=self.prepared_publication(next)?;
   let root=self.source.join("publications");
   for suffix in ["aborted","committed","committing"]{
@@ -1101,5 +1107,34 @@ mod publication_acceptance {
    let html=fs::read_to_string(o.join(&entry.output_name)).unwrap();
    assert!(html.contains("Approved content"));assert!(!html.contains("Unpublished draft"));
   }
+ }
+}
+
+impl crate::locking::WriterGuard{
+ fn require_current_publication(&self,id:&str)->io::Result<()>{
+  if !self.current_publications()?.iter().any(|current|current==id){return Err(io::Error::other("Publication is not current"));}
+  Ok(())
+ }
+ fn reject_pending_replacement(&self,previous:&str,except:Option<&str>)->io::Result<()>{
+  use std::fs;
+  let root=self.source.join("publications");
+  for (i,item) in fs::read_dir(&root)?.enumerate(){
+   if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}
+   let item=item?;let name=item.file_name();
+   let Some(id)=name.to_str().and_then(|n|n.strip_suffix(".replacement.json")) else{continue};
+   if except==Some(id){continue;}
+   let record=self.replacement_reservation(id)?;
+   if record.previous!=previous{continue;}
+   let mut closed=false;
+   for suffix in ["committed","aborted"]{
+    match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
+     Ok(m) if m.is_file()&&!m.file_type().is_symlink()=>{closed=true;},
+     Ok(_)=>return Err(io::Error::other("Invalid replacement closure marker")),
+     Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+    }
+   }
+   if !closed{return Err(io::Error::other("Another replacement is pending"));}
+  }
+  Ok(())
  }
 }

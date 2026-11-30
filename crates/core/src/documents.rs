@@ -277,7 +277,9 @@ pub struct MoveRecord{pub from:PathBuf,pub to:PathBuf,pub hash:[u8;32]}
 impl WriterGuard{
  fn move_record_path(&self,id:&str)->io::Result<PathBuf>{
   if id.is_empty()||id.len()>80||!id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'){return Err(invalid("Invalid move ID"));}
-  let dir=self.source.join(".policyloop/journal");let m=fs::symlink_metadata(&dir)?;
+  let dir=self.source.join(".policyloop/moves");
+  match fs::create_dir(&dir){Ok(())=>(),Err(e) if e.kind()==io::ErrorKind::AlreadyExists=>(),Err(e)=>return Err(e)}
+  let m=fs::symlink_metadata(&dir)?;
   if !m.is_dir()||m.file_type().is_symlink()||fs::canonicalize(&dir)?!=dir{return Err(invalid("Invalid journal directory"));}
   Ok(dir.join(format!("move-{id}.move.json")))
  }
@@ -298,5 +300,18 @@ impl WriterGuard{
   let state=|p:&Path|match self.read_document(p){Ok(s) if s.hash==record.hash=>1,Err(e) if e.kind()==io::ErrorKind::NotFound=>0,_=>2};
   let status=match(state(&record.from),state(&record.to)){(1,0)=>"SourceOnly",(0,1)=>"DestinationOnly",(1,1)=>"BothMatching",_=>"Conflict"};
   Ok((record,status.into()))
+ }
+}
+
+#[cfg(test)]mod move_journal_tests{
+ use super::*;
+ #[test]fn records_move_and_preserves_collision(){
+ let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+ let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+ let a=Path::new("a.md");let b=Path::new("b.md");let c=Path::new("c.md");
+ let snap=g.create_document(a,"Original").unwrap();g.create_document(b,"Existing").unwrap();
+ assert!(g.journalled_move("collision",a,b,snap.hash).is_err());assert_eq!(g.inspect_move("collision").unwrap().1,"Conflict");
+ g.journalled_move("success",a,c,snap.hash).unwrap();assert_eq!(g.inspect_move("success").unwrap().1,"DestinationOnly");
+ assert!(g.journalled_move("success",c,a,snap.hash).is_err());
  }
 }

@@ -7,8 +7,17 @@ pub struct Preview{pub source_hash:[u8;32],pub html:String,pub typst:String}
 impl WriterGuard{
  pub fn preview_document(&self,path:&Path,theme:&str)->io::Result<Preview>{
   let snapshot=self.read_document(path)?;
-  let title=crate::library::metadata_field(&snapshot.text,"title").ok_or_else(||io::Error::other("Missing title"))?;
-  let mut lines=snapshot.text.split_inclusive('\n');
+  self.render_snapshot(&snapshot.text,snapshot.hash,theme)
+ }
+ /// Render captured approved bytes, never the working document.
+ pub fn preview_approved(&self,id:&str,number:u64,theme:&str)->io::Result<Preview>{
+  let (candidate,_)=self.approved_snapshot(id,number)?;
+  if !candidate.dependencies.is_empty(){return Err(io::Error::other("Pinned dependency rendering not supported yet"));}
+  self.render_snapshot(&candidate.source,candidate.hash,theme)
+ }
+ fn render_snapshot(&self,source:&str,source_hash:[u8;32],theme:&str)->io::Result<Preview>{
+  let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
+  let mut lines=source.split_inclusive('\n');
   if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
   let mut closed=false;
   for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
@@ -22,7 +31,7 @@ impl WriterGuard{
    body_size:tokens.body_size.ok_or_else(||io::Error::other("Missing body size"))?,
    heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
   };
-  Ok(Preview{source_hash:snapshot.hash,html:policyloop_format::html::render_with_theme(&doc,&settings).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_theme(&doc,&settings).map_err(io::Error::other)?})
+  Ok(Preview{source_hash,html:policyloop_format::html::render_with_theme(&doc,&settings).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_theme(&doc,&settings).map_err(io::Error::other)?})
  }
 }
 #[cfg(test)]

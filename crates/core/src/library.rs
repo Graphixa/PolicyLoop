@@ -61,3 +61,29 @@ mod tests {
         assert_eq!(title("---\ntitle: [invalid]\n---"), None);
     }
 }
+
+#[derive(Debug,serde::Serialize)]
+pub struct DocumentReference{pub id:String,pub path:PathBuf,pub title:String}
+impl WriterGuard{
+ /// Resolve stable identity, not a guessed filename; ambiguous IDs fail closed.
+ pub fn resolve_document_reference(&self,id:&str)->io::Result<DocumentReference>{
+  if id.trim().is_empty()||id.len()>240||id.chars().any(char::is_control){return Err(io::Error::other("Invalid document reference"));}
+  let mut matches=self.list_documents()?.into_iter().filter(|e|e.id.as_deref()==Some(id));
+  let entry=matches.next().ok_or_else(||io::Error::new(io::ErrorKind::NotFound,"Referenced document not found"))?;
+  if entry.duplicate_id||matches.next().is_some(){return Err(io::Error::other("Ambiguous document reference"));}
+  Ok(DocumentReference{id:id.into(),path:entry.path,title:entry.title})
+ }
+}
+#[cfg(test)]mod reference_tests{
+ use super::*;
+ #[test]fn resolves_identity_and_rejects_duplicates(){
+  let temp=tempfile::tempdir().unwrap();let source=temp.path().join("private");let output=temp.path().join("staff");fs::create_dir(&source).unwrap();fs::create_dir(&output).unwrap();
+  let workspace=crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();let guard=WriterGuard::acquire(&workspace).unwrap();
+  let text="---\nid: POL-1\ntitle: Policy\n---\nBody";
+  guard.create_document(Path::new("first.md"),text).unwrap();
+  assert_eq!(guard.resolve_document_reference("POL-1").unwrap().path,Path::new("first.md"));
+  assert!(guard.resolve_document_reference("missing").is_err());
+  guard.create_document(Path::new("second.md"),text).unwrap();
+  assert!(guard.resolve_document_reference("POL-1").is_err());
+ }
+}

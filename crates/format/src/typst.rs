@@ -12,6 +12,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
   let part=match item{
    Inline::Text{text}=>format!("#text({})",literal(text)),
    Inline::Code{text}=>format!("#raw({})",literal(text)),
+   Inline::FootnoteReference{label}=>format!("#super[#text({})]",literal(&format!("[{label}]"))),
    Inline::SoftBreak=>" ".into(),Inline::HardBreak=>"#linebreak()".into(),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let function=match item{Inline::Emphasis{..}=>"emph",Inline::Strong{..}=>"strong",_=>"strike"};
@@ -57,6 +58,14 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
  if active_group.is_some(){out.push_str("]\n");}
+ if !doc.footnotes.is_empty(){
+  out.push_str("\n#heading(level: 2)[Footnotes]\n");
+  for note in &doc.footnotes{
+   out.push_str(&format!("#strong[#text({})] ",literal(&format!("[{}]",note.label))));
+   for block in &note.paragraphs{out.push_str(&nodes(&block.children,0,assets)?);out.push_str("\n\n");}
+   if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
+  }
+ }
  Ok(out)
 }
 #[cfg(test)]

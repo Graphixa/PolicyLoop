@@ -1,8 +1,5 @@
-#import "layout.typ": theme
-#set page(paper: "a4", margin: 24mm,
-  header: align(right, text(fill: rgb(theme.accent), theme.brand)),
-  footer: context align(right, counter(page).display("1")))
-#set text(size: theme.body_size * 1pt)
+#import "layout.typ": page-layout
+#show: page-layout
 = Synthetic table fixture
 #table(
   columns: (1fr, 3fr),

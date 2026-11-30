@@ -124,7 +124,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: first-time HTML staff commit with readiness revalidation, no-clobber distribution, durable reservation/completion records and read-only staff artifact inspection (verification pending).
   - [x] Implementation: explicit first-time publication resume with conflict rejection and final staff hash verification (verification pending).
   - [x] Implementation: private approved PDF staging with source, candidate, generated Typst and executable digest provenance (verification pending).
-  - [ ] Existing-output replacement, mandatory PDF provenance verification and distribution, committed archive lifecycle, archive restore and failure injection tests.
+  - [x] Implementation: mandatory exact PDF rebuild verification with explicit renderer, combined HTML/PDF readiness, first-time commit and resume (verification pending).
+  - [ ] Existing-output replacement, committed archive lifecycle, archive restore, PDF determinism and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.

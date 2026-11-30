@@ -23,6 +23,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
    },
    Inline::Image{destination,title,children}=>{
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
+    crate::raster::dimensions(bytes)?;
     let format=match crate::raster::mime(bytes)?{"image/png"=>"png","image/jpeg"=>"jpg","image/gif"=>"gif",_=>return Err("Unsupported image".into())};
     if !title.is_empty(){return Err("Unsupported PDF image title".into());}
     let mut alt=String::new();for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}

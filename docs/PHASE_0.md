@@ -157,3 +157,13 @@ On Windows, `cargo build --locked --manifest-path src-tauri/Cargo.toml` built th
 After reopening, an external edit was made while the source buffer had unsaved changes. Save reported `Document changed externally`. The external file's SHA-256 hash stayed the same, and the unsaved local edit remained in the buffer. This closes the P0-02 spike baseline. Full visual-format conformance remains in P0-03 and P0-06.
 
 The first Vite run stopped with Windows `EBUSY` while watching a Cargo-generated executable. Excluding Cargo targets and generated Tauri files from Vite's watcher kept the loopback server available during the smoke test.
+
+## P0-03 parser comparison and P0-04 PDF rendering
+
+The parser comparison and renderer decision are in [ADR-009](DECISIONS.md#adr-009-phase-0-parser-and-renderer-paths). The locked headless CLI reproduced both semantic documents from Markdown. On Windows, Typst 0.13.1 compiled the JSON route and the corresponding generated Typst dictionary route with system fonts disabled. Poppler at 95 dpi produced matching PNG SHA-256 hashes for each pair. Both documents were single-page A4. The text fixture was six pages and the semantic table fixture was three pages, all 595.276 × 841.89 points. Visual inspection confirmed local branding, page numbers, repeated table headers and record 100. The table fixture feeds the same renderer through a synthetic semantic tree. Markdown table parsing remains outside the strict adapter subset.
+
+## P0-01 renderer licence evidence and P0-05 offline check
+
+The official Typst 0.13.1 Windows x64 ZIP includes the CLI, Apache-2.0 licence and upstream `NOTICE`. The [Typst lockfile](https://github.com/typst/typst/blob/v0.13.1/Cargo.lock) pins the matching [asset crate](https://crates.io/crates/typst-assets/0.13.1). The downloaded asset crate's SHA-256 matched the lockfile. Its notices identify SIL OFL 1.1 for Libertinus Serif, GUST Font License 1.0 for New Computer Modern and its math family, and Bitstream Vera terms with public-domain changes for DejaVu Sans Mono. The CLI listed exactly these four families with system fonts disabled. Preserve upstream CLI and font notices when packaging and complete the dependency and distribution review for the selected distribution.
+
+The Linux CI smoke test now copies the Typst binary and local inputs to a temporary directory and runs it in a separate network namespace with empty package and cache directories. It checks the generated PDF's embedded font and title. Clean Windows installer validation remains a release milestone.

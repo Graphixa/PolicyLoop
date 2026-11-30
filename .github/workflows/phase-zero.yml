@@ -83,12 +83,15 @@ jobs:
           pdftotext table-pagination.pdf table-pagination.txt
           grep -q 'Record 100' table-pagination.txt
           typst fonts --ignore-system-fonts | grep -Fx 'Libertinus Serif'
-          mkdir -p /tmp/policyloop-offline
-          cp example.typ example.json layout.typ theme.yaml logo.svg /tmp/policyloop-offline/
-          (cd /tmp/policyloop-offline && typst compile --ignore-system-fonts example.typ offline.pdf)
-          pdffonts /tmp/policyloop-offline/offline.pdf | grep -i Libertinus
-          pdftotext /tmp/policyloop-offline/offline.pdf /tmp/offline.txt
-          grep -q 'Example policy' /tmp/offline.txt
+          offline=$(mktemp -d)
+          mkdir "$offline/packages" "$offline/cache"
+          cp "$(command -v typst)" example.typ example.json layout.typ theme.yaml logo.svg "$offline/"
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
+            "$offline/typst" compile --ignore-system-fonts --package-path "$offline/packages" \
+            --package-cache-path "$offline/cache" "$offline/example.typ" "$offline/offline.pdf"
+          pdffonts "$offline/offline.pdf" | grep -i Libertinus
+          pdftotext "$offline/offline.pdf" "$offline/offline.txt"
+          grep -q 'Example policy' "$offline/offline.txt"
           sha256sum example.md second.md example.json second.json > /tmp/source-hashes
           sha256sum example.pdf second.pdf > /tmp/first-pdfs
           sed -i 's/#245b59/#234e83/; s/heading_size: 18/heading_size: 22/' theme.yaml

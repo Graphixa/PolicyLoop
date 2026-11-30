@@ -15,6 +15,13 @@
       heading(level: block.at("level", default: 2), block.text)
     } else if block.type == "paragraph" {
       par(block.text)
+    } else if block.type == "table" {
+      table(
+        columns: block.headers.len(),
+        inset: 6pt,
+        table.header(..block.headers),
+        ..block.rows.flatten(),
+      )
     } else {
       panic("Unsupported spike node: " + block.type)
     }

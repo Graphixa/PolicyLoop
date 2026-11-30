@@ -862,3 +862,36 @@ impl crate::locking::WriterGuard{
   file.persist_noclobber(root.join(format!("{next}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }
+
+#[derive(Debug,Serialize)]
+pub struct ApprovedDependencyImpact{
+ pub document_id:String,pub revision:u64,pub output_name:String,
+ pub changes:Vec<crate::dependencies::DependencyChange>,pub requires_review:bool,pub error:Option<String>,
+}
+impl crate::locking::WriterGuard{
+ /// Compare a committed publication's captured dependencies with current files.
+ /// An unresolved dependency or inactive approval blocks automatic rebuilding.
+ pub fn publication_dependency_impact(&self,id:&str)->io::Result<Vec<ApprovedDependencyImpact>>{
+  let journal=self.committed_publication(id)?;
+  let mut result=Vec::new();
+  for entry in journal.manifest.entries{
+   let comparison=(||->io::Result<Vec<crate::dependencies::DependencyChange>>{
+    let (candidate,_)=self.approved_snapshot(&entry.id,entry.revision)?;
+    if candidate.hash!=entry.source_hash{return Err(io::Error::other("Approved source mismatch"));}
+    let paths:Vec<String>=candidate.dependencies.iter().map(|p|p.path.clone()).collect();
+    let current=self.pin_dependencies(&paths)?;
+    crate::dependencies::dependency_changes(&candidate.dependencies,&current)
+   })();
+   let (changes,error)=match comparison{Ok(changes)=>(changes,None),Err(e)=>(Vec::new(),Some(e.to_string()))};
+   let requires_review=error.is_some()||!changes.is_empty();
+   result.push(ApprovedDependencyImpact{document_id:entry.id,revision:entry.revision,output_name:entry.output_name,changes,requires_review,error});
+  }
+  Ok(result)
+ }
+ /// Presentation-only rebuilds may proceed only when captured substantive
+ /// dependencies remain unchanged. This does not itself authorise publication.
+ pub fn validate_presentation_rebuild(&self,id:&str)->io::Result<()>{
+  if self.publication_dependency_impact(id)?.iter().any(|e|e.requires_review){return Err(io::Error::other("Dependency change or unresolved approval requires review"));}
+  Ok(())
+ }
+}

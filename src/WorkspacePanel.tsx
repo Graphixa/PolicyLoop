@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { PublicationPanel } from './PublicationPanel';
 import { ImportPanel } from './ImportPanel';
 import { GovernancePanel } from './GovernancePanel';
@@ -17,6 +17,10 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [entries, setEntries] = useState<Entry[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [autosave,setAutosave]=useState(false);
+  const [saveBlocked,setSaveBlocked]=useState(false);
+  const [external,setExternal]=useState<{path:string;snapshot:Snapshot}|null>(null);
+  const running=useRef(false);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
   const [reports,setReports]=useState<{record:string;path:string;status:string;replacement_hash:number[]|null}[]>([]);
@@ -33,11 +37,24 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [assetReference,setAssetReference]=useState('');
   useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);setAssetReference('');};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
-    setBusy(true); setError('');
-    try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
+    if(running.current)return;running.current=true;setBusy(true); setError('');
+    try { await action(); } catch (e) { setError(String(e)); } finally { running.current=false;setBusy(false); }
   }
   const refresh = async () => setEntries(await invoke<Entry[]>('list_documents',{force:true}));
   useEffect(()=>{if(!name || busy || disabled)return;let cancelled=false;let running=false;const timer=window.setInterval(()=>{if(running)return;running=true;void invoke<Entry[]>('list_documents',{force:false}).then(rows=>{if(!cancelled)setEntries(rows);}).catch(e=>{if(!cancelled)setError(String(e));}).finally(()=>{running=false;});},5000);return()=>{cancelled=true;window.clearInterval(timer);};},[name,busy,disabled]);
+  useEffect(()=>{setSaveBlocked(false);setExternal(null);},[active?.path,name]);
+  async function saveWorking(){
+    if(!active)return;
+    try{
+      const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});
+      setActive({path:active.path,hash:saved.hash});onSaved(saved.text);setSaveBlocked(false);setExternal(null);await refresh();
+    }catch(e){setSaveBlocked(true);throw e;}
+  }
+  useEffect(()=>{
+    if(!autosave||saveBlocked||external||!active||!dirty||busy||disabled)return;
+    const timer=window.setTimeout(()=>void run(saveWorking),2000);
+    return()=>window.clearTimeout(timer);
+  },[autosave,saveBlocked,external,active,dirty,busy,disabled,buffer]);
   return <section><h2>Workspace library (experimental)</h2>
     {!name ? <><label>Private directory <input value={source} onChange={e=>setSource(e.target.value)}/></label>
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
@@ -70,7 +87,11 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <button disabled={busy||disabled||dirty||!active} onClick={()=>void run(async()=>{if(active)setDiagnostics({path:active.path,hash:active.hash.join(','),items:await invoke('metadata_diagnostics',{path:active.path})});})}>Validate saved metadata</button>
       {!dirty&&diagnostics&&active?.path===diagnostics.path&&active.hash.join(',')===diagnostics.hash&&<section aria-label="Saved metadata diagnostics">{diagnostics.items.length===0?<p role="status">No metadata issues detected.</p>:<ul>{diagnostics.items.map(d=><li key={d.field+':'+d.code}>{d.field}: {d.message}</li>)}</ul>}</section>}
       <p>{active ? 'Editing: '+active.path : 'No workspace document selected'}</p>
-      <button disabled={busy || disabled || !active || !dirty} onClick={()=>void run(async()=>{if(!active)return;const saved=await invoke<Snapshot>('save_document',{path:active.path,expected:active.hash,text:buffer});setActive({path:active.path,hash:saved.hash});onSaved(saved.text);await refresh();})}>Save document</button>
+      <label><input type="checkbox" checked={autosave} onChange={e=>setAutosave(e.target.checked)}/> Autosave saved workspace drafts after two seconds of inactivity</label>
+      {saveBlocked&&<p role="alert">Automatic saving paused after a failed save. Working text is retained. Inspect the saved file before retrying.</p>}
+      <button disabled={busy||disabled||!active||!dirty} onClick={()=>void run(saveWorking)}>Save document</button>
+      <button disabled={busy||disabled||!active} onClick={()=>void run(async()=>{if(!active)return;const snapshot=await invoke<Snapshot>('read_document',{path:active.path});if(snapshot.hash.join(',')!==active.hash.join(',')){setExternal({path:active.path,snapshot});setSaveBlocked(true);}else{setExternal(null);setSaveBlocked(false);}})}>Inspect external edits</button>
+      {external&&external.path===active?.path&&<section><h4>External saved version</h4><p>Working text has not been replaced. Export a draft copy before discarding changes.</p><textarea readOnly value={external.snapshot.text} rows={10}/><button disabled={busy||disabled} onClick={()=>void run(async()=>{if(!window.confirm('Discard working edits and reload the latest saved file?'))return;const snapshot=await invoke<Snapshot>('read_document',{path:external.path});setActive({path:external.path,hash:snapshot.hash});onRead(snapshot.text);setExternal(null);setSaveBlocked(false);})}>Reload latest saved version</button></section>}
       <label>Import raster asset <input type="file" accept=".png,.jpg,.jpeg,.gif" disabled={busy||disabled||!active} onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';if(!file||!active)return;
         const path=active.path;setAssetReference('');

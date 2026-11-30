@@ -43,7 +43,8 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 
 - [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
   - [x] Enforce Rust formatting, warning-free Clippy and strict frontend type/unused-code checks in CI.
-  - [ ] Centralise typed IPC contracts and verify desktop command integration.
+  - [x] Centralise all 19 IPC command argument/result contracts and compile-check every UI caller, including negative type regressions.
+  - [ ] Verify new CI gates on Linux and Windows.
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [ ] Migration and full path safety acceptance.

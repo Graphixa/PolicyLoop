@@ -66,7 +66,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: native Typst footnote source generation, repeated-reference labels and source regression case (verification pending).
   - [x] Implementation: restricted nested example/definition directives, boundary limits, semantic round-trip and HTML/Typst containers (verification pending).
   - [x] Implementation: document-wide footnote validation across directive chunks, external definitions and theme-accent container styling (verification pending).
-  - [ ] Native footnote PDF runtime verification, definitions inside containers, image attributes, independently configurable alert tokens, editor integration and grammar conformance fixtures.
+  - [x] Implementation: restricted percentage image width model, parser, serialisation, HTML/Typst sizing and bounds regression cases (verification pending).
+  - [ ] Native footnote PDF runtime verification, definitions inside containers, image alignment and additional attributes, independently configurable alert tokens, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).

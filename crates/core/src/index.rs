@@ -29,12 +29,24 @@ impl LibraryCache {
  pub fn new(root:&std::path::Path)->rusqlite::Result<Self>{
   Ok(Self{db:Connection::open_in_memory()?,monitor:crate::monitor::Monitor::start(root).ok(),valid:false,last_scan:None})
  }
+ /// Open a disposable on-disk projection. Never trust persisted rows before a fresh scan.
+ pub fn persistent(root:&std::path::Path)->rusqlite::Result<Self>{
+  let cache=root.join(".policyloop/index.sqlite");
+  let safe=std::fs::symlink_metadata(root.join(".policyloop")).is_ok_and(|m|m.is_dir()&&!m.file_type().is_symlink())
+   && match std::fs::symlink_metadata(&cache){Ok(m)=>m.is_file()&&!m.file_type().is_symlink(),Err(e)=>e.kind()==std::io::ErrorKind::NotFound};
+  let db=if safe {Connection::open(&cache).or_else(|_|Connection::open_in_memory())?}else{Connection::open_in_memory()?};
+  Ok(Self{db,monitor:crate::monitor::Monitor::start(&root.join("content")).ok(),valid:false,last_scan:None})
+ }
  pub fn entries(&mut self, guard:&crate::locking::WriterGuard, force:bool)->std::io::Result<Vec<Entry>>{
   let dirty=self.monitor.as_ref().map_or(true,|m|m.take_dirty());
   let expired = self.last_scan.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30));
   if force || dirty || !self.valid || expired {
    self.valid=false;
-   rebuild(&mut self.db,&guard.list_documents()?).map_err(std::io::Error::other)?;
+   let entries=guard.list_documents()?;
+   if rebuild(&mut self.db,&entries).is_err(){
+    self.db=Connection::open_in_memory().map_err(std::io::Error::other)?;
+    rebuild(&mut self.db,&entries).map_err(std::io::Error::other)?;
+   }
    self.valid=true;
    self.last_scan=Some(std::time::Instant::now());
   }

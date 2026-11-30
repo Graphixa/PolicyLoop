@@ -2,8 +2,8 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx|publish-ready-renderer|publish-new-renderer|publish-resume-renderer|publish-replacement-check|publish-replacement-reserve|publish-replacement-execute|publish-replacement-inspect|publish-restore-missing|build-draft-pdf|template-default|template-create|theme-list|publication-impact> ..."))?;
- let count=match command{"validate"|"register"|"theme-list"|"publication-impact"=>3,"template-default"|"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"|"publish-replacement-inspect"=>4,"automation-inspect"|"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"|"publish-replacement-execute"=>5,"publish-replacement-check"|"publish-replacement-reserve"|"publish-restore-missing"=>6,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"|"build-draft-pdf"=>6,"template-create"=>7,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx|publish-ready-renderer|publish-new-renderer|publish-resume-renderer|publish-replacement-check|publish-replacement-reserve|publish-replacement-execute|publish-replacement-inspect|publish-restore-missing|build-draft-pdf|template-default|template-create|theme-list|publication-impact|current-impact|published-reviews|published-reminders|metadata-diagnostics|custom-template-create|custom-draft> ..."))?;
+ let count=match command{"validate"|"register"|"theme-list"|"publication-impact"|"current-impact"=>3,"published-reviews"|"published-reminders"|"metadata-diagnostics"|"template-default"|"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"|"publish-replacement-inspect"=>4,"automation-inspect"|"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"|"publish-replacement-execute"=>5,"publish-replacement-check"|"publish-replacement-reserve"|"publish-restore-missing"=>6,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"|"build-draft-pdf"=>6,"template-create"=>7,"custom-template-create"=>5,"custom-draft"=>8,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="convert-docx"{
   use std::io::Read;
@@ -23,6 +23,20 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
  }
  let workspace=Workspace::open(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]))?;
  let guard=WriterGuard::acquire(&workspace)?;
+ if matches!(command,"current-impact"|"published-reviews"|"published-reminders"|"metadata-diagnostics"){
+  match command{
+   "current-impact"=>serde_json::to_writer_pretty(&mut *out,&guard.current_publication_impact()?),
+   "published-reviews"=>serde_json::to_writer_pretty(&mut *out,&guard.published_review_dashboard(args[3].to_str().ok_or_else(||io::Error::other("Invalid date"))?)?),
+   "published-reminders"=>serde_json::to_writer_pretty(&mut *out,&guard.published_review_reminders(args[3].to_str().ok_or_else(||io::Error::other("Invalid date"))?)?),
+   _=>serde_json::to_writer_pretty(&mut *out,&guard.document_metadata_diagnostics(&PathBuf::from(&args[3]))?)
+  }.map_err(io::Error::other)?;writeln!(out)?;return Ok(());
+ }
+ if command=="custom-template-create"{
+  use std::io::Read;let mut bytes=Vec::new();std::fs::File::open(PathBuf::from(&args[4]))?.take(2*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>2*1024*1024{return Err(io::Error::other("Template size limit"));}
+  let template=serde_json::from_slice(&bytes).map_err(io::Error::other)?;guard.create_custom_template(args[3].to_str().ok_or_else(||io::Error::other("Invalid template ID"))?,&template)?;writeln!(out,"Template created")?;return Ok(());
+ }
+ if command=="custom-draft"{let arg=|i:usize|args[i].to_str().ok_or_else(||io::Error::other("Invalid draft argument"));guard.create_custom_draft(&PathBuf::from(&args[3]),arg(4)?,arg(5)?,arg(6)?,arg(7)?,&Default::default())?;writeln!(out,"Draft created")?;return Ok(());}
  if command=="theme-list"{serde_json::to_writer_pretty(&mut *out,&guard.load_themes()?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());}
  if command=="publication-impact"{serde_json::to_writer_pretty(&mut *out,&guard.workspace_publication_impact()?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());}
  if command=="template-default"{let collection=args[3].to_str().ok_or_else(||io::Error::other("Invalid collection"))?;writeln!(out,"{}",guard.template_default(collection)?.map(|t|t.key()).unwrap_or("none"))?;return Ok(());}

@@ -18,6 +18,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 
 - [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
+  - [x] Implementation: Explicit schema-1 migration planning boundary and unsupported-version regression cases; no cross-version migration exists. (verification pending).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [x] Implementation: recheck private root after exclusive initialisation reservation (b4be99d; verification pending).
   - [ ] Migration and full path safety acceptance.
@@ -147,6 +148,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: guarded theme replacement with descendant validation, private compiled draft PDF preview and CLI theme listing (verification pending).
   - [ ] Desktop preview controls, visual token editor, contrast validation and compiled PDF runtime acceptance.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
+  - [x] Implementation: Guarded custom collection defaults, built-in fallback, automatic draft selection and desktop controls. (verification pending).
   - [x] Implementation: Desktop custom template registration and managed draft creation. (verification pending).
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
@@ -234,9 +236,11 @@ Gate: end-to-end migration and automation using synthetic documents.
 
 - [ ] P6-01 Windows installer, bundled renderer, clean-machine offline test (US-18).
 - [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
+  - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
 - [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
+  - [x] Implementation: Release readiness and troubleshooting guide (docs/RELEASE_READINESS.md). (verification pending).
   - [x] Implementation: Preliminary desktop workflow documentation (docs/DESKTOP_WORKFLOW.md). (verification pending).
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
   - [ ] Complete user guide, troubleshooting and release notes.

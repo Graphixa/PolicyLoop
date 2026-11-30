@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
-import { assertRoundTrip, assertVisualEntry } from './roundtrip';
+import { applyVisualBody, assertVisualEntry } from './roundtrip';
 import { SourceInsertPanel } from './SourceInsertPanel';
 import { MetadataPanel } from './MetadataPanel';
 import { WorkspacePanel } from './WorkspacePanel';
@@ -16,11 +16,13 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
   const doc = splitSource(source);
   const [error, setError] = useState('');
   const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown',editorProps:{handlePaste(view,event){
-    const text=event.clipboardData?.getData('text/plain');if(text===undefined)return false;
     event.preventDefault();
+    const clipboard=event.clipboardData;
+    if(!clipboard || clipboard.files.length || !Array.from(clipboard.types).includes('text/plain')) {setError('Only plain text can be pasted in visual mode. Import files using the asset controls.');return true;}
+    const text=clipboard.getData('text/plain');
     if(text.length>262144||!visualEligibility(text)||text.includes('\n')||text.includes('\r')){setError('Paste contains unsupported syntax or exceeds the visual editor limit. Paste in source mode instead.');return true;}
-    view.dispatch(view.state.tr.insertText(text));return true;
-  }} });
+    view.dispatch(view.state.tr.insertText(text));setError('');return true;
+  },handleDrop(_view,event){event.preventDefault();setError('Drag and drop is not supported in visual mode. Use source or asset import controls.');return true;}} });
   if (!editor) return null;
   return <section>
     <div className="toolbar">
@@ -34,7 +36,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <EditorContent editor={editor}/>
     <div className="toolbar"><button onClick={() => {
       let body: string;
-      try { body = assertRoundTrip(editor); } catch(e) {setError(String(e));return;}
+      try { body = applyVisualBody(editor, doc.body); } catch(e) {setError(String(e));return;}
       if (!visualEligibility(body)) { setError('Unsupported formatting. Remove it or cancel and edit the source.'); return; }
       onApply(joinSource({...doc, body}));
     }}>Apply to source</button><button onClick={onCancel}>Cancel visual changes</button></div>

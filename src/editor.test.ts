@@ -32,7 +32,7 @@ describe('visual editor conformance spike', () => {
 
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
-import { assertRoundTrip, assertVisualEntry } from './roundtrip';
+import { applyVisualBody, assertRoundTrip, assertVisualEntry } from './roundtrip';
 describe('shared native/editor parity corpus', () => {
   it.each(fixtures)('matches expected semantic model: $body', fixture => {
     const editor = create(fixture.body);
@@ -77,5 +77,18 @@ describe('visual entry safety', () => {
     const source = '---\nid: TEST-003\ncustom: [a, b]\n---\nText  \nNext';
     expect(() => assertVisualEntry(splitSource(source).body)).toThrow();
     expect(joinSource(splitSource(source))).toBe(source);
+  });
+});
+
+describe('visual apply byte preservation', () => {
+  it.each(['Example.\n', '## Scope\r\n\r\nExample.\r\n', 'Example.\n\n'])('preserves unchanged source bytes: %s', body => {
+    const editor = create(body);
+    try { expect(applyVisualBody(editor, body)).toBe(body); }
+    finally { editor.destroy(); }
+  });
+  it('serialises a changed model', () => {
+    const editor = create('Example.');
+    try { editor.commands.insertContent('Updated '); expect(applyVisualBody(editor, 'Example.')).toContain('Updated'); }
+    finally { editor.destroy(); }
   });
 });

@@ -96,11 +96,13 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
-  - [ ] Durable journal, staging, archive and failure recovery.
+  - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
+  - [ ] Durable subsequent transitions, staging, archive and failure recovery.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
-  - [ ] Profile persistence, stable filename generation and staff setup guide.
+  - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).
+  - [ ] Profile persistence, desktop configuration and staff setup guide.
 Gate: approved-only batch rebrand; archived bytes unchanged; failure injection passes.
 
 ## Phase 5 — automation and migration (0.8)

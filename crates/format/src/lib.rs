@@ -63,7 +63,10 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     // the native adapter can recognise and preserve GFM autolinks.
     if body.contains('@')
         || body.contains("://")
-        || body.as_bytes().windows(4).any(|word| word.eq_ignore_ascii_case(b"www."))
+        || body
+            .as_bytes()
+            .windows(4)
+            .any(|word| word.eq_ignore_ascii_case(b"www."))
     {
         return Err("Unsupported Markdown link or email syntax".into());
     }
@@ -77,15 +80,20 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     // Reference definitions are consumed by the parser without emitting events.
     // Reject them rather than silently omitting unsupported source semantics.
     // Recognise extensions so unsupported structures cannot degrade into plain text.
-    let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
         | Options::ENABLE_HEADING_ATTRIBUTES;
     let parser = Parser::new_ext(body, options);
     if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
     let (blocks, _) = parse_blocks(&mut parser.into_offset_iter().peekable(), body, 0, false)?;
-    Ok(Document { title: title.into(), blocks })
+    Ok(Document {
+        title: title.into(),
+        blocks,
+    })
 }
 
 fn parse_blocks<'a>(
@@ -101,25 +109,42 @@ fn parse_blocks<'a>(
     let mut link = None;
     let mut has_link_text = false;
     while let Some((event, _)) = events.next() {
-        if list_depth > 0
-            && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
+        if list_depth > 0 && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
         {
             if let Some((level, runs)) = current.take() {
                 blocks.push(text_block(level, runs));
             }
         }
-        if list_depth > 0 && current.is_none() && matches!(
-            event, Event::Text(_) | Event::Code(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. })
-        ) {
+        if list_depth > 0
+            && current.is_none()
+            && matches!(
+                event,
+                Event::Text(_)
+                    | Event::Code(_)
+                    | Event::SoftBreak
+                    | Event::Start(
+                        Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. }
+                    )
+            )
+        {
             // Tight lists omit paragraph events.
             current = Some((None, Vec::new()));
         }
         match event {
-            Event::Start(Tag::Image { link_type: LinkType::Inline, dest_url, title, .. })
-                if list_depth == 0 && !in_cell && title.is_empty()
-                    && matches!(&current, Some((None, runs)) if runs.is_empty())
-                    && dest_url.starts_with("assets/") && is_relative_path(&dest_url)
-                    && [".png", ".jpg", ".jpeg"].iter().any(|suffix| dest_url.ends_with(suffix)) =>
+            Event::Start(Tag::Image {
+                link_type: LinkType::Inline,
+                dest_url,
+                title,
+                ..
+            }) if list_depth == 0
+                && !in_cell
+                && title.is_empty()
+                && matches!(&current, Some((None, runs)) if runs.is_empty())
+                && dest_url.starts_with("assets/")
+                && is_relative_path(&dest_url)
+                && [".png", ".jpg", ".jpeg"]
+                    .iter()
+                    .any(|suffix| dest_url.ends_with(suffix)) =>
             {
                 let mut alt = String::new();
                 while let Some((Event::Text(_), _)) = events.peek() {
@@ -134,11 +159,20 @@ fn parse_blocks<'a>(
                     return Err("Expected a standalone image with plain alternative text".into());
                 }
                 current = None;
-                blocks.push(Block::Image { path: dest_url.into_string(), alt });
+                blocks.push(Block::Image {
+                    path: dest_url.into_string(),
+                    alt,
+                });
             }
-            Event::Start(Tag::Link { link_type: LinkType::Inline, dest_url, title, .. })
-                if current.is_some() && link.is_none() && title.is_empty()
-                    && is_document_link(&dest_url) =>
+            Event::Start(Tag::Link {
+                link_type: LinkType::Inline,
+                dest_url,
+                title,
+                ..
+            }) if current.is_some()
+                && link.is_none()
+                && title.is_empty()
+                && is_document_link(&dest_url) =>
             {
                 link = Some(dest_url.into_string());
                 has_link_text = false;
@@ -150,12 +184,18 @@ fn parse_blocks<'a>(
             }
             Event::Start(Tag::Table(alignments)) if list_depth == 0 && current.is_none() => {
                 let width = alignments.len();
-                let alignments = alignments.into_iter().map(|value| match value {
-                    Alignment::None => "default",
-                    Alignment::Left => "left",
-                    Alignment::Center => "center",
-                    Alignment::Right => "right",
-                }.to_string()).collect();
+                let alignments = alignments
+                    .into_iter()
+                    .map(|value| {
+                        match value {
+                            Alignment::None => "default",
+                            Alignment::Left => "left",
+                            Alignment::Center => "center",
+                            Alignment::Right => "right",
+                        }
+                        .to_string()
+                    })
+                    .collect();
                 if !matches!(events.next(), Some((Event::Start(Tag::TableHead), _))) {
                     return Err("Missing table header".into());
                 }
@@ -165,7 +205,9 @@ fn parse_blocks<'a>(
                     let (_, range) = events.next().ok_or("Missing table row")?;
                     let row = body[range].trim();
                     // Pulldown pads short rows and drops excess cells.
-                    if row.contains('\\') || !row.starts_with('|') || !row.ends_with('|')
+                    if row.contains('\\')
+                        || !row.starts_with('|')
+                        || !row.ends_with('|')
                         || row.bytes().filter(|byte| *byte == b'|').count() != width + 1
                     {
                         return Err("Table rows need one cell per column and boundary pipes".into());
@@ -175,7 +217,11 @@ fn parse_blocks<'a>(
                 if !matches!(events.next(), Some((Event::End(TagEnd::Table), _))) {
                     return Err("Unexpected table content".into());
                 }
-                blocks.push(Block::Table { alignments, headers, rows });
+                blocks.push(Block::Table {
+                    alignments,
+                    headers,
+                    rows,
+                });
             }
             Event::TaskListMarker(value) if list_depth > 0 && checked.is_none() => {
                 checked = Some(value);
@@ -183,7 +229,10 @@ fn parse_blocks<'a>(
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
                 if list_depth == 0 && current.is_none() =>
             {
-                if !info.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) {
+                if !info
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+                {
                     return Err("Unsupported code fence info string".into());
                 }
                 let mut text = String::new();
@@ -221,11 +270,20 @@ fn parse_blocks<'a>(
                 if checks.iter().all(Option::is_none) {
                     checks.clear();
                 }
-                blocks.push(Block::List { start, items, checks });
+                blocks.push(Block::List {
+                    start,
+                    items,
+                    checks,
+                });
             }
             Event::End(TagEnd::Item) if list_depth > 0 => return Ok((blocks, checked)),
             Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, Vec::new())),
-            Event::Start(Tag::Heading { level, id, classes, attrs }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
+            Event::Start(Tag::Heading {
+                level,
+                id,
+                classes,
+                attrs,
+            }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
                 current = Some((Some(level as u8), Vec::new()));
             }
             Event::Start(Tag::Strong) => bold += 1,
@@ -249,7 +307,14 @@ fn parse_blocks<'a>(
                 }) {
                     run.text.push_str(text);
                 } else {
-                    runs.push(TextRun { text: text.into(), bold, italic, strike, code, link: link.clone() });
+                    runs.push(TextRun {
+                        text: text.into(),
+                        bold,
+                        italic,
+                        strike,
+                        code,
+                        link: link.clone(),
+                    });
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
@@ -259,7 +324,9 @@ fn parse_blocks<'a>(
             other => return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if current.is_some() || list_depth > 0 { return Err("Unclosed block".into()); }
+    if current.is_some() || list_depth > 0 {
+        return Err("Unclosed block".into());
+    }
     Ok((blocks, checked))
 }
 
@@ -275,7 +342,9 @@ fn parse_table_cells(
         let (cell, _) = parse_blocks(events, body, 0, true)?;
         cells.extend(cell);
     }
-    if cells.len() != width || !matches!(events.next(), Some((Event::End(actual), _)) if actual == end) {
+    if cells.len() != width
+        || !matches!(events.next(), Some((Event::End(actual), _)) if actual == end)
+    {
         return Err("Unexpected table row shape".into());
     }
     Ok(cells)
@@ -287,14 +356,21 @@ fn is_document_link(path: &str) -> bool {
 
 fn is_relative_path(path: &str) -> bool {
     path.split('/').all(|segment| {
-        !segment.is_empty() && segment != "." && segment != ".."
-            && segment.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+        !segment.is_empty()
+            && segment != "."
+            && segment != ".."
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
     })
 }
 
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
     let text = runs.iter().map(|run| run.text.as_str()).collect();
-    if !runs.iter().any(|run| run.bold || run.italic || run.strike || run.code || run.link.is_some()) {
+    if !runs
+        .iter()
+        .any(|run| run.bold || run.italic || run.strike || run.code || run.link.is_some())
+    {
         runs.clear();
     }
     match level {
@@ -309,11 +385,28 @@ mod tests {
     #[test]
     fn parses_unicode_and_heading_levels() {
         let doc = parse("Policy", "## Café\n\nExample – text.").unwrap();
-        assert_eq!(doc.blocks, vec![Block::Heading { level: 2, text: "Café".into(), runs: vec![] }, Block::Paragraph { text: "Example – text.".into(), runs: vec![] }]);
+        assert_eq!(
+            doc.blocks,
+            vec![
+                Block::Heading {
+                    level: 2,
+                    text: "Café".into(),
+                    runs: vec![]
+                },
+                Block::Paragraph {
+                    text: "Example – text.".into(),
+                    runs: vec![]
+                }
+            ]
+        );
     }
     #[test]
     fn rejects_unused_reference_definitions() {
-        for source in ["[unused]: https://example.com", "Paragraph\n\n[unused]: /local", "[used]: /local\n\n[used]"] {
+        for source in [
+            "[unused]: https://example.com",
+            "Paragraph\n\n[unused]: /local",
+            "[used]: /local\n\n[used]",
+        ] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
         assert!(parse("Policy", "Ordinary [bracketed] text.").is_ok());
@@ -336,7 +429,14 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D | E |", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in [
+            "<script>bad</script>",
+            "![image](a.png)",
+            "a  \nb",
+            "| A | B |\n| --- | --- |\n| C | D | E |",
+            "## Heading {#anchor}",
+            "Text[^note]\n\n[^note]: Note",
+        ] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
     }
@@ -354,10 +454,13 @@ mod tests {
     #[test]
     fn preserves_standalone_local_images_and_rejects_unsupported_forms() {
         let doc = parse("Policy", "![Workflow diagram](assets/diagram.png)").unwrap();
-        assert_eq!(doc.blocks, vec![Block::Image {
-            path: "assets/diagram.png".into(),
-            alt: "Workflow diagram".into(),
-        }]);
+        assert_eq!(
+            doc.blocks,
+            vec![Block::Image {
+                path: "assets/diagram.png".into(),
+                alt: "Workflow diagram".into(),
+            }]
+        );
         for source in [
             "![Outside](assets/../diagram.png)",
             "![Missing alt](assets/diagram.svg)",
@@ -371,9 +474,11 @@ mod tests {
     #[test]
     fn preserves_non_default_list_start() {
         let doc = parse("Policy", "3. First\n   - Child\n4. Second").unwrap();
-        assert!(matches!(&doc.blocks[..], [Block::List { start: Some(3), items, .. }]
+        assert!(
+            matches!(&doc.blocks[..], [Block::List { start: Some(3), items, .. }]
             if matches!(&items[0][..], [Block::Paragraph { .. }, Block::List { start: None, .. }])
-            && items.len() == 2));
+            && items.len() == 2)
+        );
     }
 }
 
@@ -390,17 +495,28 @@ mod parity {
     }
     #[test]
     fn shared_editor_corpus() {
-        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json")).unwrap();
+        let fixtures: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json"))
+                .unwrap();
         for fixture in fixtures {
-            let actual = parse(fixture["title"].as_str().unwrap(), fixture["body"].as_str().unwrap()).unwrap();
-            assert_eq!(serde_json::to_value(actual).unwrap()["blocks"], fixture["blocks"]);
+            let actual = parse(
+                fixture["title"].as_str().unwrap(),
+                fixture["body"].as_str().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                serde_json::to_value(actual).unwrap()["blocks"],
+                fixture["blocks"]
+            );
         }
     }
 
     #[test]
     fn rejects_shared_unsupported_corpus() {
-        let fixtures: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../../../tests/fixtures/unsupported-markdown.json")).unwrap();
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/unsupported-markdown.json"
+        ))
+        .unwrap();
         for fixture in fixtures {
             let name = fixture["name"].as_str().unwrap();
             let body = fixture["body"].as_str().unwrap();

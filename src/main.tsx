@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { editorExtensions } from './editor-extensions';

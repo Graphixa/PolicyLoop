@@ -21,6 +21,7 @@ jobs:
             npm-dependency-tree.json
             package-lock.json
       - run: npm test
+      - run: npm run lint
       - run: npm run build
   desktop:
     runs-on: windows-latest
@@ -35,6 +36,8 @@ jobs:
       - run: npm run build
       - run: node scripts/generate-spike-icon.mjs
       - run: rustc --version && cargo --version
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path crates/core/Cargo.toml
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo test --locked --manifest-path crates/format/Cargo.toml
@@ -50,6 +53,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cargo fmt --manifest-path crates/core/Cargo.toml -- --check
+      - run: cargo fmt --manifest-path crates/format/Cargo.toml -- --check
+      - run: cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
+      - run: cargo clippy --locked --manifest-path crates/format/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path crates/core/Cargo.toml
       - run: cargo test --locked --manifest-path crates/format/Cargo.toml
       - run: cargo run --locked --quiet --manifest-path crates/format/Cargo.toml -- "Example policy" spikes/typst/example.md > spikes/typst/example.json

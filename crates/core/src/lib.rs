@@ -1,5 +1,8 @@
 //! Initial workspace boundary validation. No filesystem mutation.
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct WorkspaceRoots {
@@ -14,10 +17,16 @@ impl WorkspaceRoots {
         let source = fs::canonicalize(source)?;
         let output = fs::canonicalize(output)?;
         if !source.is_dir() || !output.is_dir() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Workspace roots must be directories"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Workspace roots must be directories",
+            ));
         }
         if source.starts_with(&output) || output.starts_with(&source) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Source and publication roots must not overlap"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Source and publication roots must not overlap",
+            ));
         }
         Ok(Self { source, output })
     }
@@ -63,8 +72,8 @@ pub mod locking;
 
 pub mod documents;
 
-pub mod library;
 pub mod collections;
+pub mod library;
 pub mod recovery;
 
 pub mod index;

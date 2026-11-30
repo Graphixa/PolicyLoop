@@ -1,7 +1,11 @@
 //! Read-only workspace manifest loading; no initialisation or writes.
 use crate::WorkspaceRoots;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::{self, Read}, path::Path};
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
 
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 
@@ -21,7 +25,10 @@ impl WorkspaceManifest {
         if manifest.schema_version != 1 {
             return Err(invalid("Unsupported workspace schema version"));
         }
-        if manifest.name.trim().is_empty() || manifest.name.chars().count() > 120 || manifest.name.chars().any(char::is_control) {
+        if manifest.name.trim().is_empty()
+            || manifest.name.chars().count() > 120
+            || manifest.name.chars().any(char::is_control)
+        {
             return Err(invalid("Invalid workspace name"));
         }
         Ok(manifest)
@@ -40,8 +47,15 @@ pub struct Workspace {
 impl Workspace {
     pub fn open(source: &Path, output: &Path) -> io::Result<Self> {
         let roots = WorkspaceRoots::open(source, output)?;
-        if roots.source.join(".policyloop-initialising").symlink_metadata().is_ok() {
-            return Err(invalid("Incomplete workspace initialisation; inspect before recovery"));
+        if roots
+            .source
+            .join(".policyloop-initialising")
+            .symlink_metadata()
+            .is_ok()
+        {
+            return Err(invalid(
+                "Incomplete workspace initialisation; inspect before recovery",
+            ));
         }
         let path = roots.source.join("workspace.yaml");
         let metadata = fs::symlink_metadata(&path)?;
@@ -49,7 +63,9 @@ impl Workspace {
             return Err(invalid("Workspace manifest must be a regular file"));
         }
         let mut text = String::new();
-        fs::File::open(path)?.take(MAX_MANIFEST_BYTES + 1).read_to_string(&mut text)?;
+        fs::File::open(path)?
+            .take(MAX_MANIFEST_BYTES + 1)
+            .read_to_string(&mut text)?;
         let manifest = WorkspaceManifest::parse(&text)?;
         Ok(Self { roots, manifest })
     }
@@ -60,8 +76,18 @@ mod tests {
     use super::*;
     #[test]
     fn validates_schema_and_name() {
-        assert_eq!(WorkspaceManifest::parse("schema_version: 1\nname: Example clinic\n").unwrap().name, "Example clinic");
-        for input in ["schema_version: 2\nname: Test", "schema_version: 1\nname: ' '", "schema_version: 1\nname: Test\nextra: true", "schema_version: 1\nschema_version: 1\nname: Test"] {
+        assert_eq!(
+            WorkspaceManifest::parse("schema_version: 1\nname: Example clinic\n")
+                .unwrap()
+                .name,
+            "Example clinic"
+        );
+        for input in [
+            "schema_version: 2\nname: Test",
+            "schema_version: 1\nname: ' '",
+            "schema_version: 1\nname: Test\nextra: true",
+            "schema_version: 1\nschema_version: 1\nname: Test",
+        ] {
             assert!(WorkspaceManifest::parse(input).is_err(), "{input}");
         }
         assert!(WorkspaceManifest::parse(&"x".repeat(65537)).is_err());
@@ -76,7 +102,10 @@ mod tests {
         let path = source.join("workspace.yaml");
         let original = "schema_version: 1\nname: Example clinic\n";
         fs::write(&path, original).unwrap();
-        assert_eq!(Workspace::open(&source, &output).unwrap().manifest.name, "Example clinic");
+        assert_eq!(
+            Workspace::open(&source, &output).unwrap().manifest.name,
+            "Example clinic"
+        );
         assert_eq!(fs::read_to_string(path).unwrap(), original);
         assert_eq!(fs::read_dir(output).unwrap().count(), 0);
     }
@@ -103,23 +132,50 @@ impl Workspace {
     pub fn initialise(source: &Path, output: &Path, name: &str) -> io::Result<Self> {
         use std::io::Write;
         let roots = WorkspaceRoots::open(source, output)?;
-        let manifest = WorkspaceManifest { schema_version: 1, name: name.into() };
+        let manifest = WorkspaceManifest {
+            schema_version: 1,
+            name: name.into(),
+        };
         let yaml = serde_yaml::to_string(&manifest).map_err(|e| invalid(e.to_string()))?;
         WorkspaceManifest::parse(&yaml)?;
         if fs::read_dir(&roots.source)?.next().transpose()?.is_some() {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Private workspace directory must be empty"));
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "Private workspace directory must be empty",
+            ));
         }
         // Reserve the initialisation marker exclusively before creating folders.
         let marker = roots.source.join(".policyloop-initialising");
-        let reservation = fs::OpenOptions::new().write(true).create_new(true).open(&marker)?;
+        let reservation = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&marker)?;
         reservation.sync_all()?;
-        for directory in ["content", "collections", "themes", "layouts", "components", "assets", "automations", "history", "publications", ".policyloop"] {
+        for directory in [
+            "content",
+            "collections",
+            "themes",
+            "layouts",
+            "components",
+            "assets",
+            "automations",
+            "history",
+            "publications",
+            ".policyloop",
+        ] {
             fs::create_dir(roots.source.join(directory))?;
         }
-        for directory in ["publications/manifests", "publications/archives", ".policyloop/journal"] {
+        for directory in [
+            "publications/manifests",
+            "publications/archives",
+            ".policyloop/journal",
+        ] {
             fs::create_dir(roots.source.join(directory))?;
         }
-        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(roots.source.join("workspace.yaml"))?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(roots.source.join("workspace.yaml"))?;
         file.write_all(yaml.as_bytes())?;
         file.sync_all()?;
         drop(file);
@@ -141,13 +197,19 @@ mod initialisation_tests {
         fs::create_dir(&output).unwrap();
         fs::write(output.join("existing.pdf"), b"existing").unwrap();
         Workspace::initialise(&source, &output, "Example").unwrap();
-        assert_eq!(Workspace::open(&source, &output).unwrap().manifest.name, "Example");
+        assert_eq!(
+            Workspace::open(&source, &output).unwrap().manifest.name,
+            "Example"
+        );
         assert!(source.join(".policyloop/journal").is_dir());
         assert!(source.join("publications/archives").is_dir());
         assert!(!source.join(".policyloop-initialising").exists());
         assert_eq!(fs::read(output.join("existing.pdf")).unwrap(), b"existing");
         assert!(Workspace::initialise(&source, &output, "Replacement").is_err());
-        assert_eq!(Workspace::open(&source, &output).unwrap().manifest.name, "Example");
+        assert_eq!(
+            Workspace::open(&source, &output).unwrap().manifest.name,
+            "Example"
+        );
     }
     #[test]
     fn refuses_nonempty_source_and_invalid_name() {

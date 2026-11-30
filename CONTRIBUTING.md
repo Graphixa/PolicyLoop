@@ -15,6 +15,8 @@ node scripts/generate-spike-icon.mjs
 cargo check --locked --manifest-path src-tauri/Cargo.toml
 ```
 
+Foundation checks also run in CI. Run `npm run lint` for TypeScript and unused-code checks. For each manifest above, run `cargo fmt --manifest-path <manifest> -- --check` and `cargo clippy --locked --manifest-path <manifest> --all-targets -- -D warnings`.
+
 The renderer spike uses Typst CLI 0.13.1. Its PDF checks and required Poppler tools are documented in the Phase zero GitHub Actions workflow.
 
 Choose a task ID, create a focused branch, implement tests and a small change, update docs, and open a PR describing acceptance evidence, commands run, risks and remaining work. Do not mark incomplete tasks done. Prefer reviewable commits and conventional descriptive messages. Keep generated binaries, private workspaces, credentials and real organisational documents out of Git.

@@ -1,18 +1,47 @@
 //! Retain pre-replacement bytes for manual recovery. Never replay automatically.
 use crate::locking::WriterGuard;
 use sha2::Digest;
-use std::{fs, io::{self, Write}, path::{Path, PathBuf}};
+use std::{
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
 impl WriterGuard {
-    pub(crate) fn recovery_copy(&self, relative: &Path, original: &str, replacement: &str) -> io::Result<PathBuf> {
+    pub(crate) fn recovery_copy(
+        &self,
+        relative: &Path,
+        original: &str,
+        replacement: &str,
+    ) -> io::Result<PathBuf> {
         let directory = self.source.join(".policyloop/journal");
         let meta = fs::symlink_metadata(&directory)?;
-        if !meta.is_dir() || meta.file_type().is_symlink() || !fs::canonicalize(&directory)?.starts_with(&self.source) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid recovery directory"));
+        if !meta.is_dir()
+            || meta.file_type().is_symlink()
+            || !fs::canonicalize(&directory)?.starts_with(&self.source)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid recovery directory",
+            ));
         }
-        let mut file = tempfile::Builder::new().prefix("before-").suffix(".yaml").tempfile_in(directory)?;
+        let mut file = tempfile::Builder::new()
+            .prefix("before-")
+            .suffix(".yaml")
+            .tempfile_in(directory)?;
         #[derive(serde::Serialize)]
-        struct Record<'a> { schema_version: u32, path: &'a Path, original: &'a str, replacement_hash: [u8;32] }
-        let yaml = serde_yaml::to_string(&Record { schema_version: 1, path: relative, original, replacement_hash: sha2::Sha256::digest(replacement.as_bytes()).into() }).map_err(io::Error::other)?;
+        struct Record<'a> {
+            schema_version: u32,
+            path: &'a Path,
+            original: &'a str,
+            replacement_hash: [u8; 32],
+        }
+        let yaml = serde_yaml::to_string(&Record {
+            schema_version: 1,
+            path: relative,
+            original,
+            replacement_hash: sha2::Sha256::digest(replacement.as_bytes()).into(),
+        })
+        .map_err(io::Error::other)?;
         file.write_all(yaml.as_bytes())?;
         file.as_file().sync_all()?;
         let (_, path) = file.keep().map_err(|e| e.error)?;
@@ -21,50 +50,101 @@ impl WriterGuard {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum RecoveryState { OriginalPresent, ReplacementPresent, Diverged }
+pub enum RecoveryState {
+    OriginalPresent,
+    ReplacementPresent,
+    Diverged,
+}
 /// Classify a pending operation without modifying the document.
-pub fn classify(current: [u8;32], original: [u8;32], replacement: [u8;32]) -> RecoveryState {
-    if current == original { RecoveryState::OriginalPresent }
-    else if current == replacement { RecoveryState::ReplacementPresent }
-    else { RecoveryState::Diverged }
+pub fn classify(current: [u8; 32], original: [u8; 32], replacement: [u8; 32]) -> RecoveryState {
+    if current == original {
+        RecoveryState::OriginalPresent
+    } else if current == replacement {
+        RecoveryState::ReplacementPresent
+    } else {
+        RecoveryState::Diverged
+    }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn classifies_without_replaying() {
-        assert_eq!(classify([1;32],[1;32],[2;32]),RecoveryState::OriginalPresent);
-        assert_eq!(classify([2;32],[1;32],[2;32]),RecoveryState::ReplacementPresent);
-        assert_eq!(classify([3;32],[1;32],[2;32]),RecoveryState::Diverged);
+        assert_eq!(
+            classify([1; 32], [1; 32], [2; 32]),
+            RecoveryState::OriginalPresent
+        );
+        assert_eq!(
+            classify([2; 32], [1; 32], [2; 32]),
+            RecoveryState::ReplacementPresent
+        );
+        assert_eq!(classify([3; 32], [1; 32], [2; 32]), RecoveryState::Diverged);
     }
 }
 
 #[derive(serde::Deserialize)]
-struct SavedRecord { schema_version: u32, path: PathBuf, original: String, replacement_hash: Option<[u8;32]> }
+struct SavedRecord {
+    schema_version: u32,
+    path: PathBuf,
+    original: String,
+    replacement_hash: Option<[u8; 32]>,
+}
 #[derive(serde::Serialize)]
-pub struct RecoveryReport { pub record: String, pub path: PathBuf, pub status: String }
+pub struct RecoveryReport {
+    pub record: String,
+    pub path: PathBuf,
+    pub status: String,
+}
 impl WriterGuard {
     pub fn inspect_recovery(&self) -> io::Result<Vec<RecoveryReport>> {
         use std::io::Read;
         let directory = self.source.join(".policyloop/journal");
         let meta = fs::symlink_metadata(&directory)?;
-        if !meta.is_dir() || meta.file_type().is_symlink() || !fs::canonicalize(&directory)?.starts_with(&self.source) { return Err(io::Error::other("Invalid recovery directory")); }
+        if !meta.is_dir()
+            || meta.file_type().is_symlink()
+            || !fs::canonicalize(&directory)?.starts_with(&self.source)
+        {
+            return Err(io::Error::other("Invalid recovery directory"));
+        }
         let mut reports = Vec::new();
         for (i, entry) in fs::read_dir(directory)?.enumerate() {
-            if i >= 10000 { return Err(io::Error::other("Recovery record limit exceeded")); }
+            if i >= 10000 {
+                return Err(io::Error::other("Recovery record limit exceeded"));
+            }
             let entry = entry?;
-            if !entry.file_type()?.is_file() || entry.path().extension().and_then(|s|s.to_str()) != Some("yaml") { continue; }
+            if !entry.file_type()?.is_file()
+                || entry.path().extension().and_then(|s| s.to_str()) != Some("yaml")
+            {
+                continue;
+            }
             let mut yaml = String::new();
-            fs::File::open(entry.path())?.take(32*1024*1024+1).read_to_string(&mut yaml)?;
-            if yaml.len()>32*1024*1024 { return Err(io::Error::other("Recovery record too large")); }
+            fs::File::open(entry.path())?
+                .take(32 * 1024 * 1024 + 1)
+                .read_to_string(&mut yaml)?;
+            if yaml.len() > 32 * 1024 * 1024 {
+                return Err(io::Error::other("Recovery record too large"));
+            }
             let record: SavedRecord = serde_yaml::from_str(&yaml).map_err(io::Error::other)?;
-            if record.schema_version != 1 { return Err(io::Error::other("Unknown recovery schema")); }
+            if record.schema_version != 1 {
+                return Err(io::Error::other("Unknown recovery schema"));
+            }
             let status = match (self.read_document(&record.path), record.replacement_hash) {
-                (Ok(current), Some(next)) => format!("{:?}",classify(current.hash,sha2::Sha256::digest(record.original.as_bytes()).into(),next)),
+                (Ok(current), Some(next)) => format!(
+                    "{:?}",
+                    classify(
+                        current.hash,
+                        sha2::Sha256::digest(record.original.as_bytes()).into(),
+                        next
+                    )
+                ),
                 (Ok(_), None) => "LegacyRecord".into(),
                 (Err(_), _) => "Unavailable".into(),
             };
-            reports.push(RecoveryReport { record:entry.file_name().to_string_lossy().into_owned(),path:record.path,status });
+            reports.push(RecoveryReport {
+                record: entry.file_name().to_string_lossy().into_owned(),
+                path: record.path,
+                status,
+            });
         }
         Ok(reports)
     }

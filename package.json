@@ -9,6 +9,7 @@
     "npm": "10.9.2"
   },
   "scripts": {
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",

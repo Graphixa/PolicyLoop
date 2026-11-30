@@ -98,7 +98,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
-  - [ ] Theme editing, renderer integration, visual token editor and PDF preview.
+  - [x] Implementation: shared renderer presentation settings and cross-renderer regression tests (verification pending).
+  - [ ] Workspace-to-renderer theme wiring, theme editing, visual token editor and PDF preview.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).

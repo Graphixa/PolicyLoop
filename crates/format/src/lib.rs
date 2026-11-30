@@ -1,4 +1,4 @@
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -23,6 +23,10 @@ pub enum Block {
     List {
         start: Option<u64>,
         items: Vec<Vec<Block>>,
+    },
+    Code {
+        language: Option<String>,
+        text: String,
     },
 }
 
@@ -90,6 +94,29 @@ fn parse_blocks<'a>(
             current = Some((None, Vec::new()));
         }
         match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                if list_depth == 0 && current.is_none() =>
+            {
+                if !info.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) {
+                    return Err("Unsupported code fence info string".into());
+                }
+                let mut text = String::new();
+                while let Some(Event::Text(_)) = events.peek() {
+                    if let Some(Event::Text(part)) = events.next() {
+                        text.push_str(&part);
+                    }
+                }
+                if !matches!(events.next(), Some(Event::End(TagEnd::CodeBlock))) {
+                    return Err("Unexpected code block content".into());
+                }
+                if text.ends_with('\n') {
+                    text.pop();
+                }
+                blocks.push(Block::Code {
+                    language: (!info.is_empty()).then(|| info.into_string()),
+                    text,
+                });
+            }
             Event::Start(Tag::List(start)) if list_depth < 32 && current.is_none() => {
                 let mut items = Vec::new();
                 while matches!(events.peek(), Some(Event::Start(Tag::Item))) {

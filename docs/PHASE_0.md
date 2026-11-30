@@ -195,3 +195,7 @@ A shared fixture round-trips double-tilde strikethrough mixed with bold in a bul
 ## P0-06 inline code increment
 
 The shared corpus verifies a single-backtick identifier and an angle-bracket literal through both adapters and the editor round trip. Typst uses inline raw text for semantic code runs. The Windows PDF displayed the fixture identifier in monospace. Fenced code remains outside the supported subset. All 49 frontend tests, seven locked Rust format tests and the frontend build passed.
+
+## P0-06 fenced code increment
+
+The shared fixture verifies a top-level triple-backtick block with a language label, angle brackets, asterisks, a blank line and leading spaces. Text stays literal in the semantic model and the editor round trip. A Windows Typst render confirmed the monospace layout and indentation. The locked Rust format tests, 49 frontend tests and the frontend build passed. Indented code and fence info attributes remain outside the supported native subset.

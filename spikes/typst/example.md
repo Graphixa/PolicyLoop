@@ -8,3 +8,8 @@
 
 3. Record the result
 4. Close the request
+
+```text
+policy_id = DEMO-001
+  status = draft
+```

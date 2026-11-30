@@ -21,6 +21,8 @@
       heading(level: block.at("level", default: 2), inline(block))
     } else if block.type == "paragraph" {
       par(inline(block))
+    } else if block.type == "code" {
+      raw(block.text, block: true, lang: block.language)
     } else if block.type == "table" {
       table(
         columns: block.headers.len(),

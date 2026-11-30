@@ -15,7 +15,21 @@ export function joinSource(doc: SourceDocument): string {
 
 // Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
+  let inFence = false;
   return body.split(/\r?\n/).every(raw => {
+    if (inFence) {
+      if (raw === '```') {
+        inFence = false;
+        return true;
+      }
+      return !/^ {0,3}```/.test(raw)
+        && !/www\.|@|:\/\//i.test(raw)
+        && !/^\s*(?::::|\{\{include:)/.test(raw);
+    }
+    if (/^```[A-Za-z0-9_-]*$/.test(raw)) {
+      inFence = true;
+      return true;
+    }
     if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
     const item = /^ {0,3}[-*] ([^\s#].*)$/.exec(raw);
     const line = item?.[1] ?? raw;
@@ -29,5 +43,5 @@ export function visualEligibility(body: string): boolean {
     && !/^-+$/.test(line)
     && !/^#{1,6} $/.test(line)
     && !/ {2,}$/.test(line);
-  });
+  }) && !inFence;
 }

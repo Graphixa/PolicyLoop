@@ -70,6 +70,7 @@ jobs:
           pdftotext -layout example.pdf /tmp/example-text
           grep -Eq '3\.[[:space:]]+Record the result' /tmp/example-text
           grep -q 'Check details' /tmp/example-text
+          grep -q 'status = draft' /tmp/example-text
           test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
           pdftotext pagination.pdf pagination.txt
           grep -q 'Synthetic paragraph 100' pagination.txt

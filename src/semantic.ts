@@ -3,6 +3,7 @@ type TextRun = { text: string; bold: boolean; italic: boolean; strike?: true; co
 type InlineContent = { text: string; runs?: TextRun[] };
 export type Block =
   | (({ type: 'heading'; level: number } | { type: 'paragraph' }) & InlineContent)
+  | { type: 'code'; language: string | null; text: string }
   | { type: 'list'; start: number | null; items: Block[][] };
 export type SemanticDocument = { title: string; blocks: Block[] };
 type Node = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: {type?: string}[]; content?: Node[] };
@@ -12,6 +13,19 @@ export function toSemantic(title: string, root: Node): SemanticDocument {
 }
 
 function toBlock(node: Node): Block {
+  if (node.type === 'codeBlock') {
+    const language = node.attrs?.language || null;
+    if (language !== null && (typeof language !== 'string' || !/^[A-Za-z0-9_-]+$/.test(language))) {
+      throw new Error('Unsupported code fence info string');
+    }
+    const text = (node.content ?? []).map(child => {
+      if (child.type !== 'text' || child.marks?.length || typeof child.text !== 'string') {
+        throw new Error('Unsupported code block content');
+      }
+      return child.text;
+    }).join('');
+    return {type:'code', language, text};
+  }
   if (node.type === 'bulletList' || node.type === 'orderedList') {
     const start = node.type === 'orderedList' ? (node.attrs?.start ?? 1) : null;
     if (start !== null && (typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0)) {

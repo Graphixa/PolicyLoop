@@ -175,6 +175,11 @@
     }]
   },
   {
+    "title": "Fenced code",
+    "body": "```text\n<tag>**literal**</tag>\n\n  keep spaces\n```",
+    "blocks": [{ "type": "code", "language": "text", "text": "<tag>**literal**</tag>\n\n  keep spaces" }]
+  },
+  {
     "title": "Nested bullet list",
     "body": "- Review the request\n  - Check **details**\n- Confirm the outcome",
     "blocks": [

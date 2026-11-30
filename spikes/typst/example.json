@@ -120,6 +120,11 @@
           }
         ]
       ]
+    },
+    {
+      "type": "code",
+      "language": "text",
+      "text": "policy_id = DEMO-001\n  status = draft"
     }
   ]
 }

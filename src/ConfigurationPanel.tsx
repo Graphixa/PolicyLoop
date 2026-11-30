@@ -19,6 +19,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [path,setPath]=useState('');
  const [id,setId]=useState('');
  const [title,setTitle]=useState('');
+ const [defaultState,setDefaultState]=useState<{collection:string;id:string|null}|null>(null);
  const [collection,setCollection]=useState('');
  const [fields,setFields]=useState('{}');
  const [profile,setProfile]=useState<Profile>({schema_version:1,name:'staff',pdf:true,html:false});
@@ -57,6 +58,10 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <label>Collection <input value={collection} onChange={e=>setCollection(e.target.value)}/></label>
  <label>Additional metadata (JSON string mapping) <textarea value={fields} onChange={e=>setFields(e.target.value)}/></label>
  <button disabled={dirty||!path||!id||!title||!collection} onClick={()=>void run(async()=>{await invoke('create_custom_draft',{path,template,id,title,collection,fields:JSON.parse(fields)});await refresh();setMessage('Private draft created. Select it in the library.');})}>Create draft from template</button>
+ <button disabled={!collection} onClick={()=>void run(async()=>{setDefaultState({collection,id:await invoke<string|null>('custom_default',{collection})});})}>Load custom collection default</button>
+ {defaultState?.collection===collection&&<p>Custom default: {defaultState.id??'None (built-in fallback)'}</p>}
+ <button disabled={defaultState?.collection!==collection||!template} onClick={()=>void run(async()=>{if(!defaultState||!window.confirm('Set this custom template as the collection default?'))return;await invoke('set_custom_default',{collection,expected:defaultState.id,next:template});setDefaultState({collection,id:template});})}>Set custom default</button>
+ <button disabled={dirty||!path||!id||!title||!collection} onClick={()=>void run(async()=>{await invoke('create_default_draft',{path,id,title,collection,fields:JSON.parse(fields)});await refresh();setMessage('Private draft created from collection default.');})}>Create draft from collection default</button>
  </fieldset>
  <fieldset disabled={disabled}><legend>Output profiles</legend>
  <label>Profile name <input value={profile.name} onChange={e=>{setProfile({...profile,name:e.target.value});setExpected(null);}}/></label>

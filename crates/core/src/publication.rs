@@ -425,6 +425,48 @@ impl crate::locking::WriterGuard{
   let entry=journal.manifest.entries.iter().find(|e|e.output_name==name&&name.ends_with(".html")).ok_or_else(||io::Error::other("HTML artifact not in plan"))?;
   let preview=self.preview_approved(&entry.id,entry.revision,theme)?;
   if preview.source_hash!=entry.source_hash{return Err(io::Error::other("Approved source mismatch"));}
-  self.stage_publication_artifact(id,name,preview.html.as_bytes())
+  self.stage_publication_artifact(id,name,preview.html.as_bytes())?;
+  self.record_html_provenance(id,entry,theme)
+ }
+}
+
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HtmlProvenance{
+ schema_version:u32,transaction_id:String,output_name:String,document_id:String,
+ revision:u64,source_hash:[u8;32],candidate_hash:[u8;32],output_hash:[u8;32],theme:String,
+}
+impl crate::locking::WriterGuard{
+ fn record_html_provenance(&self,id:&str,entry:&PublicationEntry,theme:&str)->io::Result<()>{
+  use std::io::Write;
+  let (_,approval)=self.approved_snapshot(&entry.id,entry.revision)?;
+  let record=HtmlProvenance{schema_version:1,transaction_id:id.into(),output_name:entry.output_name.clone(),document_id:entry.id.clone(),revision:entry.revision,source_hash:entry.source_hash,candidate_hash:approval.candidate_hash,output_hash:entry.output_hash,theme:theme.into()};
+  let root=self.source.join("publications");
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.{}.provenance.json",entry.output_name))).map_err(|e|e.error)?;Ok(())
+ }
+ /// Fail closed unless every planned artifact has verified approved HTML provenance.
+ pub fn verify_publication_provenance(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::Read};
+  use sha2::{Digest,Sha256};
+  self.validate_publication_approvals(id)?;
+  let journal=self.prepared_publication(id)?;
+  if self.inspect_publication_stage(id)?!=StageInspection::Verified{return Err(io::Error::other("Stage integrity failure"));}
+  for entry in &journal.manifest.entries{
+   if !entry.output_name.ends_with(".html"){return Err(io::Error::other("PDF provenance not supported"));}
+   let path=self.source.join("publications").join(format!("{id}.{}.provenance.json",entry.output_name));
+   let m=fs::symlink_metadata(&path)?;
+   if !m.is_file()||m.file_type().is_symlink()||m.len()>65536{return Err(io::Error::other("Invalid provenance file"));}
+   let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+   if bytes.len()>65536{return Err(io::Error::other("Provenance size limit"));}
+   let record:HtmlProvenance=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+   let (_,approval)=self.approved_snapshot(&entry.id,entry.revision)?;
+   if record.schema_version!=1||record.transaction_id!=id||record.output_name!=entry.output_name||record.document_id!=entry.id||record.revision!=entry.revision||record.source_hash!=entry.source_hash||record.candidate_hash!=approval.candidate_hash||record.output_hash!=entry.output_hash{return Err(io::Error::other("Provenance identity mismatch"));}
+   let preview=self.preview_approved(&entry.id,entry.revision,&record.theme)?;
+   let hash:[u8;32]=Sha256::digest(preview.html.as_bytes()).into();
+   if preview.source_hash!=entry.source_hash||hash!=entry.output_hash{return Err(io::Error::other("Approved rendering no longer matches staged output"));}
+  }
+  Ok(())
  }
 }

@@ -35,3 +35,7 @@ All 24 Windows core tests, 66 frontend tests, frontend lint/build, and strict co
 ## P1-02 filesystem acceptance
 
 A native Windows regression creates actual NTFS junctions without requiring symbolic-link privileges. A source alias is rejected as an overlapping output root. A content junction pointing outside the workspace cannot be read or used to create a file, and external bytes remain unchanged. The targeted regression and strict Clippy passed. Combined with existing traversal, canonical root, no-clobber initialisation, offline reopening and unsupported-schema tests, this closes US-01/P1-02. Schema 1 is unchanged; no older supported workspace needs conversion. These checks do not claim atomic isolation from a hostile local process replacing directories between filesystem calls; adversarial race and release hardening remain P6 work.
+
+## P1-03 process termination
+
+The recovery suite now launches a real writer subprocess, waits for a ready marker and forcibly terminates it at two stable boundaries: after syncing a recovery record but before replacement, and after completing the replacement. In both cases a new process session can acquire the writer lock, read the expected draft bytes and classify the exact expected number of retained records. Published bytes remain unchanged. The Windows targeted regression and strict Clippy passed. The ignored helper test is invoked explicitly by this regression, not skipped coverage. This does not simulate power loss during rename or full-disk errors; those remain release failure-injection work.

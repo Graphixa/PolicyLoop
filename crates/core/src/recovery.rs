@@ -61,6 +61,82 @@ pub fn classify(current: [u8; 32], original: [u8; 32], replacement: [u8; 32]) ->
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Child process used by killed_writer_leaves_recoverable_state"]
+    fn interrupted_writer_process() {
+        let root = PathBuf::from(std::env::var_os("POLICYLOOP_CRASH_TEST_ROOT").unwrap());
+        let workspace =
+            crate::workspace::Workspace::open(&root.join("private"), &root.join("staff")).unwrap();
+        let guard = WriterGuard::acquire(&workspace).unwrap();
+        let path = Path::new("policy.md");
+        if std::env::var("POLICYLOOP_CRASH_TEST_STAGE").unwrap() == "before" {
+            guard
+                .recovery_copy(path, "Original", "Replacement")
+                .unwrap();
+        } else {
+            let current = guard.read_document(path).unwrap();
+            guard
+                .replace_document(path, current.hash, "Replacement")
+                .unwrap();
+        }
+        fs::write(root.join("ready"), "ready").unwrap();
+        loop {
+            std::thread::park_timeout(std::time::Duration::from_secs(1));
+        }
+    }
+    #[test]
+    fn killed_writer_leaves_recoverable_state() {
+        use std::time::{Duration, Instant};
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace = crate::workspace::Workspace::initialise(&source, &output, "Test").unwrap();
+        fs::write(output.join("current.pdf"), "Published").unwrap();
+        WriterGuard::acquire(&workspace)
+            .unwrap()
+            .create_document(Path::new("policy.md"), "Original")
+            .unwrap();
+        for (stage, expected, state) in [
+            ("before", "Original", "OriginalPresent"),
+            ("after", "Replacement", "ReplacementPresent"),
+        ] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "recovery::tests::interrupted_writer_process",
+                    "--ignored",
+                ])
+                .env("POLICYLOOP_CRASH_TEST_ROOT", temp.path())
+                .env("POLICYLOOP_CRASH_TEST_STAGE", stage)
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !temp.path().join("ready").exists() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let ready = temp.path().join("ready").exists();
+            child.kill().unwrap();
+            child.wait().unwrap();
+            assert!(ready, "Child did not reach {stage} boundary");
+            fs::remove_file(temp.path().join("ready")).unwrap();
+            let reopened = crate::workspace::Workspace::open(&source, &output).unwrap();
+            let guard = WriterGuard::acquire(&reopened).unwrap();
+            assert_eq!(
+                guard.read_document(Path::new("policy.md")).unwrap().text,
+                expected
+            );
+            let reports = guard.inspect_recovery().unwrap();
+            assert_eq!(reports.len(), if stage == "before" { 1 } else { 2 });
+            assert!(reports.iter().all(|r| r.status == state));
+            assert_eq!(
+                fs::read_to_string(output.join("current.pdf")).unwrap(),
+                "Published"
+            );
+        }
+    }
+    #[test]
     fn classifies_without_replaying() {
         assert_eq!(
             classify([1; 32], [1; 32], [2; 32]),

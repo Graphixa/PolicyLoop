@@ -54,6 +54,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
   - [x] Preview and explicitly restore recovery records with draft/record hash guards, retained history and simulated interrupted-write regression.
+  - [x] Kill writer subprocesses before/after replacement and verify lock release, retained recovery records and unchanged publication bytes.
   - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).

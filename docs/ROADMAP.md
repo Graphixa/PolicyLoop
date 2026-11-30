@@ -170,7 +170,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: fixed converter argument planning and bounded conversion review with original hash and regression tests (verification pending).
   - [x] Implementation: Pandoc media extraction request, bounded extracted media review and Markdown image reference validation (verification pending).
   - [x] Implementation: digest-bound media acceptance, content-addressed storage and restricted inline image destination rewriting (verification pending).
-  - [ ] OS sandboxed execution, DOCX structure validation, decoded image validation, managed draft acceptance, broader image syntax and runtime tests.
+  - [x] Implementation: explicit managed draft acceptance with separate collection metadata, digest validation and regression cases (verification pending).
+  - [ ] OS sandboxed execution, DOCX structure validation, decoded image validation, broader image syntax, desktop import review and runtime tests.
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).
   - [x] Implementation: bounded backup manifest, streaming integrity verification and new-directory export (verification pending).
   - [x] Implementation: bounded manifest loading, complete file inventory verification and new-root restoration with round-trip regression (verification pending).

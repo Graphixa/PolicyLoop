@@ -55,7 +55,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if common!=containers.len()||common!=block.containers.len(){
    if active_group.is_some(){out.push_str("</aside>");active_group=None;}
    for _ in common..containers.len(){out.push_str("</section>");}
-   for container in &block.containers[common..]{out.push_str(&format!("<section class=\"semantic-container\" aria-label=\"{}\"><strong>{}</strong>",container.kind.name(),container.kind.name()));}
+   for container in &block.containers[common..]{out.push_str(&format!("<section class=\"semantic-container\" style=\"border: 1px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.accent,container.kind.name(),container.kind.name()));}
    containers=block.containers.clone();
   }
   if active_group!=block.alert_group{

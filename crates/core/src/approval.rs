@@ -106,3 +106,36 @@ impl WriterGuard{
   Ok(Some(record))
  }
 }
+
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+pub struct CandidateSupersession{
+ pub schema_version:u32,pub id:String,pub number:u64,pub hash:[u8;32],
+ pub successor:u64,pub successor_hash:[u8;32],pub actor:String,pub recorded_at_unix:u64,
+}
+impl WriterGuard{
+ pub fn supersede_candidate(&self,id:&str,number:u64,successor:u64,actor:&str)->io::Result<CandidateSupersession>{
+  if successor<=number||actor.trim().is_empty()||actor.len()>240||actor.chars().any(char::is_control){return Err(io::Error::other("Invalid successor or actor"));}
+  let old=self.approval_candidate(id,number)?;
+  let new=self.approval_candidate(id,successor)?;
+  if self.candidate_withdrawal(id,number)?.is_some()||self.candidate_withdrawal(id,successor)?.is_some()||self.returned(id,successor)?{return Err(io::Error::other("Inactive candidate"));}
+  let dir=directory(self,id,false)?;
+  let record=CandidateSupersession{schema_version:1,id:id.into(),number,hash:old.hash,successor,successor_hash:new.hash,actor:actor.into(),recorded_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs()};
+  let mut staged=tempfile::NamedTempFile::new_in(&dir)?;
+  staged.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;
+  staged.as_file().sync_all()?;
+  staged.persist_noclobber(dir.join(format!("{number:020}.candidate-superseded"))).map_err(|e|e.error)?;
+  Ok(record)
+ }
+ pub fn candidate_supersession(&self,id:&str,number:u64)->io::Result<Option<CandidateSupersession>>{
+  let old=self.approval_candidate(id,number)?;
+  let path=directory(self,id,false)?.join(format!("{number:020}.candidate-superseded"));
+  let meta=match fs::symlink_metadata(&path){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(None),Err(e)=>return Err(e)};
+  if !meta.is_file()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid supersession record"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  if bytes.len()>65536{return Err(io::Error::other("Supersession size limit"));}
+  let record:CandidateSupersession=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  if record.schema_version!=1||record.id!=id||record.number!=number||record.hash!=old.hash||record.successor<=number{return Err(io::Error::other("Supersession integrity failure"));}
+  if self.approval_candidate(id,record.successor)?.hash!=record.successor_hash{return Err(io::Error::other("Successor integrity failure"));}
+  Ok(Some(record))
+ }
+}

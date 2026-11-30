@@ -45,6 +45,8 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <button onClick={()=>action('current_impact',{})}>Inspect current dependency impact</button>
  <label>Previous committed transaction <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
  <button disabled={!previous||!id} onClick={()=>action('publication_rebuild',{...args,previous,theme})}>Prepare presentation rebuild</button>
+ <button disabled={!previous||!id} onClick={()=>action('publication_manifest_changes',{previous,id})}>Preview manifest additions, removals and changes</button>
+ <p>Manifest differences are read-only. Replacement still requires an identical artefact set; obsolete staff files are not deleted.</p>
  <button disabled={!previous||!id} onClick={()=>action('publication_replacement_check',{...args,previous})}>Check replacement</button>
  <button disabled={!previous||!id} onClick={()=>action('publication_replacement_reserve',{...args,previous},'Reserve replacement of the previous publication?')}>Reserve replacement</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_inspect',{id})}>Inspect replacement progress</button>

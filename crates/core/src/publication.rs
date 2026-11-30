@@ -1262,3 +1262,45 @@ impl crate::locking::WriterGuard{
   self.record_replacement_event(id,name,action,hash)
  }
 }
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum ManifestChangeKind{Added,Removed,Unchanged,Changed,IdentityConflict,Downgrade}
+#[derive(Debug,Serialize)]
+pub struct ManifestChange{pub output_name:String,pub kind:ManifestChangeKind,pub previous_hash:Option<[u8;32]>,pub next_hash:Option<[u8;32]>}
+pub fn compare_publication_manifests(old:&PublicationManifest,new:&PublicationManifest)->io::Result<Vec<ManifestChange>>{
+ old.validate()?;new.validate()?;
+ if old.profile!=new.profile{return Err(io::Error::other("Publication profiles differ"));}
+ let mut changes=Vec::new();
+ for prior in &old.entries{
+  let next=new.entries.iter().find(|e|e.output_name.eq_ignore_ascii_case(&prior.output_name));
+  let kind=match next{
+   None=>ManifestChangeKind::Removed,
+   Some(e) if e.id!=prior.id||e.output_name!=prior.output_name=>ManifestChangeKind::IdentityConflict,
+   Some(e) if e.revision<prior.revision=>ManifestChangeKind::Downgrade,
+   Some(e) if e==prior=>ManifestChangeKind::Unchanged,
+   Some(_)=>ManifestChangeKind::Changed
+  };
+  changes.push(ManifestChange{output_name:prior.output_name.clone(),kind,previous_hash:Some(prior.output_hash),next_hash:next.map(|e|e.output_hash)});
+ }
+ for e in &new.entries{if !old.entries.iter().any(|p|p.output_name.eq_ignore_ascii_case(&e.output_name)){changes.push(ManifestChange{output_name:e.output_name.clone(),kind:ManifestChangeKind::Added,previous_hash:None,next_hash:Some(e.output_hash)});}}
+ changes.sort_by(|a,b|a.output_name.cmp(&b.output_name));Ok(changes)
+}
+impl crate::locking::WriterGuard{
+ pub fn publication_manifest_changes(&self,previous:&str,next:&str)->io::Result<Vec<ManifestChange>>{
+  self.require_current_publication(previous)?;
+  if previous==next{return Err(io::Error::other("Distinct transactions required"));}
+  compare_publication_manifests(&self.committed_publication(previous)?.manifest,&self.prepared_publication(next)?.manifest)
+ }
+}
+#[cfg(test)]mod manifest_change_tests{
+ use super::*;
+ fn manifest(names:&[(&str,&str,u64)])->PublicationManifest{PublicationManifest{schema_version:1,profile:"staff".into(),entries:names.iter().map(|(name,id,revision)|PublicationEntry{id:(*id).into(),revision:*revision,source_hash:[1;32],output_name:(*name).into(),output_hash:[2;32]}).collect()}}
+ #[test]fn classifies_additions_removals_and_conflicts(){
+  let a=manifest(&[("a.html","A",1),("b.html","B",2),("c.html","C",1)]);
+  let b=manifest(&[("a.html","A",1),("b.html","B",1),("C.html","C",1),("d.html","D",1)]);
+  let c=compare_publication_manifests(&a,&b).unwrap();
+  assert_eq!(c[0].kind,ManifestChangeKind::Unchanged);assert_eq!(c[1].kind,ManifestChangeKind::Downgrade);assert_eq!(c[2].kind,ManifestChangeKind::IdentityConflict);assert_eq!(c[3].kind,ManifestChangeKind::Added);
+  assert_eq!(compare_publication_manifests(&a,&manifest(&[])).unwrap()[0].kind,ManifestChangeKind::Removed);
+ }
+}

@@ -162,3 +162,55 @@ mod creation_tests {
         assert_eq!(fs::read_dir(output).unwrap().count(), 0);
     }
 }
+
+impl WriterGuard {
+    /// Rename within the same directory so relative asset references retain their meaning.
+    /// A hard link reserves the destination without clobbering existing files.
+    /// If interrupted before removal, both names retain the original bytes.
+    pub fn rename_document(&self, from: &Path, to: &Path, expected: [u8;32]) -> io::Result<DocumentSnapshot> {
+        if from == to || from.parent() != to.parent() || to.extension().and_then(|s|s.to_str()) != Some("md") {
+            return Err(invalid("Rename requires a different Markdown filename in the same directory"));
+        }
+        let old = document_path(self, from)?;
+        let name = to.file_name().and_then(|s|s.to_str()).ok_or_else(||invalid("Invalid destination name"))?;
+        if name.contains([':', '\\', '/', '<', '>', '"', '|', '?', '*']) || name.chars().any(char::is_control) || name.ends_with('.') || name.ends_with(' ') {
+            return Err(invalid("Ambiguous destination name"));
+        }
+        let new = old.with_file_name(name);
+        let snapshot = read(&old)?;
+        if snapshot.hash != expected { return Err(io::Error::new(io::ErrorKind::WouldBlock,"Document changed externally")); }
+        fs::hard_link(&old,&new)?;
+        // Leave both names intact on conflict rather than deleting potentially changed data.
+        if document_path(self,from)? != old || document_path(self,to)? != new || read(&old)?.hash != expected || read(&new)?.hash != expected {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock,"Rename interrupted; inspect both document paths"));
+        }
+        fs::remove_file(&old)?;
+        Ok(snapshot)
+    }
+}
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+    #[test]
+    fn renames_without_clobbering_or_changing_bytes() {
+        let temp=tempfile::tempdir().unwrap();
+        let source=temp.path().join("private");
+        let output=temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace=crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();
+        let guard=WriterGuard::acquire(&workspace).unwrap();
+        let a=Path::new("a.md");
+        let b=Path::new("b.md");
+        let c=Path::new("c.md");
+        let snapshot=guard.create_document(a,"Original").unwrap();
+        guard.create_document(b,"Existing").unwrap();
+        assert!(guard.rename_document(a,b,snapshot.hash).is_err());
+        assert!(guard.rename_document(a,c,[0;32]).is_err());
+        assert!(guard.rename_document(a,Path::new("../outside.md"),snapshot.hash).is_err());
+        assert_eq!(guard.rename_document(a,c,snapshot.hash).unwrap().hash,snapshot.hash);
+        assert!(guard.read_document(a).is_err());
+        assert_eq!(guard.read_document(c).unwrap().text,"Original");
+        assert_eq!(guard.read_document(b).unwrap().text,"Existing");
+    }
+}

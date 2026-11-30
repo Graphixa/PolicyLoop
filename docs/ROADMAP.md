@@ -95,6 +95,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 ## Phase 4 — publishing and design (0.5)
 
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
+  - [x] Implementation: trusted local Typst executable invocation, temporary compilation root, timeout and bounded PDF output (verification pending).
+  - [ ] Bundled executable identity, process isolation, font packaging and PDF provenance/runtime tests.
   - [x] Implementation: render active approved snapshots without reading working drafts; reject unsupported pinned dependencies (verification pending).
   - [x] Implementation: restricted semantic HTML renderer with escaping, link validation, CSP and regression tests (3d430e8; verification pending).
   - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
@@ -152,6 +154,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
   - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
+  - [x] Implementation: optional trusted local Pandoc execution on temporary DOCX copy, bounded Markdown output and review-only result (verification pending).
   - [x] Implementation: fixed converter argument planning and bounded conversion review with original hash and regression tests (verification pending).
   - [ ] Sandboxed process execution, DOCX structure validation, asset extraction, explicit import acceptance and runtime tests.
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).

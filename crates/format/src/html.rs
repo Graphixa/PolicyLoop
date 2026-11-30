@@ -6,7 +6,7 @@ fn escape(s:&str)->String{
 fn safe_link(s:&str)->bool{
  !s.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')&&(s.starts_with("https://")||s.starts_with("http://")||s.starts_with("mailto:")||s.starts_with('#'))
 }
-fn inline(nodes:&[Inline],out:&mut String,depth:usize)->Result<(),String>{
+fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<(),String>{
  if depth>64{return Err("Inline depth limit".into());}
  for node in nodes{
   match node{
@@ -16,14 +16,20 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize)->Result<(),String>{
    Inline::SoftBreak=>out.push(' '),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let tag=match node{Inline::Emphasis{..}=>"em",Inline::Strong{..}=>"strong",_=>"del"};
-    out.push_str(&format!("<{tag}>"));inline(children,out,depth+1)?;out.push_str(&format!("</{tag}>"));
+    out.push_str(&format!("<{tag}>"));inline(children,out,depth+1,assets)?;out.push_str(&format!("</{tag}>"));
    }
    Inline::Link{destination,title,children}=>{
     if !safe_link(destination){return Err("Unsupported link destination".into());}
     out.push_str(&format!("<a href=\"{}\" title=\"{}\" rel=\"noreferrer\">",escape(destination),escape(title)));
-    inline(children,out,depth+1)?;out.push_str("</a>");
+    inline(children,out,depth+1,assets)?;out.push_str("</a>");
    }
-   Inline::Image{..}=>return Err("Images require a verified asset resolver".into()),
+   Inline::Image{destination,title,children}=>{
+    let bytes=assets.get(destination).ok_or("Missing verified image")?;
+    let mime=crate::raster::mime(bytes)?;
+    let mut alt=String::new();
+    for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
+    out.push_str(&format!("<img src=\"data:{mime};base64,{}\" alt=\"{}\" title=\"{}\">",crate::raster::base64(bytes),escape(&alt),escape(title)));
+   },
   }
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
@@ -31,13 +37,16 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize)->Result<(),String>{
 }
 pub fn render(doc:&RichDocument)->Result<String,String>{render_with_theme(doc,&crate::presentation::Presentation::default())}
 pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentation)->Result<String,String>{
+ render_with_assets(doc,theme,&std::collections::BTreeMap::new())
+}
+pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presentation,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
  theme.validate()?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let title=escape(&doc.title);
- let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
+ let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
  for block in &doc.blocks{
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
-  out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0)?;out.push_str(&format!("</{tag}>"));
+  out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0,assets)?;out.push_str(&format!("</{tag}>"));
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
  out.push_str("</main></body></html>");Ok(out)

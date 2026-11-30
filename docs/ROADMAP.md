@@ -248,6 +248,7 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-01 Windows installer, bundled renderer, clean-machine offline test (US-18).
   - [x] Implementation: opt-in Windows MSI configuration with offline WebView2 installer, pinned-toolchain/lockfile preflight and SHA-256 sidecar script (verification pending; renderer bundling and signing outstanding).
 - [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
+  - [x] Implementation: converter canonical directory and absent-output preflight, unsafe output type rejection during execution, preservation regression cases (verification pending).
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
   - [x] Implementation: Regression cases for destination collision and oversized replacement preserving original bytes. (verification pending).

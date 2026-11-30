@@ -12,10 +12,12 @@ impl WriterGuard{
  /// Render captured approved bytes, never the working document.
  pub fn preview_approved(&self,id:&str,number:u64,theme:&str)->io::Result<Preview>{
   let (candidate,_)=self.approved_snapshot(id,number)?;
-  if !candidate.dependencies.is_empty(){return Err(io::Error::other("Pinned dependency rendering not supported yet"));}
-  self.render_snapshot(&candidate.source,candidate.hash,theme)
+  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some(&candidate.dependencies))
  }
  fn render_snapshot(&self,source:&str,source_hash:[u8;32],theme:&str)->io::Result<Preview>{
+  self.render_snapshot_with_pins(source,source_hash,theme,None)
+ }
+ fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,pins:Option<&[crate::dependencies::PinnedDependency]>)->io::Result<Preview>{
   let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
   let mut lines=source.split_inclusive('\n');
   if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
@@ -23,6 +25,7 @@ impl WriterGuard{
   for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
   if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
   let body:String=lines.collect();
+  let body=match pins{Some(p)=>crate::dependencies::expand_pinned_components(&body,p)?,None=>body};
   let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
   let tokens=resolve_theme(theme,&self.load_themes()?)?;
   let settings=Presentation{

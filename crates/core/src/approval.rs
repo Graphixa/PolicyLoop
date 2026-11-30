@@ -66,6 +66,43 @@ mod tests{
   assert!(g.capture_approval_candidate(path,1,saved.hash,"Approver").is_err());
   g.replace_managed_document(path,saved.hash,&source.replace("Original","Changed")).unwrap();
   assert_eq!(g.approval_candidate("A",1).unwrap().source,source);
+  assert!(g.candidate_withdrawal("A",1).unwrap().is_none());
+  assert!(g.withdraw_candidate("A",1,"Approver","").is_err());
+  g.withdraw_candidate("A",1,"Approver","Reconsider").unwrap();
+  assert_eq!(g.candidate_withdrawal("A",1).unwrap().unwrap().reason,"Reconsider");
+  assert!(g.withdraw_candidate("A",1,"Approver","Again").is_err());
+  assert_eq!(g.approval_candidate("A",1).unwrap().source,source);
   assert_eq!(fs::read_dir(o).unwrap().count(),0);
+ }
+}
+
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+pub struct CandidateWithdrawal{
+ pub schema_version:u32,pub id:String,pub number:u64,pub hash:[u8;32],
+ pub actor:String,pub reason:String,pub withdrawn_at_unix:u64,
+}
+impl WriterGuard{
+ /// Withdraw a candidate without deleting or modifying captured bytes.
+ pub fn withdraw_candidate(&self,id:&str,number:u64,actor:&str,reason:&str)->io::Result<CandidateWithdrawal>{
+  if actor.trim().is_empty()||actor.len()>240||actor.chars().any(char::is_control)||reason.trim().is_empty()||reason.len()>2000{return Err(io::Error::other("Actor and withdrawal reason required"));}
+  let candidate=self.approval_candidate(id,number)?;
+  let record=CandidateWithdrawal{schema_version:1,id:id.into(),number,hash:candidate.hash,actor:actor.into(),reason:reason.into(),withdrawn_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs()};
+  let dir=directory(self,id,false)?;
+  let mut staged=tempfile::NamedTempFile::new_in(&dir)?;
+  staged.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;
+  staged.as_file().sync_all()?;
+  staged.persist_noclobber(dir.join(format!("{number:020}.candidate-withdrawn"))).map_err(|e|e.error)?;
+  Ok(record)
+ }
+ pub fn candidate_withdrawal(&self,id:&str,number:u64)->io::Result<Option<CandidateWithdrawal>>{
+  let candidate=self.approval_candidate(id,number)?;
+  let path=directory(self,id,false)?.join(format!("{number:020}.candidate-withdrawn"));
+  let meta=match fs::symlink_metadata(&path){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(None),Err(e)=>return Err(e)};
+  if !meta.is_file()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid withdrawal record"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  if bytes.len()>65536{return Err(io::Error::other("Withdrawal size limit"));}
+  let record:CandidateWithdrawal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  if record.schema_version!=1||record.id!=id||record.number!=number||record.hash!=candidate.hash{return Err(io::Error::other("Withdrawal integrity failure"));}
+  Ok(Some(record))
  }
 }

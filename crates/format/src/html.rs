@@ -62,3 +62,18 @@ mod tests{
   for source in ["[bad](javascript:alert%281%29)","![remote](https://example.com/a.png)"]{assert!(render(&crate::rich::parse("Test",source).unwrap()).is_err());}
  }
 }
+
+#[cfg(test)]
+mod offline_image_tests{
+ use super::*;
+ #[test]fn embeds_only_supplied_bytes(){
+  let doc=crate::rich::parse("Test","![Diagram](asset-a)").unwrap();
+  let bytes=b"GIF89a\x01\x00\x01\x00".to_vec();
+  let assets=std::collections::BTreeMap::from([("asset-a".into(),bytes)]);
+  let html=render_with_assets(&doc,&crate::presentation::Presentation::default(),&assets).unwrap();
+  assert!(html.contains("data:image/gif;base64,"));
+  assert!(html.contains("alt=\"Diagram\""));
+  assert!(html.contains("img-src data:"));
+  assert!(render(&doc).is_err());
+ }
+}

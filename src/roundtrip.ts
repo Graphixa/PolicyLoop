@@ -1,6 +1,5 @@
 import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
+import { editorExtensions } from './editor-extensions';
 import { visualEligibility } from './format';
 import { toSemantic } from './semantic';
 
@@ -11,7 +10,7 @@ export function visualMarkdown(editor: Editor): string {
   }
   toSemantic('', editor.getJSON());
 
-  const copy = new Editor({ extensions: [StarterKit, Markdown], content: markdown, contentType: 'markdown' });
+  const copy = new Editor({ extensions: editorExtensions, content: markdown, contentType: 'markdown' });
   try {
     if (JSON.stringify(copy.getJSON()) !== JSON.stringify(editor.getJSON())) {
       throw new Error('Visual edit cannot be serialised without loss.');

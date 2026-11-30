@@ -212,6 +212,22 @@
     ]
   },
   {
+    "title": "Numbered list crossing ten",
+    "sameSource": true,
+    "body": "9. Review the request\n10. Confirm the outcome\n    - Check details",
+    "blocks": [{
+      "type": "list",
+      "start": 9,
+      "items": [
+        [{ "type": "paragraph", "text": "Review the request" }],
+        [
+          { "type": "paragraph", "text": "Confirm the outcome" },
+          { "type": "list", "start": null, "items": [[{ "type": "paragraph", "text": "Check details" }]] }
+        ]
+      ]
+    }]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

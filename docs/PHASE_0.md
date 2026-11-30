@@ -199,3 +199,7 @@ The shared corpus verifies a single-backtick identifier and an angle-bracket lit
 ## P0-06 fenced code increment
 
 The shared fixture verifies a top-level triple-backtick block with a language label, angle brackets, asterisks, a blank line and leading spaces. Text stays literal in the semantic model and the editor round trip. A Windows Typst render confirmed the monospace layout and indentation. The locked Rust format tests, 49 frontend tests and the frontend build passed. Indented code and fence info attributes remain outside the supported native subset.
+
+## P0-06 numbered-list round trip
+
+The editor now serialises numbered lists from their stored start and indents nested blocks by the actual marker width. The shared fixture starts at 9 and nests a bullet under item 10. Both adapters agree on the tree, and the editor reproduces the fixture Markdown. Empty numbered items and standalone indented code remain gated. The frontend build, 50 frontend tests and seven locked format tests passed.

@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
+import { editorExtensions } from './editor-extensions';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
 import { visualMarkdown } from './roundtrip';
@@ -12,7 +11,7 @@ const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDe
 
 function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
   const doc = splitSource(source);
-  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown' });
+  const editor = useEditor({ extensions: editorExtensions, content: doc.body, contentType: 'markdown' });
   const emphasis = useEditorState({
     editor,
     selector: ({editor}) => ({ bold: editor?.isActive('bold'), italic: editor?.isActive('italic'), strike: editor?.isActive('strike') }),
@@ -27,6 +26,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button aria-pressed={emphasis?.italic ?? false} onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
       <button aria-pressed={emphasis?.strike ?? false} onClick={() => editor.chain().focus().toggleStrike().run()}>Strikethrough</button>
       <button onClick={() => editor.chain().focus().toggleBulletList().run()}>Bullets</button>
+      <button onClick={() => editor.chain().focus().toggleOrderedList().run()}>Numbered list</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>

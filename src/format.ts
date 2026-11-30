@@ -16,6 +16,7 @@ export function joinSource(doc: SourceDocument): string {
 // Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
   let inFence = false;
+  const listParents: {column: number; contentColumn: number}[] = [];
   return body.split(/\r?\n/).every(raw => {
     if (inFence) {
       if (raw === '```') {
@@ -27,12 +28,22 @@ export function visualEligibility(body: string): boolean {
         && !/^\s*(?::::|\{\{include:)/.test(raw);
     }
     if (/^```[A-Za-z0-9_-]*$/.test(raw)) {
+      listParents.length = 0;
       inFence = true;
       return true;
     }
     if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
-    const item = /^ {0,3}[-*] ([^\s#].*)$/.exec(raw);
-    const line = item?.[1] ?? raw;
+    const item = /^( {0,32})([-*]|\d{1,9}[.)]) ([^\s#].*)$/.exec(raw);
+    if (item) {
+      const column = item[1].length;
+      while (listParents.length && listParents[listParents.length - 1].column >= column) listParents.pop();
+      const parent = listParents[listParents.length - 1];
+      if (column >= 4 && parent?.contentColumn !== column) return false;
+      listParents.push({column, contentColumn: column + item[2].length + 1});
+    } else if (raw.trim()) {
+      listParents.length = 0;
+    }
+    const line = item?.[3] ?? raw;
     const plain = line.replace(/(?<!`)`[^`\s](?:[^`]*[^`\s])?`(?!`)/g, 'x').replace(/~~([^~]+)~~/g, '$1');
     return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(plain)
     && !/www\.|@|:\/\//i.test(line)

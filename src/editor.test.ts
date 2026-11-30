@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
+import { editorExtensions } from './editor-extensions';
 import { describe, expect, it } from 'vitest';
 import { splitSource, joinSource, visualEligibility } from './format';
 
 const create = (body: string) => new Editor({
-  extensions: [StarterKit, Markdown], content: body, contentType: 'markdown',
+  extensions: editorExtensions, content: body, contentType: 'markdown',
 });
 describe('visual editor conformance spike', () => {
   it.each(['## Purpose\n\nA simple policy.', 'First paragraph.\n\nSecond paragraph.', '## Café\n\nAustralian English – example.'])('preserves semantic nodes: %s', body => {
@@ -40,6 +39,7 @@ describe('shared native/editor parity corpus', () => {
       const expected = {title:fixture.title,blocks:fixture.blocks};
       expect(toSemantic(fixture.title, editor.getJSON())).toEqual(expected);
       const output = visualMarkdown(editor);
+      if ('sameSource' in fixture && fixture.sameSource) expect(output.trimEnd()).toBe(fixture.body);
       const reopened = create(output);
       try { expect(toSemantic(fixture.title, reopened.getJSON())).toEqual(expected); }
       finally { reopened.destroy(); }

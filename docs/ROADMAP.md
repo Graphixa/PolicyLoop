@@ -27,6 +27,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify GFM double-tilde strikethrough across the editor, native adapter and PDF.
   - [x] Verify inline code across the editor, native adapter and PDF.
   - [x] Verify fenced code blocks across the editor, native adapter and PDF.
+  - [x] Preserve custom ordered-list starts and nested indentation across editor saves.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

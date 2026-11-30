@@ -11,7 +11,7 @@ pub enum Inline {
     Strike { children: Vec<Inline> },
     Code { text: String },
     Link { destination: String, title: String, children: Vec<Inline> },
-    Image { destination: String, title: String, children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] width_percent: Option<u8>, #[serde(default,skip_serializing_if="Option::is_none")] alignment: Option<ImageAlignment> },
+    Image { destination: String, title: String, children: Vec<Inline>, #[serde(default,skip_serializing_if="Option::is_none")] width_percent: Option<u8>, #[serde(default,skip_serializing_if="Option::is_none")] alignment: Option<ImageAlignment>, #[serde(default,skip_serializing_if="Option::is_none")] caption: Option<String> },
     FootnoteReference { label: String },
     HardBreak,
     SoftBreak,
@@ -125,7 +125,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                     (Kind::Strike,TagEnd::Strikethrough)=>Inline::Strike{children},
                     (Kind::Link(destination,title),TagEnd::Link)=>Inline::Link{destination,title,children},
                     (Kind::Image(destination,title),TagEnd::Image)=>{
-                        let mut width_percent=None;let mut alignment=None;
+                        let mut width_percent=None;let mut alignment=None;let mut caption=None;
                         if body[range.end..].starts_with('{'){
                             let (_,next_range)=events.peek().ok_or("Missing image attributes")?;
                             let raw=&body[next_range.clone()];
@@ -134,12 +134,13 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
                             for attr in attrs.split_ascii_whitespace(){
                              if let Some(value)=attr.strip_prefix("width=").and_then(|s|s.strip_suffix('%')){let width=value.parse::<u8>().map_err(|_|"Invalid image width")?;if width_percent.is_some()||!(1..=100).contains(&width){return Err("Invalid or duplicate width".into());}width_percent=Some(width);}
                              else if let Some(value)=attr.strip_prefix("align="){if alignment.is_some(){return Err("Duplicate alignment".into());}alignment=Some(match value{"left"=>ImageAlignment::Left,"centre"=>ImageAlignment::Centre,"right"=>ImageAlignment::Right,_=>return Err("Invalid image alignment".into())});}
+                             else if let Some(value)=attr.strip_prefix("caption="){if caption.is_some(){return Err("Duplicate caption".into());}caption=Some(decode_caption(value)?);}
                              else{return Err("Unsupported image attribute".into());}
                             }
                             if next_range.start!=range.end{return Err("Invalid image attribute boundary".into());}
                             events.next();
                         }
-                        Inline::Image{destination,title,children,width_percent,alignment}
+                        Inline::Image{destination,title,children,width_percent,alignment,caption}
                     },
                     _=>return Err("Mismatched inline end".into()),
                 };
@@ -203,7 +204,7 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
                     let mut result=format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?);
-                    if let Inline::Image{width_percent,alignment,..}=node{let mut attrs=Vec::new();if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}}result
+                    if let Inline::Image{width_percent,alignment,caption,..}=node{let mut attrs=Vec::new();if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}if let Some(value)=caption{attrs.push(format!("caption={}",encode_caption(value)?));}if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}}result
                 },
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
@@ -350,4 +351,24 @@ mod serialisation_tests{
   assert!(matches!(&doc.blocks[0].children[0],Inline::Image{width_percent:Some(50),alignment:Some(ImageAlignment::Centre),..}));
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
+}
+
+fn encode_caption(value:&str)->Result<String,String>{
+ if value.trim().is_empty()||value.len()>1024||value.chars().any(char::is_control){return Err("Invalid image caption".into());}
+ let mut out=String::new();for b in value.bytes(){if b.is_ascii_alphanumeric()||b"-_.".contains(&b){out.push(b as char);}else{out.push_str(&format!("%{b:02X}"));}}Ok(out)
+}
+fn decode_caption(value:&str)->Result<String,String>{
+ if value.len()>3072{return Err("Caption size limit".into());}
+ let mut bytes=Vec::new();let mut i=0;let raw=value.as_bytes();
+ while i<raw.len(){if raw[i]==b'%'{
+  let pair=raw.get(i+1..i+3).ok_or("Invalid caption escape")?;
+  let hex=std::str::from_utf8(pair).map_err(|_|"Invalid caption escape")?;
+  bytes.push(u8::from_str_radix(hex,16).map_err(|_|"Invalid caption escape")?);i+=3;
+ }else{if !raw[i].is_ascii_alphanumeric()&&!b"-_.".contains(&raw[i]){return Err("Invalid caption character".into());}bytes.push(raw[i]);i+=1;}}
+ let text=String::from_utf8(bytes).map_err(|_|"Invalid caption UTF-8")?;encode_caption(&text)?;Ok(text)
+}
+#[cfg(test)]mod caption_tests{
+ use super::*;
+ #[test]fn caption_encoding(){let text="Workflow – stage 1";assert_eq!(decode_caption(&encode_caption(text).unwrap()).unwrap(),text);assert!(decode_caption("%00").is_err());}
+ #[test]fn caption_round_trip(){let doc=parse("Test","![Alt](asset-a){caption=Stage%201}").unwrap();assert!(matches!(&doc.blocks[0].children[0],Inline::Image{caption:Some(c),..} if c=="Stage 1"));assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}
 }

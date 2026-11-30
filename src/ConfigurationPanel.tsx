@@ -1,9 +1,14 @@
+import {parseDocument} from 'yaml';
 import {useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 type Profile={schema_version:number;name:string;pdf:boolean;html:boolean};
 export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{path:string;hash:number[]}|null;disabled:boolean;dirty:boolean;run:(action:()=>Promise<void>)=>Promise<void>;refresh:()=>Promise<void>}){
  const [theme,setTheme]=useState('base');
  const [yaml,setYaml]=useState("schema_version: 1\ntokens:\n  brand: PolicyLoop\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n");
+ const [brand,setBrand]=useState('PolicyLoop');
+ const [accent,setAccent]=useState('#245b59');
+ const [bodySize,setBodySize]=useState(11);
+ const [headingSize,setHeadingSize]=useState(18);
  const [digest,setDigest]=useState<{id:string;hash:number[]}|null>(null);
  const [themes,setThemes]=useState('');
  const [renderer,setRenderer]=useState('');
@@ -24,6 +29,14 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <label>Theme ID <input value={theme} onChange={e=>{setTheme(e.target.value);setDigest(null);setPreview(null);}}/></label>
  <button onClick={()=>void run(async()=>setThemes(JSON.stringify(await invoke('list_themes'),null,2)))}>List themes</button>
  {themes&&<pre>{themes}</pre>}
+ <fieldset><legend>Basic visual theme tokens</legend>
+ <label>Brand <input value={brand} onChange={e=>setBrand(e.target.value)}/></label>
+ <label>Accent <input type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label>
+ <label>Body size <input type="number" min="8" max="24" value={bodySize} onChange={e=>setBodySize(Number(e.target.value))}/></label>
+ <label>Heading size <input type="number" min="10" max="48" value={headingSize} onChange={e=>setHeadingSize(Number(e.target.value))}/></label>
+ <div style={{borderLeft:'4px solid '+accent,padding:12}}><strong style={{color:accent,fontSize:headingSize+'pt'}}>{brand}</strong><p style={{fontSize:bodySize+'pt'}}>Sample document text</p></div>
+ <button onClick={()=>void run(async()=>{const doc=parseDocument(yaml,{uniqueKeys:true});if(doc.errors.length)throw new Error('Invalid theme YAML');if(!doc.get('tokens'))doc.set('tokens',{});for(const [k,v] of Object.entries({brand,accent,body_size:bodySize,heading_size:headingSize}))doc.setIn(['tokens',k],v);setYaml(doc.toString());})}>Apply basic tokens to YAML</button>
+ </fieldset>
  <label>Theme YAML <textarea rows={10} value={yaml} onChange={e=>setYaml(e.target.value)}/></label>
  <button onClick={()=>void run(async()=>{await invoke('create_theme',{id:theme,yaml});setMessage('Theme created.');})}>Create theme</button>
  <button onClick={()=>void run(async()=>{setDigest({id:theme,hash:await invoke<number[]>('theme_digest',{id:theme})});setMessage('Current theme digest loaded. Compare the existing configuration before replacing.');})}>Load replacement digest</button>

@@ -734,3 +734,63 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplacementReservation{schema_version:u32,previous:String,next:String,previous_manifest:PublicationManifest,next_manifest:PublicationManifest}
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum ReplacementArtifactState{Previous,Next,Unchanged,Missing,Conflicting}
+#[derive(Debug,Serialize)]
+pub struct ReplacementInspection{pub output_name:String,pub state:ReplacementArtifactState}
+impl crate::locking::WriterGuard{
+ /// Reserve a replacement privately. No staff output is changed.
+ pub fn reserve_publication_replacement(&self,previous:&str,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::Write};
+  self.validate_publication_replacement(previous,next,renderer)?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing"]{
+   match fs::symlink_metadata(root.join(format!("{next}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Replacement transaction closed or reserved")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  let record=ReplacementReservation{schema_version:1,previous:previous.into(),next:next.into(),previous_manifest:self.committed_publication(previous)?.manifest,next_manifest:self.prepared_publication(next)?.manifest};
+  let bytes=serde_json::to_vec(&record).map_err(io::Error::other)?;
+  if bytes.len()>32*1024*1024{return Err(io::Error::other("Replacement journal size limit"));}
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&bytes)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{next}.replacement.json"))).map_err(|e|e.error)?;Ok(())
+ }
+ fn replacement_reservation(&self,next:&str)->io::Result<ReplacementReservation>{
+  use std::{fs,io::Read};
+  let prepared=self.prepared_publication(next)?;
+  let path=self.source.join("publications").join(format!("{next}.replacement.json"));
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>32*1024*1024{return Err(io::Error::other("Invalid replacement reservation"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(32*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>32*1024*1024{return Err(io::Error::other("Replacement journal size limit"));}
+  let record:ReplacementReservation=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  if record.schema_version!=1||record.next!=next||record.previous==next||record.next_manifest!=prepared.manifest||record.previous_manifest!=self.committed_publication(&record.previous)?.manifest{return Err(io::Error::other("Replacement reservation mismatch"));}
+  Ok(record)
+ }
+ /// Classify staff files against both generations without modifying them.
+ pub fn inspect_publication_replacement(&self,next:&str)->io::Result<Vec<ReplacementInspection>>{
+  let record=self.replacement_reservation(next)?;
+  let previous=self.inspect_staff_publication(&record.previous)?;
+  let current=self.inspect_staff_publication(next)?;
+  let mut result=Vec::new();
+  for item in current{
+   let old=previous.iter().find(|p|p.output_name==item.output_name).ok_or_else(||io::Error::other("Replacement artifact mismatch"))?;
+   let state=match (&old.state,&item.state){
+    (StaffArtifactState::Matching,StaffArtifactState::Matching)=>ReplacementArtifactState::Unchanged,
+    (StaffArtifactState::Matching,_)=>ReplacementArtifactState::Previous,
+    (_,StaffArtifactState::Matching)=>ReplacementArtifactState::Next,
+    (StaffArtifactState::Missing,StaffArtifactState::Missing)=>ReplacementArtifactState::Missing,
+    _=>ReplacementArtifactState::Conflicting
+   };
+   result.push(ReplacementInspection{output_name:item.output_name,state});
+  }
+  Ok(result)
+ }
+}

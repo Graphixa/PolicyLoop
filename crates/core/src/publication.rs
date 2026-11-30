@@ -877,6 +877,7 @@ impl crate::locking::WriterGuard{
    file.write_all(&data)?;file.as_file().sync_all()?;
    read(&destination,old.output_hash)?;
    file.persist(&destination).map_err(|e|e.error)?;
+   self.record_replacement_event(next,&entry.output_name,"forward",entry.output_hash)?;
   }
   if self.inspect_staff_publication(next)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Replacement verification failed"));}
   journal.advance(PublicationStage::Staged)?;journal.advance(PublicationStage::Committed)?;
@@ -1192,8 +1193,72 @@ impl crate::locking::WriterGuard{
    let mut staged=tempfile::NamedTempFile::new_in(&roots.output)?;staged.write_all(&data)?;staged.as_file().sync_all()?;
    read(&destination,new.output_hash)?;
    staged.persist(destination).map_err(|e|e.error)?;
+   self.record_replacement_event(next,&old.output_name,"rollback",old.output_hash)?;
   }
   if self.inspect_staff_publication(&record.previous)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Rollback verification failed"));}
   self.abort_publication(next)
+ }
+}
+
+#[derive(Debug,Serialize,Deserialize,PartialEq,Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ReplacementEvent{pub transaction:String,pub output_name:String,pub action:String,pub output_hash:[u8;32]}
+impl crate::locking::WriterGuard{
+ fn record_replacement_event(&self,id:&str,name:&str,action:&str,hash:[u8;32])->io::Result<()>{
+  use std::{fs,io::Write};
+  let r=self.replacement_reservation(id)?;
+  if !safe_name(name)||!matches!(action,"forward"|"rollback"|"restore-previous"|"restore-next"){return Err(io::Error::other("Invalid replacement event"));}
+  let manifest=if matches!(action,"rollback"|"restore-previous"){&r.previous_manifest}else{&r.next_manifest};
+  if !manifest.entries.iter().any(|e|e.output_name==name&&e.output_hash==hash){return Err(io::Error::other("Replacement event mismatch"));}
+  let event=ReplacementEvent{transaction:id.into(),output_name:name.into(),action:action.into(),output_hash:hash};
+  let root=self.source.join("publications");
+  let mut staged=tempfile::NamedTempFile::new_in(&root)?;
+  staged.write_all(&serde_json::to_vec(&event).map_err(io::Error::other)?)?;staged.as_file().sync_all()?;
+  // Random suffix permits repeated forward/rollback attempts without rewriting history.
+  let suffix=staged.path().file_name().and_then(|n|n.to_str()).ok_or_else(||io::Error::other("Invalid event filename"))?.to_owned();
+  staged.persist_noclobber(root.join(format!("{id}.replacement-event-{suffix}.json"))).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn replacement_events(&self,id:&str)->io::Result<Vec<ReplacementEvent>>{
+  use std::{fs,io::Read};
+  let r=self.replacement_reservation(id)?;let mut events=Vec::new();
+  let prefix=format!("{id}.replacement-event-");
+  for (i,item) in fs::read_dir(self.source.join("publications"))?.enumerate(){
+   if i>=20000{return Err(io::Error::other("Publication enumeration limit"));}
+   let item=item?;let name=item.file_name();let Some(name)=name.to_str()else{continue;};
+   if !name.starts_with(&prefix)||!name.ends_with(".json"){continue;}
+   let meta=fs::symlink_metadata(item.path())?;
+   if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>4096{return Err(io::Error::other("Invalid replacement event file"));}
+   let mut bytes=Vec::new();fs::File::open(item.path())?.take(4097).read_to_end(&mut bytes)?;
+   let e:ReplacementEvent=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+   let manifest=match e.action.as_str(){"rollback"|"restore-previous"=>&r.previous_manifest,"forward"|"restore-next"=>&r.next_manifest,_=>return Err(io::Error::other("Invalid replacement event action"))};
+   if e.transaction!=id||!manifest.entries.iter().any(|x|x.output_name==e.output_name&&x.output_hash==e.output_hash){return Err(io::Error::other("Replacement event integrity mismatch"));}
+   events.push(e);
+  }
+  Ok(events)
+ }
+ /// Restore one missing artifact to an explicitly selected verified generation.
+ /// No existing staff file is overwritten; the reservation stays open.
+ pub fn restore_missing_replacement_artifact(&self,id:&str,name:&str,previous:bool,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  let r=self.replacement_reservation(id)?;
+  self.require_current_publication(&r.previous)?;
+  self.reject_pending_replacement(&r.previous,Some(id))?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing"]{match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){Ok(_)=>return Err(io::Error::other("Replacement closed")),Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e)}}
+  let states=self.inspect_publication_replacement(id)?;
+  if states.iter().any(|s|s.state==ReplacementArtifactState::Conflicting)||!states.iter().any(|s|s.output_name==name&&s.state==ReplacementArtifactState::Missing){return Err(io::Error::other("Missing artifact required and conflicts must be resolved"));}
+  let (generation,manifest,action)=if previous{(&r.previous,&r.previous_manifest,"restore-previous")}else{(&r.next,&r.next_manifest,"restore-next")};
+  self.verify_provenance_with_renderer(generation,renderer)?;self.verify_stage_archive(generation)?;
+  let entry=manifest.entries.iter().find(|e|e.output_name==name).ok_or_else(||io::Error::other("Unknown artifact"))?;
+  let path=root.join("archives").join(generation).join(name);let meta=fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>64*1024*1024{return Err(io::Error::other("Invalid archive artifact"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+  let hash:[u8;32]=Sha256::digest(&bytes).into();
+  if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Archive hash mismatch"));}
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  let mut staged=tempfile::NamedTempFile::new_in(&roots.output)?;staged.write_all(&bytes)?;staged.as_file().sync_all()?;
+  staged.persist_noclobber(roots.output.join(name)).map_err(|e|e.error)?;
+  self.record_replacement_event(id,name,action,hash)
  }
 }

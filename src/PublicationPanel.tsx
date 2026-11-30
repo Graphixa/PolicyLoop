@@ -50,6 +50,10 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <button disabled={!id} onClick={()=>action('publication_replacement_inspect',{id})}>Inspect replacement progress</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_execute',args,'Replace or resume staff output? Confirm exclusive access and review the replacement inspection first.')}>Execute or resume replacement</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_rollback',args,'Restore the previous verified publication and abort this replacement? Exclusive staff-folder access is required. Conflicting or missing files will block restoration.')}>Restore previous publication</button>
+ <button disabled={!id} onClick={()=>action('publication_replacement_events',{id})}>Inspect recorded replacement events</button>
+ <label>Missing replacement artefact <input value={artifact} onChange={e=>setArtifact(e.target.value)}/></label>
+ <button disabled={!id||!artifact.trim()} onClick={()=>action('publication_replacement_restore',{...args,name:artifact,previous:true},'Restore missing previous-generation artefact from verified archive?')}>Restore missing previous artefact</button>
+ <button disabled={!id||!artifact.trim()} onClick={()=>action('publication_replacement_restore',{...args,name:artifact,previous:false},'Restore missing next-generation artefact from verified archive?')}>Restore missing next artefact</button>
  </fieldset>
  {result&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</pre>}
  </details>;

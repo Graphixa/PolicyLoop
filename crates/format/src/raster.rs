@@ -20,11 +20,12 @@ pub fn base64(bytes:&[u8])->String{
 #[cfg(test)]mod tests{use super::*;#[test]fn encoding(){assert_eq!(base64(b"f"),"Zg==");assert_eq!(base64(b"fo"),"Zm8=");assert_eq!(base64(b"foo"),"Zm9v");}}
 
 /// Preliminary header-level resource validation for PNG and GIF.
-/// JPEG remains unsupported by this dimension inspection operation.
+/// JPEG dimensions are read from a bounded start-of-frame segment.
 pub fn dimensions(bytes:&[u8])->Result<(u32,u32),String>{
  let (w,h)=match mime(bytes)?{
   "image/png" if bytes.len()>=24&&&bytes[12..16]==b"IHDR"=>(u32::from_be_bytes(bytes[16..20].try_into().unwrap()),u32::from_be_bytes(bytes[20..24].try_into().unwrap())),
   "image/gif" if bytes.len()>=10=>(u16::from_le_bytes(bytes[6..8].try_into().unwrap()) as u32,u16::from_le_bytes(bytes[8..10].try_into().unwrap()) as u32),
+  "image/jpeg"=>jpeg_dimensions(bytes)?,
   _=>return Err("Unsupported or incomplete image header".into())
  };
  if w==0||h==0||w>8192||h>8192||u64::from(w)*u64::from(h)>32_000_000{return Err("Image dimension limit".into());}
@@ -37,5 +38,35 @@ mod dimension_tests{
   assert_eq!(dimensions(b"GIF89a\x10\x00\x20\x00").unwrap(),(16,32));
   assert!(dimensions(b"GIF89a\xff\xff\xff\xff").is_err());
   assert!(dimensions(b"GIF89a\x00\x00\x01\x00").is_err());
+ }
+}
+
+fn jpeg_dimensions(bytes:&[u8])->Result<(u32,u32),String>{
+ let mut i=2;
+ while i<bytes.len(){
+  if bytes[i]!=0xff{return Err("Invalid JPEG marker".into());}
+  while i<bytes.len()&&bytes[i]==0xff{i+=1;}
+  let marker=*bytes.get(i).ok_or("Truncated JPEG marker")?;i+=1;
+  if marker==0xda||marker==0xd9{break;}
+  if marker==0x01||(0xd0..=0xd7).contains(&marker){continue;}
+  let header=bytes.get(i..i+2).ok_or("Truncated JPEG segment")?;
+  let len=u16::from_be_bytes([header[0],header[1]]) as usize;
+  if len<2||i+len>bytes.len(){return Err("Invalid JPEG segment length".into());}
+  if matches!(marker,0xc0|0xc1|0xc2|0xc3|0xc5|0xc6|0xc7|0xc9|0xca|0xcb|0xcd|0xce|0xcf){
+   if len<8{return Err("Truncated JPEG frame".into());}
+   let h=u16::from_be_bytes([bytes[i+3],bytes[i+4]]) as u32;
+   let w=u16::from_be_bytes([bytes[i+5],bytes[i+6]]) as u32;
+   return Ok((w,h));
+  }
+  i+=len;
+ }
+ Err("Missing JPEG frame".into())
+}
+#[cfg(test)]mod jpeg_tests{
+ use super::*;
+ #[test]fn bounded_frame(){
+  let bytes=[0xff,0xd8,0xff,0xc0,0,11,8,0,32,0,16,1,1,0x11,0];
+  assert_eq!(dimensions(&bytes).unwrap(),(16,32));
+  assert!(dimensions(&bytes[..8]).is_err());
  }
 }

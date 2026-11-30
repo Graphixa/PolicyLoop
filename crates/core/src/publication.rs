@@ -122,3 +122,31 @@ mod persistence_tests{
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
 }
+
+#[derive(Debug,Serialize,Deserialize)]
+pub struct OutputProfile{
+ pub schema_version:u32,pub name:String,pub pdf:bool,pub html:bool,
+}
+impl OutputProfile{
+ pub fn filename(&self,id:&str,extension:&str)->io::Result<String>{
+  use sha2::{Digest,Sha256};
+  if self.schema_version!=1||!safe_name(&self.name)||id.trim().is_empty()||id.len()>240||id.chars().any(char::is_control)||!match extension{"pdf"=>self.pdf,"html"=>self.html,_=>false}{return Err(io::Error::other("Invalid output profile or format"));}
+  let slug:String=id.chars().map(|c|if c.is_ascii_alphanumeric(){c.to_ascii_lowercase()}else{'-'}).take(40).collect();
+  let hash=format!("{:x}",Sha256::digest(id.as_bytes()));
+  let name=format!("doc-{slug}-{}.{extension}",&hash[..24]);
+  if !safe_name(&name){return Err(io::Error::other("Invalid generated filename"));}
+  Ok(name)
+ }
+}
+#[cfg(test)]
+mod profile_tests{
+ use super::*;
+ #[test]fn names_are_stable_and_distinguish_similar_ids(){
+  let p=OutputProfile{schema_version:1,name:"staff".into(),pdf:true,html:false};
+  let a=p.filename("A/B","pdf").unwrap();
+  assert_eq!(a,p.filename("A/B","pdf").unwrap());
+  assert_ne!(a,p.filename("A-B","pdf").unwrap());
+  assert_ne!(a,p.filename("a/b","pdf").unwrap());
+  assert!(p.filename("A/B","html").is_err());
+ }
+}

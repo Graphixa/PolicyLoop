@@ -34,6 +34,8 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
   const [history,setHistory]=useState<{number:number;summary:string;source:string}[]>([]);
   const [newPath, setNewPath] = useState('');
   const [referenceId,setReferenceId]=useState('');
+  const [moveId,setMoveId]=useState('');
+  const [moveReport,setMoveReport]=useState('');
   const [renamePath,setRenamePath]=useState('');
   const [assetReference,setAssetReference]=useState('');
   useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);setAssetReference('');};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
@@ -107,9 +109,13 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
       <label>Rename or move document (existing directory) <input value={renamePath} onChange={e=>setRenamePath(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
         if(!active||!window.confirm('Rename the saved document? Existing destination files will not be overwritten.'))return;
-        const saved=await invoke<Snapshot>('move_unlinked_document',{from:active.path,to:renamePath,expected:active.hash});
+        const id=crypto.randomUUID();setMoveId(id);setMoveReport('');
+        const saved=await invoke<Snapshot>('move_unlinked_document',{id,from:active.path,to:renamePath,expected:active.hash});
         setActive({path:renamePath,hash:saved.hash});setAssetReference('');setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
       })}>Rename or move saved document</button>
+      <label>Move transaction ID <input value={moveId} onChange={e=>{setMoveId(e.target.value);setMoveReport('');}}/></label>
+      <button disabled={busy||disabled||!moveId} onClick={()=>void run(async()=>setMoveReport(JSON.stringify(await invoke('inspect_move',{id:moveId}),null,2)))}>Inspect move recovery</button>
+      {moveReport&&<pre>{moveReport}</pre>}
       <label>Revision summary <input value={summary} onChange={e=>setSummary(e.target.value)}/></label>
       <button disabled={busy||disabled||dirty||!active||!summary.trim()} onClick={()=>void run(async()=>{if(!active)return;await invoke('checkpoint_document',{path:active.path,expected:active.hash,summary});setSummary('');setHistory([]);setComparison(null);})}>Create private checkpoint</button>
       <button disabled={busy||disabled||!active||!entries.find(e=>e.path===active.path)?.id} onClick={()=>void run(async()=>{const id=entries.find(e=>e.path===active?.path)?.id;if(id)setHistory(await invoke('list_revisions',{id}));})}>View revision history</button>

@@ -2,8 +2,8 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register,backup,automation::{Trigger,RunOutcome}};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx|publish-ready-renderer|publish-new-renderer|publish-resume-renderer|publish-replacement-check|publish-replacement-reserve|publish-replacement-execute|publish-replacement-inspect|publish-restore-missing> ..."))?;
- let count=match command{"validate"|"register"=>3,"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"|"publish-replacement-inspect"=>4,"automation-inspect"|"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"|"publish-replacement-execute"=>5,"publish-replacement-check"|"publish-replacement-reserve"|"publish-restore-missing"=>6,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"=>6,_=>return Err(io::Error::other("Unsupported command"))};
+ let command=args.first().and_then(|a|a.to_str()).ok_or_else(||io::Error::other("Usage: policyloop <validate|register|reminders|backup|verify-backup|restore|automation-plan|automation-run|build-preview|publish-new|publish-resume|publish-inspect|automation-inspect|build-approved-pdf|convert-docx|publish-ready-renderer|publish-new-renderer|publish-resume-renderer|publish-replacement-check|publish-replacement-reserve|publish-replacement-execute|publish-replacement-inspect|publish-restore-missing|build-draft-pdf|template-default|template-create|theme-list|publication-impact> ..."))?;
+ let count=match command{"validate"|"register"|"theme-list"|"publication-impact"=>3,"template-default"|"reminders"|"backup"|"restore"|"publish-new"|"publish-resume"|"publish-inspect"|"publish-replacement-inspect"=>4,"automation-inspect"|"publish-ready-renderer"|"publish-new-renderer"|"publish-resume-renderer"|"publish-replacement-execute"=>5,"publish-replacement-check"|"publish-replacement-reserve"|"publish-restore-missing"=>6,"verify-backup"=>2,"automation-plan"=>5,"automation-run"|"build-approved-pdf"=>7,"convert-docx"=>3,"build-preview"|"build-draft-pdf"=>6,"template-create"=>7,_=>return Err(io::Error::other("Unsupported command"))};
  if args.len()!=count{return Err(io::Error::other("Incorrect argument count"));}
  if command=="convert-docx"{
   use std::io::Read;
@@ -23,6 +23,11 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
  }
  let workspace=Workspace::open(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]))?;
  let guard=WriterGuard::acquire(&workspace)?;
+ if command=="theme-list"{serde_json::to_writer_pretty(&mut *out,&guard.load_themes()?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());}
+ if command=="publication-impact"{serde_json::to_writer_pretty(&mut *out,&guard.workspace_publication_impact()?).map_err(io::Error::other)?;writeln!(out)?;return Ok(());}
+ if command=="template-default"{let collection=args[3].to_str().ok_or_else(||io::Error::other("Invalid collection"))?;writeln!(out,"{}",guard.template_default(collection)?.map(|t|t.key()).unwrap_or("none"))?;return Ok(());}
+ if command=="template-create"{let arg=|i:usize|args[i].to_str().ok_or_else(||io::Error::other("Invalid template argument"));guard.create_default_template_draft(&PathBuf::from(&args[3]),arg(4)?,arg(5)?,arg(6)?,&Default::default())?;writeln!(out,"Draft created")?;return Ok(());}
+ if command=="build-draft-pdf"{let theme=args[4].to_str().ok_or_else(||io::Error::other("Invalid theme"))?;out.write_all(&guard.compile_draft_pdf(&PathBuf::from(&args[3]),theme,&PathBuf::from(&args[5]))?)?;return Ok(());}
  if command=="backup"{
   let manifest=guard.export_backup(&PathBuf::from(&args[3]),&workspace.roots.output)?;
   writeln!(out,"Exported {} files",manifest.entries.len())?;return Ok(());

@@ -71,6 +71,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: rich Markdown image semantics and round-trip regression (d4039f5; verification pending).
   - [x] Implementation: bounded content-addressed raster asset import and deduplication regression (83d518f; verification pending).
   - [x] Implementation: document-relative asset references, IPC and desktop import with copyable Markdown (9ae0671; verification pending).
+  - [x] Implementation: source table builder column alignment controls and Markdown alignment regression cases (verification pending).
+  - [x] Implementation: source block insertion preserves existing bytes and CRLF convention, with empty-body and separator regression cases (verification pending).
   - [ ] Image decoding/resource validation, table editing and safe paste.
 - [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
   - [x] Implementation: preliminary GitHub alert kind model, single-paragraph parsing/serialisation, HTML and Typst rendering and round-trip case (verification pending).

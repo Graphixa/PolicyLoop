@@ -1107,6 +1107,21 @@ mod publication_acceptance {
    let html=fs::read_to_string(o.join(&entry.output_name)).unwrap();
    assert!(html.contains("Approved content"));assert!(!html.contains("Unpublished draft"));
   }
+  g.create_theme("next",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Updated presentation\n  accent: '#123456'\n  body_size: 12\n  heading_size: 20\n").unwrap()).unwrap();
+  for transaction in ["second","competing"]{
+   let next=g.prepare_selected_publication(transaction,"staff","next",&selection,None).unwrap();
+   for entry in &next.manifest.entries{g.stage_approved_html(transaction,&entry.output_name,"next").unwrap();}
+   g.seal_publication_stage(transaction).unwrap();g.archive_sealed_stage(transaction).unwrap();
+  }
+  g.reserve_publication_replacement("first","second",None).unwrap();
+  assert!(g.reserve_publication_replacement("first","competing",None).is_err());
+  g.execute_publication_replacement("second",None).unwrap();
+  assert_eq!(g.current_publications().unwrap(),vec!["second".to_string()]);
+  fs::remove_file(&first).unwrap();
+  assert!(g.restore_missing_committed_artifact("first",&states[0].output_name,None).is_err());
+  assert!(!first.exists());
+  g.restore_missing_committed_artifact("second",&states[0].output_name,None).unwrap();
+  assert!(fs::read_to_string(&first).unwrap().contains("Updated presentation"));
  }
 }
 

@@ -817,3 +817,48 @@ impl crate::locking::WriterGuard{
   file.persist_noclobber(roots.output.join(name)).map_err(|e|e.error)?;Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Execute or resume an explicitly reserved replacement. Requires exclusive
+ /// external access to staff output during the swap (local lock is cooperative).
+ pub fn execute_publication_replacement(&self,next:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};use sha2::{Digest,Sha256};
+  let record=self.replacement_reservation(next)?;
+  let mut journal=self.prepared_publication(next)?;
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing"]{
+   match fs::symlink_metadata(root.join(format!("{next}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Replacement closed or incompatible reservation")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  self.verify_provenance_with_renderer(next,renderer)?;self.verify_stage_archive(next)?;
+  let states=self.inspect_publication_replacement(next)?;
+  if states.iter().any(|s|matches!(s.state,ReplacementArtifactState::Missing|ReplacementArtifactState::Conflicting)){return Err(io::Error::other("Missing or conflicting staff file; manual recovery required"));}
+  let read=|path:&std::path::Path,expected:[u8;32]|->io::Result<Vec<u8>>{
+   let m=fs::symlink_metadata(path)?;
+   if !m.is_file()||m.file_type().is_symlink()||m.len()>64*1024*1024{return Err(io::Error::other("Invalid replacement artifact"));}
+   let mut data=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut data)?;
+   let hash:[u8;32]=Sha256::digest(&data).into();
+   if data.len()>64*1024*1024||hash!=expected{return Err(io::Error::other("Replacement artifact changed"));}Ok(data)
+  };
+  for state in states{
+   if state.state!=ReplacementArtifactState::Previous{continue;}
+   let entry=journal.manifest.entries.iter().find(|e|e.output_name==state.output_name).ok_or_else(||io::Error::other("Missing next entry"))?;
+   let old=record.previous_manifest.entries.iter().find(|e|e.output_name==state.output_name&&e.id==entry.id).ok_or_else(||io::Error::other("Missing previous entry"))?;
+   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+   let destination=roots.output.join(&entry.output_name);
+   let data=read(&root.join("archives").join(next).join(&entry.output_name),entry.output_hash)?;
+   let mut file=tempfile::NamedTempFile::new_in(&roots.output)?;
+   file.write_all(&data)?;file.as_file().sync_all()?;
+   read(&destination,old.output_hash)?;
+   file.persist(&destination).map_err(|e|e.error)?;
+  }
+  if self.inspect_staff_publication(next)?.iter().any(|s|s.state!=StaffArtifactState::Matching){return Err(io::Error::other("Replacement verification failed"));}
+  journal.advance(PublicationStage::Staged)?;journal.advance(PublicationStage::Committed)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{next}.committed.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}

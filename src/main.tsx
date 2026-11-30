@@ -25,6 +25,8 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <div className="toolbar">
       <button onClick={() => editor.chain().focus().setParagraph().run()}>Paragraph</button>
       <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
+      <button onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
+      <button onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
@@ -47,6 +49,7 @@ function App() {
   const dirty = source !== baseline;
   useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty || visual){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty,visual]);
   return <main>
+    <a className="skip-link" href="#document-editor">Skip to document editor</a>
     <header><h1>PolicyLoop</h1><span>Pre-alpha · Local workspace</span></header>
     <p>Experimental authoring, governance and publication controls. Use synthetic documents only; runtime acceptance is pending.</p>
     <WorkspacePanel disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
@@ -69,7 +72,9 @@ function App() {
       }}>Export draft copy</button>
     </nav>
     {error && <p role="alert">{error}</p>}
+    <section id="document-editor" tabIndex={-1} aria-label="Document editor">
     {visual ? <Visual source={source} onApply={s=>{setSource(s);setVisual(false);}} onCancel={()=>setVisual(false)}/> : <label className="source">Markdown source<textarea value={source} onChange={e=>setSource(e.target.value)} spellCheck={false}/></label>}
+    </section>
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

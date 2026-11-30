@@ -12,6 +12,7 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
   match node{
    Inline::Text{text}=>out.push_str(&escape(text)),
    Inline::Code{text}=>out.push_str(&format!("<code>{}</code>",escape(text))),
+   Inline::FootnoteReference{label}=>out.push_str(&format!("<sup><a href=\"#fn-{}\">[{}]</a></sup>",escape(label),escape(label))),
    Inline::HardBreak=>out.push_str("<br>"),
    Inline::SoftBreak=>out.push(' '),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
@@ -58,6 +59,15 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
  if active_group.is_some(){out.push_str("</aside>");}
+ if !doc.footnotes.is_empty(){
+  out.push_str("<section aria-label=\"Footnotes\"><h2>Footnotes</h2>");
+  for note in &doc.footnotes{
+   out.push_str(&format!("<div id=\"fn-{}\"><strong>[{}]</strong>",escape(&note.label),escape(&note.label)));
+   for block in &note.paragraphs{out.push_str("<p>");inline(&block.children,&mut out,0,assets)?;out.push_str("</p>");}
+   out.push_str("</div>");
+  }
+  out.push_str("</section>");
+ }
  out.push_str("</main></body></html>");Ok(out)
 }
 #[cfg(test)]

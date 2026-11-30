@@ -25,7 +25,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
     format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets,notes,seen)?)
    },
-   Inline::Image{destination,title,children,width_percent}=>{
+   Inline::Image{destination,title,children,width_percent,alignment}=>{
     if width_percent.is_some_and(|w|!(1..=100).contains(&w)){return Err("Invalid image width".into());}
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
     crate::raster::dimensions(bytes)?;
@@ -34,7 +34,8 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     let mut alt=String::new();for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
     let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
     let sizing=width_percent.map(|w|format!(", width: {w}%")).unwrap_or_default();
-    format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt))
+    let image=format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt));
+    if let Some(a)=alignment{let pos=match a{crate::rich::ImageAlignment::Left=>"left",crate::rich::ImageAlignment::Centre=>"center",crate::rich::ImageAlignment::Right=>"right"};format!("#align({pos})[{image}]")}else{image}
    },
   };
   out.push_str(&part);if out.len()>16*1024*1024{return Err("Typst output size limit".into());}

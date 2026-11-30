@@ -71,7 +71,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: bounded image captions, percent-encoded caption grammar, HTML/Typst caption rendering, regression cases and experimental format documentation (verification pending).
   - [x] Implementation: pinned image suffix preservation for simple and angle-bracket destinations, component regression case, independently configurable alert accents with inherited theme overrides and shared renderer settings (verification pending).
   - [x] Implementation: titled pinned image destination rewriting with reparse guard and regression case; independently configurable inherited container accents in HTML and Typst (verification pending).
-  - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, Typst image title rendering, editor integration and grammar conformance fixtures.
+  - [x] Implementation: Typst image title fallback caption and corrected HTML caption placement (verification pending).
+  - [ ] Native footnote PDF runtime verification, definitions inside containers, additional image attributes, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
@@ -127,12 +128,15 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
   - [x] Implementation: shared renderer presentation settings and cross-renderer regression tests (verification pending).
   - [x] Implementation: persisted workspace theme resolution wired to private HTML and Typst source previews with regression test (9547c22; verification pending).
-  - [ ] Desktop preview controls, theme editing, visual token editor and compiled PDF preview.
+  - [x] Implementation: inherited per-kind box background, border and padding tokens with validation and both renderer integrations (verification pending).
+  - [x] Implementation: guarded theme replacement with descendant validation, private compiled draft PDF preview and CLI theme listing (verification pending).
+  - [ ] Desktop preview controls, visual token editor, contrast validation and compiled PDF runtime acceptance.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
   - [x] Implementation: optional persistent collection template defaults and regression tests (f5e0582; verification pending).
-  - [ ] Default editing, automatic selection, custom templates and desktop integration.
+  - [x] Implementation: expected-value guarded default editing and automatic template selection with CLI creation (verification pending).
+  - [ ] Custom templates, desktop integration and default editing regression tests.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
@@ -173,6 +177,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).
   - [x] Implementation: CLI backup, verify-backup and restore commands with round-trip regression (6c256d2; verification pending).
   - [x] Implementation: CLI draft HTML/Typst source preview (verification pending).
+  - [x] Implementation: CLI draft PDF compilation, theme listing, collection default lookup and creation, publication impact report (verification pending).
   - [ ] Compiled PDF build, approved publication and CLI acceptance.
 - [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
   - [x] Implementation: bounded declarative trigger/action schema and pure dry-run planner with regression tests (verification pending).

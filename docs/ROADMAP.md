@@ -64,7 +64,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Pure lifecycle transition rules and bypass rejection tests (CI 46267078246).
   - [x] Persistent checkpoint-bound review request (CI 46269231694).
   - [x] Append-only return decision regression and status controls compile (CI 46269777561).
-  - [ ] Approval with pinned dependencies, return to draft and immutable approved snapshots.
+  - [x] Implementation: private no-clobber approval candidate capture with checkpoint binding, dependency bytes and regression tests (verification pending).
+  - [ ] Explicit final approval with complete dependency validation, return to draft and immutable authorised snapshots.
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
   - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
   - [x] Explicit dependency byte/hash snapshot helper (CI 46269777561).

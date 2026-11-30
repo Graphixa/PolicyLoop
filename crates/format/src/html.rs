@@ -24,14 +24,16 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
     out.push_str(&format!("<a href=\"{}\" title=\"{}\" rel=\"noreferrer\">",escape(destination),escape(title)));
     inline(children,out,depth+1,assets,refs)?;out.push_str("</a>");
    }
-   Inline::Image{destination,title,children,width_percent}=>{
+   Inline::Image{destination,title,children,width_percent,alignment}=>{
     if width_percent.is_some_and(|w|!(1..=100).contains(&w)){return Err("Invalid image width".into());}
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
     crate::raster::dimensions(bytes)?;
     let mime=crate::raster::mime(bytes)?;
     let mut alt=String::new();
     for child in children{match child{Inline::Text{text}=>alt.push_str(text),_=>return Err("Unsupported image alt text".into())}}
-    let sizing=width_percent.map(|w|format!(" style=\"width: {w}%; height: auto; max-width: 100%;\"")).unwrap_or_default();
+    let mut css=width_percent.map(|w|format!("width: {w}%; height: auto; max-width: 100%;")).unwrap_or_default();
+    if let Some(a)=alignment{css.push_str(match a{crate::rich::ImageAlignment::Left=>"display:block;margin-right:auto;",crate::rich::ImageAlignment::Centre=>"display:block;margin-left:auto;margin-right:auto;",crate::rich::ImageAlignment::Right=>"display:block;margin-left:auto;"});}
+    let sizing=if css.is_empty(){String::new()}else{format!(" style=\"{css}\"")};
     out.push_str(&format!("<img src=\"data:{mime};base64,{}\" alt=\"{}\" title=\"{}\"{sizing}>",crate::raster::base64(bytes),escape(&alt),escape(title)));
    },
   }

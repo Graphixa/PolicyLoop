@@ -100,6 +100,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Saved-document metadata diagnostics desktop panel; editable metadata form remains outstanding. (verification pending).
   - [x] Implementation: structured required-field, unknown collection and duplicate-ID diagnostics with regression case and CLI (verification pending).
   - [x] Implementation: metadata form binds pending edits to the original source and blocks stale application after source changes (verification pending).
+  - [x] Implementation: scalar metadata editing alongside preserved non-string fields, protected replacement checks, CRLF and no-op preservation, regression cases (verification pending).
   - [ ] Desktop metadata form and accessibility acceptance.
 Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
 

@@ -1,0 +1,18 @@
+import {describe,it,expect} from 'vitest';
+import {metadataFields,updateMetadata} from './metadata';
+describe('metadata editing',()=>{
+ const source='---\r\nid: TEST\r\ntitle: Old\r\ncustom: [one, two]\r\nrevision: 2\r\n---\r\nBody\r\n';
+ it('edits strings alongside non-string metadata',()=>{
+  expect(metadataFields(source)).toContainEqual(['title','Old']);
+  const next=updateMetadata(source,'title','New');
+  expect(next).toContain('title: New\r\n');
+  expect(next).toMatch(/custom: \[\s*one,\s*two\s*\]/);
+  expect(next).toContain('revision: 2');
+  expect(next.endsWith('Body\r\n')).toBe(true);
+ });
+ it('rejects protected and non-string replacements',()=>{
+  expect(()=>updateMetadata(source,'id','Other')).toThrow();
+  expect(()=>updateMetadata(source,'custom','Other')).toThrow();
+ });
+ it('preserves exact bytes for unchanged values',()=>expect(updateMetadata(source,'title','Old')).toBe(source));
+});

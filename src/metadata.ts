@@ -1,0 +1,27 @@
+import {parseDocument,isMap,isScalar} from 'yaml';
+import {splitSource} from './format';
+export const protectedKeys=new Set(['id','approval','status','revision','approved_by','approved_at']);
+function parse(source:string){
+ const parts=splitSource(source);
+ if(!parts.frontmatter)throw new Error('Missing frontmatter');
+ const raw=parts.frontmatter.replace(/^---\r?\n/,'').replace(/^---(?:\r?\n|$)/m,'');
+ const doc=parseDocument(raw,{uniqueKeys:true});
+ if(doc.errors.length||doc.warnings.length||!isMap(doc.contents)||!doc.contents.items.every(p=>isScalar(p.key)&&typeof p.key.value==='string'))throw new Error('Unsupported metadata mapping');
+ return {parts,doc};
+}
+export function metadataFields(source:string):[string,string][]{
+ const {doc}=parse(source);
+ if(!isMap(doc.contents))throw new Error('Expected mapping');
+ return doc.contents.items.flatMap(p=>isScalar(p.key)&&typeof p.key.value==='string'&&isScalar(p.value)&&typeof p.value.value==='string'&&!p.value.tag&&!p.value.anchor?[[p.key.value,p.value.value] as [string,string]]:[]);
+}
+export function updateMetadata(source:string,field:string,value:string):string{
+ if(protectedKeys.has(field)||!/^[A-Za-z0-9_]{1,80}$/.test(field)||value.length>4096||/[\u0000-\u001f\u007f]/.test(value))throw new Error('Unsupported or protected metadata field');
+ const {parts,doc}=parse(source);
+ if(doc.has(field)&&!metadataFields(source).some(([key])=>key===field))throw new Error('Existing non-string or tagged metadata cannot be replaced');
+ if(doc.get(field)===value)return source;
+ doc.set(field,value);
+ const eol=parts.frontmatter.startsWith('---\r\n')?'\r\n':'\n';
+ const next='---'+eol+doc.toString().replace(/\r?\n/g,eol)+'---'+eol+parts.body;
+ if(splitSource(next).body!==parts.body)throw new Error('Body preservation check failed');
+ return next;
+}

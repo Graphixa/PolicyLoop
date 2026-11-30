@@ -1,7 +1,5 @@
 import {useState} from 'react';
-import {parseDocument,isMap,isScalar} from 'yaml';
-import {splitSource} from './format';
-const protectedKeys=new Set(['id','approval','status','revision','approved_by','approved_at']);
+import {metadataFields,updateMetadata,protectedKeys} from './metadata';
 export function MetadataPanel({source,disabled,onChange}:{source:string;disabled:boolean;onChange:(s:string)=>void}){
  const [error,setError]=useState('');
  const [field,setField]=useState('owner');
@@ -10,25 +8,13 @@ export function MetadataPanel({source,disabled,onChange}:{source:string;disabled
  let fields:[string,string][]=[];
  let supported=false;
  try{
-  const parts=splitSource(source);
-  if(parts.frontmatter){
-   const raw=parts.frontmatter.replace(/^---\r?\n/,'').replace(/^---(?:\r?\n|$)/m,'');
-   const doc=parseDocument(raw,{uniqueKeys:true});
-   if(!doc.errors.length&&isMap(doc.contents)&&doc.contents.items.every(p=>isScalar(p.key)&&typeof p.key.value==='string'&&isScalar(p.value)&&typeof p.value.value==='string')){
-    fields=doc.contents.items.map(p=>[String((p.key as {value:unknown}).value),String((p.value as {value:unknown}).value)]);
-    supported=true;
-   }
-  }
+  fields=metadataFields(source);supported=true;
  }catch{/* Source editor remains available. */}
  function apply(){
   try{
    if(editingSource!==source)throw new Error('The source changed since this metadata edit began. Select the field again.');
-   if(!supported||protectedKeys.has(field)||!/^[A-Za-z0-9_]{1,80}$/.test(field)||value.length>4096||/[\u0000-\u001f\u007f]/.test(value))throw new Error('Unsupported or protected metadata field');
-   const parts=splitSource(source);
-   const raw=parts.frontmatter.replace(/^---\r?\n/,'').replace(/^---(?:\r?\n|$)/m,'');
-   const doc=parseDocument(raw,{uniqueKeys:true});doc.set(field,value);
-   const next='---\n'+doc.toString()+'---\n'+parts.body;
-   if(splitSource(next).body!==parts.body)throw new Error('Body preservation check failed');
+   if(!supported)throw new Error('Unsupported metadata');
+   const next=updateMetadata(source,field,value);
    if(!window.confirm('Apply metadata to the working editor? YAML formatting may be normalised. Save separately.'))return;
    onChange(next);setEditingSource(null);setValue('');setError('');
   }catch(e){setError(String(e));}

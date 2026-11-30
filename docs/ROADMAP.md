@@ -93,7 +93,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
 
 - [ ] P4-01 Production Typst and HTML renderers, offline fonts/assets, sanitisation.
   - [x] Implementation: restricted semantic HTML renderer with escaping, link validation, CSP and regression tests (3d430e8; verification pending).
-  - [ ] Verified asset resolution, theme integration, remaining block types and production Typst renderer.
+  - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
+  - [ ] Verified asset resolution, theme integration, remaining block types, renderer execution and PDF acceptance.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).

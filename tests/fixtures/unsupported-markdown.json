@@ -1,6 +1,7 @@
 [
   { "name": "emphasis", "body": "**bold** and *italic*" },
   { "name": "nested list", "body": "1. Parent\n   - Child" },
+  { "name": "empty ordered list item", "body": "1." },
   { "name": "task list", "body": "- [x] Done" },
   { "name": "strikethrough", "body": "~~old wording~~" },
   { "name": "inline link", "body": "[Policy](/policy.md)" },

@@ -23,3 +23,18 @@ it('appends blocks without changing original bytes or CRLF convention',()=>{
  expect(appendSourceBlock('Old\r\n','A\nB')).toBe('Old\r\n\r\nA\r\nB\r\n');
  expect(appendSourceBlock('Old\n\n','A')).toBe('Old\n\nA\n');
 });
+
+import { markdownComponent, replaceComponentReference } from './sourceInsert';
+describe('component reference authoring',()=>{
+ it('creates a standalone canonical reference',()=>{expect(markdownComponent('components/clinical/example.md')).toBe('{{include:components/clinical/example.md}}');});
+ it.each(['../components/a.md','components/../a.md','components//a.md','components/a.md\n','components/a.md}}','https://example.test/a.md','components/a.docx'])('rejects invalid path %s',path=>{expect(()=>markdownComponent(path)).toThrow();});
+ it('replaces a unique reference while retaining CRLF and unrelated bytes',()=>{
+  const body='Before\r\n\r\n{{include:components/a.md}}\r\n\r\nAfter\r\n';
+  expect(replaceComponentReference(body,'components/a.md','components/b.md')).toBe(body.replace('components/a.md','components/b.md'));
+ });
+ it('rejects ambiguous and fenced references',()=>{
+  const ref=markdownComponent('components/a.md');
+  expect(()=>replaceComponentReference(ref+'\n'+ref,'components/a.md','components/b.md')).toThrow();
+  expect(()=>replaceComponentReference('```\n'+ref+'\n```','components/a.md','components/b.md')).toThrow();
+ });
+});

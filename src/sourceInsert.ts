@@ -22,3 +22,30 @@ export function appendSourceBlock(body:string,block:string):string {
  const separator=!body||/(?:\r?\n){2}$/.test(body)?'':/\r?\n$/.test(body)?eol:eol+eol;
  return body+separator+block.replace(/\r?\n/g,eol)+eol;
 }
+
+export function markdownComponent(path:string):string {
+ if(path.length>1024||!/^components\/[A-Za-z0-9/_\-.]+\.md$/.test(path)||path.split('/').some(p=>!p||p==='.'||p==='..'))
+  throw new Error('Expected a workspace-relative component Markdown path');
+ return '{{include:'+path+'}}';
+}
+
+// Replace only a uniquely identified standalone directive. Never rewrite other source.
+export function replaceComponentReference(body:string,previous:string,next:string):string {
+ const before=markdownComponent(previous),after=markdownComponent(next);
+ const lines=body.split(/(\r\n|\n)/);
+ let found=-1;
+ let fence:{marker:string;length:number}|undefined;
+ for(let i=0;i<lines.length;i+=2){
+  const line=lines[i];
+  const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if(marker){
+   if(!fence)fence={marker:marker[1][0],length:marker[1].length};
+   else if(marker[1][0]===fence.marker&&marker[1].length>=fence.length&&!marker[2].trim())fence=undefined;
+   continue;
+  }
+  if(!fence&&line===before){if(found!==-1)throw new Error('Multiple matching references; edit the intended occurrence in source mode');found=i;}
+ }
+ if(found===-1)throw new Error('Standalone reference not found');
+ lines[found]=after;
+ return lines.join('');
+}

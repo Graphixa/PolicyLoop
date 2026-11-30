@@ -294,3 +294,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation batch: native tight-list nesting metadata, parser, serialiser and HTML/Typst adapters; regression fixture added. Compilation, renderer execution and frontend parity pending.
 
 - [x] Implementation: shared native/frontend tight-list projection corpus covering mixed list types, non-default numbering and multiple depths. Executable conformance remains pending.
+
+- [x] Implementation: reusable component reference source insertion, path validation and guarded unique-reference replacement helper with regression cases. Target picker and integrated replacement UI remain outstanding; verification deferred.

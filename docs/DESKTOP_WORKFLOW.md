@@ -23,3 +23,5 @@ DOCX conversion uses optional trusted local Pandoc. Review converted Markdown, w
 ## Limitations
 
 Controls are implementation-stage, not runtime-verified. Long operations are synchronous. No automatic publication, authenticated approval, guaranteed cloud permissions or tamper-proof audit history. Do not use live clinical data for testing.
+
+The source insertion panel can append a reusable component reference using a workspace-relative `components/...md` path. Insertion validates syntax only; it does not establish target existence or approval. Existing dependency discovery and approval capture remain authoritative. Reference replacement is currently available in source mode.

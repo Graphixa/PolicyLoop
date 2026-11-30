@@ -68,7 +68,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if common!=containers.len()||common!=block.containers.len(){
    if active_group.is_some(){out.push_str("]\n\n");active_group=None;}
    for _ in common..containers.len(){out.push_str("]\n\n");}
-   for container in &block.containers[common..]{out.push_str(&format!("#block(inset: 8pt, stroke: 0.5pt + rgb({}))[#strong[#text({})]\n\n",literal(&theme.accent),literal(container.kind.name())));}
+   for container in &block.containers[common..]{out.push_str(&format!("#block(inset: 8pt, stroke: 0.5pt + rgb({}))[#strong[#text({})]\n\n",literal(theme.container_accent(container.kind)),literal(container.kind.name())));}
    containers=block.containers.clone();
   }
   if active_group!=block.alert_group{

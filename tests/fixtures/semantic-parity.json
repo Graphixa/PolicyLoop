@@ -143,6 +143,38 @@
     ]
   },
   {
+    "title": "Nested bullet list",
+    "body": "- Review the request\n  - Check **details**\n- Confirm the outcome",
+    "blocks": [
+      {
+        "type": "list",
+        "start": null,
+        "items": [
+          [
+            { "type": "paragraph", "text": "Review the request" },
+            {
+              "type": "list",
+              "start": null,
+              "items": [
+                [
+                  {
+                    "type": "paragraph",
+                    "text": "Check details",
+                    "runs": [
+                      { "text": "Check ", "bold": false, "italic": false },
+                      { "text": "details", "bold": true, "italic": false }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [{ "type": "paragraph", "text": "Confirm the outcome" }]
+        ]
+      }
+    ]
+  },
+  {
     "title": "Punctuation",
     "body": "Staff must review the policy (version 2.1); changes are recorded.",
     "blocks": [

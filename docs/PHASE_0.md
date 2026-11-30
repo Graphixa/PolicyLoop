@@ -183,3 +183,7 @@ The shared unsupported-Markdown corpus covers 20 cases outside the spike profile
 ## P0-06 emphasis
 
 A shared fixture checks asterisk bold, italic and combined emphasis in paragraphs and headings. The two adapters agree on the text and mark runs, and the editor reopens its serialised Markdown with the same marks. Existing plain JSON fixtures retain their previous shape. On Windows, the locked native adapter produced JSON for the emphasis sample, and visual inspection of the Typst 0.13.1 PDF confirmed bold and italic. The frontend build, 46 frontend tests and six locked format tests passed.
+
+## P0-06 list increment
+
+The native semantic model preserves nested bullet and numbered lists with paragraph-led items. The shared editor fixture round-trips bullets with one level of nesting and bold content in a child item. The native format suite preserves a numbered list starting at 3. The editor codec serialises that list starting at 1, so numbered lists remain source-only. Task lists and empty items remain gated. The Windows Typst render was inspected for nested bullets and numbering from 3. All 47 frontend and seven locked format tests passed, as did the frontend build.

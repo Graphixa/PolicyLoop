@@ -21,4 +21,9 @@ describe('source preservation', () => {
     expect(visualEligibility('Visit (WWW.example.com).')).toBe(false);
     expect(visualEligibility('See example.com in the glossary.')).toBe(true);
   });
+  it('keeps numbered lists in source mode until the editor preserves list starts', () => {
+    const body = '3. Review the request\n   - Check details\n4. Confirm the outcome';
+    expect(visualEligibility(body)).toBe(false);
+    expect(joinSource(splitSource(body))).toBe(body);
+  });
 });

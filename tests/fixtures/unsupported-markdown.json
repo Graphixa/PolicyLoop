@@ -1,7 +1,6 @@
 [
-  { "name": "asterisk bullet", "body": "* Item" },
   { "name": "asterisk thematic break", "body": "* * *" },
-  { "name": "nested list", "body": "1. Parent\n   - Child" },
+  { "name": "indented code containing a list marker", "body": "    - Item" },
   { "name": "empty ordered list item", "body": "1." },
   { "name": "task list", "body": "- [x] Done" },
   { "name": "strikethrough", "body": "~~old wording~~" },

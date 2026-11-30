@@ -15,11 +15,7 @@
     content
   }
 }
-#let render(doc) = {
-  show: page-layout
-  text(size: theme.heading_size * 1pt, fill: rgb(theme.accent), weight: "bold", doc.title)
-  parbreak()
-  for block in doc.blocks {
+#let render-block(block) = {
     if block.type == "heading" {
       heading(level: block.at("level", default: 2), inline(block))
     } else if block.type == "paragraph" {
@@ -31,8 +27,17 @@
         table.header(..block.headers),
         ..block.rows.flatten(),
       )
+    } else if block.type == "list" {
+      let items = block.items.map(item => item.map(render-block).join())
+      if block.start == none { list(..items) }
+      else { enum(start: block.start, ..items) }
     } else {
       panic("Unsupported spike node: " + block.type)
     }
-  }
+}
+#let render(doc) = {
+  show: page-layout
+  text(size: theme.heading_size * 1pt, fill: rgb(theme.accent), weight: "bold", doc.title)
+  parbreak()
+  for block in doc.blocks { render-block(block) }
 }

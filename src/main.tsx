@@ -25,6 +25,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
       <button aria-pressed={emphasis?.bold ?? false} onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
       <button aria-pressed={emphasis?.italic ?? false} onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
+      <button onClick={() => editor.chain().focus().toggleBulletList().run()}>Bullets</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>

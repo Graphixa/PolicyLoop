@@ -31,6 +31,66 @@
           "italic": false
         }
       ]
+    },
+    {
+      "type": "list",
+      "start": null,
+      "items": [
+        [
+          {
+            "type": "paragraph",
+            "text": "Review the request"
+          },
+          {
+            "type": "list",
+            "start": null,
+            "items": [
+              [
+                {
+                  "type": "paragraph",
+                  "text": "Check details",
+                  "runs": [
+                    {
+                      "text": "Check ",
+                      "bold": false,
+                      "italic": false
+                    },
+                    {
+                      "text": "details",
+                      "bold": true,
+                      "italic": false
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "type": "paragraph",
+            "text": "Confirm the outcome"
+          }
+        ]
+      ]
+    },
+    {
+      "type": "list",
+      "start": 3,
+      "items": [
+        [
+          {
+            "type": "paragraph",
+            "text": "Record the result"
+          }
+        ],
+        [
+          {
+            "type": "paragraph",
+            "text": "Close the request"
+          }
+        ]
+      ]
     }
   ]
 }

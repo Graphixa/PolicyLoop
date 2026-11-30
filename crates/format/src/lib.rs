@@ -20,6 +20,10 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         runs: Vec<TextRun>,
     },
+    List {
+        start: Option<u64>,
+        items: Vec<Vec<Block>>,
+    },
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -56,11 +60,48 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
+    let blocks = parse_blocks(&mut parser.into_iter().peekable(), 0)?;
+    Ok(Document { title: title.into(), blocks })
+}
+
+fn parse_blocks<'a>(
+    events: &mut std::iter::Peekable<impl Iterator<Item = Event<'a>>>,
+    list_depth: usize,
+) -> Result<Vec<Block>, String> {
     let mut blocks = Vec::new();
     let mut current: Option<(Option<u8>, Vec<TextRun>)> = None;
     let (mut bold, mut italic) = (0, 0);
-    for event in parser {
+    while let Some(event) = events.next() {
+        if list_depth > 0
+            && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
+        {
+            if let Some((level, runs)) = current.take() {
+                blocks.push(text_block(level, runs));
+            }
+        }
+        if list_depth > 0 && current.is_none() && matches!(
+            event, Event::Text(_) | Event::SoftBreak | Event::Start(Tag::Strong | Tag::Emphasis)
+        ) {
+            // Tight lists omit paragraph events.
+            current = Some((None, Vec::new()));
+        }
         match event {
+            Event::Start(Tag::List(start)) if list_depth < 32 && current.is_none() => {
+                let mut items = Vec::new();
+                while matches!(events.peek(), Some(Event::Start(Tag::Item))) {
+                    events.next();
+                    let item = parse_blocks(events, list_depth + 1)?;
+                    if !matches!(item.first(), Some(Block::Paragraph { .. })) {
+                        return Err("Unsupported empty or non-paragraph list item".into());
+                    }
+                    items.push(item);
+                }
+                if !matches!(events.next(), Some(Event::End(TagEnd::List(_)))) {
+                    return Err("Unexpected list content".into());
+                }
+                blocks.push(Block::List { start, items });
+            }
+            Event::End(TagEnd::Item) if list_depth > 0 => return Ok(blocks),
             Event::Start(Tag::Paragraph) if current.is_none() => current = Some((None, Vec::new())),
             Event::Start(Tag::Heading { level, id, classes, attrs }) if current.is_none() && id.is_none() && classes.is_empty() && attrs.is_empty() => {
                 current = Some((Some(level as u8), Vec::new()));
@@ -83,21 +124,25 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
                 }
             }
             Event::End(TagEnd::Paragraph) | Event::End(TagEnd::Heading(_)) => {
-                let (level, mut runs) = current.take().ok_or("Unexpected block end")?;
-                let text = runs.iter().map(|run| run.text.as_str()).collect();
-                if !runs.iter().any(|run| run.bold || run.italic) {
-                    runs.clear();
-                }
-                blocks.push(match level {
-                    Some(level) => Block::Heading { level, text, runs },
-                    None => Block::Paragraph { text, runs },
-                });
+                let (level, runs) = current.take().ok_or("Unexpected block end")?;
+                blocks.push(text_block(level, runs));
             }
             other => return Err(format!("Unsupported Markdown event: {other:?}")),
         }
     }
-    if current.is_some() { return Err("Unclosed block".into()); }
-    Ok(Document { title: title.into(), blocks })
+    if current.is_some() || list_depth > 0 { return Err("Unclosed block".into()); }
+    Ok(blocks)
+}
+
+fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
+    let text = runs.iter().map(|run| run.text.as_str()).collect();
+    if !runs.iter().any(|run| run.bold || run.italic) {
+        runs.clear();
+    }
+    match level {
+        Some(level) => Block::Heading { level, text, runs },
+        None => Block::Paragraph { text, runs },
+    }
 }
 
 #[cfg(test)]
@@ -133,9 +178,16 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["- item", "<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "~~deleted~~", "- [x] task", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
+    }
+    #[test]
+    fn preserves_non_default_list_start() {
+        let doc = parse("Policy", "3. First\n   - Child\n4. Second").unwrap();
+        assert!(matches!(&doc.blocks[..], [Block::List { start: Some(3), items }]
+            if matches!(&items[0][..], [Block::Paragraph { .. }, Block::List { start: None, .. }])
+            && items.len() == 2));
     }
 }
 

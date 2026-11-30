@@ -13,19 +13,20 @@ export function joinSource(doc: SourceDocument): string {
   return doc.frontmatter + doc.body;
 }
 
-// Conservative spike: paragraphs and ATX headings may use asterisk emphasis.
-// Everything else remains editable in source mode until conformance tests exist.
+// Gate the spike subset before handing source to the editor codec.
 export function visualEligibility(body: string): boolean {
-  return body.split(/\r?\n/).every(line =>
-    /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(line)
+  return body.split(/\r?\n/).every(raw => {
+    if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
+    const item = /^ {0,3}[-*] ([^\s#].*)$/.exec(raw);
+    const line = item?.[1] ?? raw;
+    return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(line)
     && !/www\./i.test(line)
     && !/^\s*(?:[-+] |\d+[.)](?: |$)| {4}|---+$)/.test(line)
     && !/^\*(?: |$)/.test(line)
     && !/^\s/.test(line)
     && !/^:::/.test(line)
-    && !/^(?:-\s*){3,}$/.test(line)
-    && !/^(?:\*\s*){3,}$/.test(line)
     && !/^-+$/.test(line)
     && !/^#{1,6} $/.test(line)
-    && !/ {2,}$/.test(line));
+    && !/ {2,}$/.test(line);
+  });
 }

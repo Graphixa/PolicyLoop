@@ -55,7 +55,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: manual conflict reconciliation against inspected external hash, and editor mutation/switching guard during workspace operations (verification pending).
   - [x] Implementation: Opt-in debounced autosave, failed-save pause, external saved version inspection and explicit reload. (verification pending).
   - [x] Implementation: experimental TypeScript rich semantic projection and rejection tests (48bf3d6; verification pending).
-  - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
+  - [x] Implementation: Visual-entry preflight compares eligible source with Tiptap serialisation and rejects normalising transitions; regression fixtures added (verification pending).\n  - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: structured source table builder and imported image insertion with description, bounded dimensions, escaping and regression cases (verification pending; in-place visual editing outstanding).
   - [x] Implementation: Bounded plain-text visual clipboard paste with unsupported syntax rejection. (verification pending).

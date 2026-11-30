@@ -1,10 +1,34 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-// Check editor-model fidelity; source syntax eligibility remains separately enforced.
+import { visualEligibility } from './format';
+
+// Check source-to-editor and editor-to-source transitions. ProseMirror parity alone
+// cannot identify source syntax already lost during the initial Markdown parse.
+function create(body: string): Editor {
+  return new Editor({ extensions: [StarterKit, Markdown], content: body, contentType: 'markdown' });
+}
+
+export function assertVisualEntry(body: string): void {
+  if (!visualEligibility(body))
+    throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.');
+  const editor = create(body);
+  try {
+    const emitted = assertRoundTrip(editor);
+    if (emitted.replace(/\r\n/g, '\n').trimEnd() !== body.replace(/\r\n/g, '\n').trimEnd())
+      throw new Error('Visual entry would normalise source text. Edit in source mode instead.');
+  } finally { editor.destroy(); }
+}
+
+// Check model fidelity before applying visual changes to the authoritative source.
 export function assertRoundTrip(editor: Editor): string {
- const markdown=editor.getMarkdown();
- const copy=new Editor({extensions:[StarterKit,Markdown],content:markdown,contentType:'markdown'});
- try { if(JSON.stringify(copy.getJSON())!==JSON.stringify(editor.getJSON())) throw new Error('Visual edit cannot be serialised without loss.'); return markdown; }
- finally {copy.destroy();}
+  const markdown = editor.getMarkdown();
+  if (!visualEligibility(markdown))
+    throw new Error('Visual edit produced unsupported Markdown. Source remains unchanged.');
+  const copy = create(markdown);
+  try {
+    if (JSON.stringify(copy.getJSON()) !== JSON.stringify(editor.getJSON()))
+      throw new Error('Visual edit cannot be serialised without loss.');
+    return markdown;
+  } finally { copy.destroy(); }
 }

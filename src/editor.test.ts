@@ -32,7 +32,7 @@ describe('visual editor conformance spike', () => {
 
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
-import { assertRoundTrip } from './roundtrip';
+import { assertRoundTrip, assertVisualEntry } from './roundtrip';
 describe('shared native/editor parity corpus', () => {
   it.each(fixtures)('matches expected semantic model: $body', fixture => {
     const editor = create(fixture.body);
@@ -60,5 +60,22 @@ describe('shared native/editor parity corpus', () => {
     const editor = create(doc.body);
     try { expect(splitSource(joinSource({...doc, body: editor.getMarkdown()})).frontmatter).toBe(doc.frontmatter); }
     finally { editor.destroy(); }
+  });
+});
+
+describe('visual entry safety', () => {
+  it.each(['## Purpose\n\nA simple policy.', 'First paragraph.\n\nSecond paragraph.'])('admits stable source: %s', body => {
+    expect(() => assertVisualEntry(body)).not.toThrow();
+  });
+  it.each([
+    '**bold**', '- List entry', '[label](https://example.test)', 'Hello &amp; world',
+    'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
+  ])('blocks unsupported or normalising source before editing: %s', body => {
+    expect(() => assertVisualEntry(body)).toThrow();
+  });
+  it('does not alter unsupported source or YAML metadata', () => {
+    const source = '---\nid: TEST-003\ncustom: [a, b]\n---\nText  \nNext';
+    expect(() => assertVisualEntry(splitSource(source).body)).toThrow();
+    expect(joinSource(splitSource(source))).toBe(source);
   });
 });

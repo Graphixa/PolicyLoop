@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { splitSource, joinSource, visualEligibility } from './format';
 import './style.css';
-import { assertRoundTrip } from './roundtrip';
+import { assertRoundTrip, assertVisualEntry } from './roundtrip';
 import { SourceInsertPanel } from './SourceInsertPanel';
 import { MetadataPanel } from './MetadataPanel';
 import { WorkspacePanel } from './WorkspacePanel';
@@ -67,7 +67,7 @@ function App() {
         try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setBaseline(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
       }}/></label>
       <button disabled={visual||workspaceBusy} onClick={() => {
-        try { const doc = splitSource(source); if (!visualEligibility(doc.body)) throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.'); setError(''); setVisual(true); } catch(e) {setError(String(e));}
+        try { const doc = splitSource(source); assertVisualEntry(doc.body); setError(''); setVisual(true); } catch(e) {setError(String(e));}
       }}>Visual editor</button>
       <button disabled={visual||workspaceBusy} onClick={() => {
         const url = URL.createObjectURL(new Blob([source], {type:'text/markdown;charset=utf-8'}));

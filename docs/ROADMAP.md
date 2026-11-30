@@ -131,7 +131,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 - [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
   - [x] Implementation: bounded declarative trigger/action schema and pure dry-run planner with regression tests (verification pending).
   - [x] Implementation: private automation configuration creation and retrieval (f2f0f79; verification pending).
-  - [ ] Execution, idempotency, logs and retry enforcement.
+  - [x] Implementation: durable attempt reservations, result records, successful-run deduplication and bounded retries with regression tests (verification pending).
+  - [ ] Built-in action dispatch, configuration version binding, per-action idempotency, interrupted run inspection and runtime acceptance.
 - [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
   - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.

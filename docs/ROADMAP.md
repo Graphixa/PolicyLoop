@@ -15,9 +15,9 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Windows WebView2 rejected a stale save, preserving the external file and unsaved editor buffer.
 - [x] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
 - [x] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
-- [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
+- [x] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
   - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
-  - [ ] Offline renderer distribution.
+  - [x] Copied Typst CLI rendered with empty package directories on Windows and with network isolation on Linux (CI 46334628421 format job).
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
   - [x] Document the verified subset and reproduce loss of GFM bare-autolink semantics in the native spike.
   - [ ] Detect or preserve unsupported semantics before production rendering.

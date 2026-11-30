@@ -26,11 +26,7 @@ impl WriterGuard{
   if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
   let body:String=lines.collect();
   let (body,assets)=match pins{
-   Some((path,p)) if p.iter().any(|d|d.path.starts_with("assets/"))=>{
-    if p.iter().any(|d|d.path.starts_with("components/")){return Err(io::Error::other("Mixed component and image resolution requires rebasing"));}
-    crate::dependencies::resolve_pinned_images(path,&body,p)?
-   },
-   Some((_,p))=>(crate::dependencies::expand_pinned_components(&body,p)?,std::collections::BTreeMap::new()),
+   Some((path,p))=>crate::dependencies::expand_pinned_render_source(path,&body,p)?,
    None=>(body,std::collections::BTreeMap::new())
   };
   let doc=rich::parse(&title,&body).map_err(io::Error::other)?;

@@ -2,14 +2,14 @@
 use std::{io,path::Path};
 use sha2::{Digest,Sha256};
 #[derive(Debug,serde::Serialize)]
-pub struct ConversionReview{pub original_hash:[u8;32],pub markdown:String,pub warnings:Vec<String>}
+pub struct ConversionReview{pub original_hash:[u8;32],pub markdown:String,pub warnings:Vec<String>,pub assets:Vec<ExtractedAsset>}
 /// Accept converter output for explicit review; original bytes remain untouched.
 pub fn review_conversion(original:&[u8],markdown:&[u8])->io::Result<ConversionReview>{
  if original.len()>32*1024*1024||!original.starts_with(b"PK\x03\x04"){return Err(io::Error::other("Invalid or oversized DOCX container"));}
  if markdown.len()>4*1024*1024{return Err(io::Error::other("Converted Markdown size limit"));}
  let markdown=std::str::from_utf8(markdown).map_err(io::Error::other)?.to_owned();
  if markdown.trim().is_empty()||markdown.contains('\0'){return Err(io::Error::other("Invalid converted Markdown"));}
- Ok(ConversionReview{original_hash:Sha256::digest(original).into(),markdown,warnings:vec![
+ Ok(ConversionReview{original_hash:Sha256::digest(original).into(),markdown,assets:Vec::new(),warnings:vec![
   "Review converted content against the original DOCX before saving.".into(),
   "Formatting, tables, images, comments and tracked changes may require manual reconciliation.".into(),
   "Conversion is not approval or publication.".into()]})
@@ -37,9 +37,16 @@ mod tests{
   let temp=tempfile::tempdir()?;let dir=std::fs::canonicalize(temp.path())?;
   let input=dir.join("original.docx");let output=dir.join("converted.md");
   std::fs::write(&input,original)?;
-  let args=pandoc_arguments(&input,&output)?;
+  let mut args=pandoc_arguments(&input,&output)?;
+  args.insert(0,"--extract-media=media".into());
   let bytes=crate::converter::run(executable,&dir,&args,&output,4*1024*1024)?;
-  review_conversion(original,&bytes)
+  let mut review=review_conversion(original,&bytes)?;
+  let media=dir.join("media");
+  match std::fs::symlink_metadata(&media){
+   Ok(_)=>review.assets=review_extracted_media(&media)?,
+   Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+  }
+  validate_conversion_images(&review)?;Ok(review)
  }
 
 #[derive(Debug,serde::Serialize)]
@@ -87,3 +94,17 @@ mod media_tests{
   assert!(review_extracted_media(t.path()).is_err());
  }
 }
+
+ /// Require every Markdown image to refer to a captured extracted asset.
+ pub fn validate_conversion_images(review:&ConversionReview)->io::Result<()>{
+  use pulldown_cmark::{Parser,Event,Tag};
+  for event in Parser::new(&review.markdown){
+   if let Event::Start(Tag::Image{dest_url,..})=event{
+    let path=dest_url.strip_prefix("media/").ok_or_else(||io::Error::other("Image outside extracted media"))?;
+    let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing extracted image"))?;
+    let hash:[u8;32]=Sha256::digest(&asset.bytes).into();
+    if hash!=asset.hash{return Err(io::Error::other("Extracted image hash mismatch"));}
+   }
+  }
+  Ok(())
+ }

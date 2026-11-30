@@ -38,3 +38,39 @@ mod tests{
   for name in ["../a.pdf","CON.pdf","a.pdf:stream","a.exe","a..pdf"]{m.entries=vec![entry(name)];assert!(m.validate().is_err(),"{name}");}
  }
 }
+
+#[derive(Debug,Serialize,Deserialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum PublicationStage{Prepared,Staged,Committed,Aborted}
+impl PublicationStage{
+ pub fn permits(&self,next:&Self)->bool{
+  matches!((self,next),(Self::Prepared,Self::Staged|Self::Aborted)|(Self::Staged,Self::Committed|Self::Aborted))
+ }
+}
+#[derive(Debug,Serialize,Deserialize)]
+pub struct PublicationJournal{
+ pub schema_version:u32,pub transaction_id:String,pub manifest:PublicationManifest,pub stage:PublicationStage,
+}
+impl PublicationJournal{
+ pub fn validate(&self)->io::Result<()>{
+  if self.schema_version!=1||!safe_name(&self.transaction_id){return Err(io::Error::other("Invalid publication journal"));}
+  self.manifest.validate()
+ }
+ pub fn advance(&mut self,next:PublicationStage)->io::Result<()>{
+  self.validate()?;
+  if !self.stage.permits(&next){return Err(io::Error::other("Invalid publication transition"));}
+  self.stage=next;Ok(())
+ }
+}
+#[cfg(test)]
+mod journal_tests{
+ use super::*;
+ #[test]fn prevents_skipped_and_reopened_transactions(){
+  let mut j=PublicationJournal{schema_version:1,transaction_id:"transaction-1".into(),manifest:PublicationManifest{schema_version:1,profile:"staff".into(),entries:vec![]},stage:PublicationStage::Prepared};
+  assert!(j.advance(PublicationStage::Committed).is_err());
+  j.advance(PublicationStage::Staged).unwrap();
+  j.advance(PublicationStage::Committed).unwrap();
+  assert!(j.advance(PublicationStage::Prepared).is_err());
+  assert!(j.advance(PublicationStage::Aborted).is_err());
+ }
+}

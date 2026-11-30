@@ -168,6 +168,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: custom template schema, private persistence, explicit managed draft creation and CLI (verification pending).
   - [ ] Desktop integration, custom default selection and persistence regression tests.
 - [ ] P4-04 Publication staging, journal, manifest, archives and failure recovery (US-07/15).
+  - [x] Implementation: Current-lineage gate for replacement and missing-artifact restoration, plus competing pending replacement exclusion (verification pending).
   - [x] Implementation: Explicit approved revision selection plan generation and desktop staging, sealing, archive, readiness, first-time commit/resume, replacement and missing artifact recovery controls. (verification pending).
   - [x] Implementation: versioned manifest and pure journal transition model with regression tests (verification pending).
   - [x] Implementation: private prepared journal persistence and no-clobber regression (f3b41f3; verification pending).
@@ -264,6 +265,7 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
   - [ ] Complete user guide, troubleshooting and release notes.
 - [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.
+  - [x] Implementation: Extended synthetic publication acceptance scenario for presentation replacement, competing reservations and historical restoration rejection (verification pending).
   - [x] Implementation: Synthetic checkpoint/review/approval/draft divergence/HTML publication/recovery acceptance scenario and documented invocation (verification pending).
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.

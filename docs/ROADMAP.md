@@ -78,6 +78,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
   - [ ] Document references, editor integration and full conformance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
+  - [x] Implementation: Saved-document metadata diagnostics desktop panel; editable metadata form remains outstanding. (verification pending).
   - [x] Implementation: structured required-field, unknown collection and duplicate-ID diagnostics with regression case and CLI (verification pending).
   - [ ] Desktop metadata form and accessibility acceptance.
 Gate: supported documents round-trip without semantic loss; unsupported content cannot be silently discarded.
@@ -85,6 +86,7 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
 ## Phase 3 — governance (0.3)
 
 - [ ] P3-01 Revision state machine and immutable approved snapshots (US-06).
+  - [x] Implementation: Desktop candidate capture, digest inspection and explicit final approval controls. (verification pending).
   - [x] Pure lifecycle transition rules and bypass rejection tests (CI 46267078246).
   - [x] Persistent checkpoint-bound review request (CI 46269231694).
   - [x] Append-only return decision regression and status controls compile (CI 46269777561).
@@ -101,6 +103,7 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Implementation: final approval regression cases for identity, digest, duplicate approval, draft edits and withdrawal (verification pending).
   - [ ] Complete dependency closure validation and runtime acceptance.
 - [ ] P3-03 History/diff, restore as draft, supersede and withdrawal (US-11).
+  - [x] Implementation: Desktop candidate withdrawal and supersession controls with confirmation. (verification pending).
   - [x] Private history browser compiles (CI 46268041689).
   - [x] Guarded checkpoint restoration and stale-hash rejection (CI 46268623844).
   - [x] Side-by-side comparison compiles (CI 46269777561).
@@ -110,6 +113,7 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Implementation: append-only candidate withdrawal and forward-only supersession records (verification pending).
   - [ ] Runtime comparison acceptance, authorised revision supersession and withdrawal, lifecycle integration.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
+  - [x] Implementation: Published review dashboard and reminder controls. (verification pending).
   - [x] Private basic CSV register and IPC (CI 46271102375).
   - [x] Desktop register preview/download compiles (CI 46272911918).
   - [x] Implementation: working-document review-date dashboard and IPC (24145de; verification pending).
@@ -127,6 +131,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: restricted semantic-to-Typst source generator with literal escaping and regression tests (549b05e; verification pending).
   - [ ] Verified asset resolution, theme integration, remaining block types, renderer execution and PDF acceptance.
 - [ ] P4-02 Theme schema, inheritance, visual token editor and actual PDF preview (US-07/09).
+  - [x] Implementation: Desktop YAML theme creation, digest-guarded replacement and saved draft source preview. (verification pending).
   - [x] Implementation: validated theme token schema and bounded inheritance with cycle detection and tests (506f68b; verification pending).
   - [x] Implementation: workspace theme creation and retrieval with inheritance validation and tests (e3879bf; verification pending).
   - [x] Implementation: shared renderer presentation settings and cross-renderer regression tests (verification pending).
@@ -135,6 +140,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: guarded theme replacement with descendant validation, private compiled draft PDF preview and CLI theme listing (verification pending).
   - [ ] Desktop preview controls, visual token editor, contrast validation and compiled PDF runtime acceptance.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
+  - [x] Implementation: Desktop custom template registration and managed draft creation. (verification pending).
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).
   - [x] Implementation: managed template draft creation with additional metadata and collection validation (verification pending).
   - [x] Implementation: optional persistent collection template defaults and regression tests (f5e0582; verification pending).
@@ -166,6 +172,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: committed replacement lineage selection, cycle/overlap rejection and current impact report (verification pending).
   - [ ] Full dependency closure validation and runtime acceptance.
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
+  - [x] Implementation: Desktop output profile creation, lookup and unused-profile replacement. (verification pending).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).
   - [x] Implementation: private output profile persistence and case collision regression (verification pending).
@@ -186,6 +193,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: CLI draft PDF compilation, theme listing, collection default lookup and creation, publication impact report (verification pending).
   - [ ] Compiled PDF build, approved publication and CLI acceptance.
 - [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
+  - [x] Implementation: Desktop automation creation, dry run, execution and attempt inspection. (verification pending).
   - [x] Implementation: bounded declarative trigger/action schema and pure dry-run planner with regression tests (verification pending).
   - [x] Implementation: private automation configuration creation and retrieval (f2f0f79; verification pending).
   - [x] Implementation: durable attempt reservations, result records, successful-run deduplication and bounded retries with regression tests (verification pending).
@@ -205,6 +213,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: explicit managed draft acceptance with separate collection metadata, digest validation and regression cases (verification pending).
   - [ ] OS sandboxed execution, DOCX structure validation, decoded image validation, broader image syntax, desktop import review and runtime tests.
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).
+  - [x] Implementation: Desktop backup export, verification and closed-session restoration controls. (verification pending).
   - [x] Implementation: bounded backup manifest, streaming integrity verification and new-directory export (verification pending).
   - [x] Implementation: bounded manifest loading, complete file inventory verification and new-root restoration with round-trip regression (verification pending).
   - [x] Implementation: CLI backup/restore workflow and administrator documentation (verification pending).

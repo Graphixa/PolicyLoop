@@ -470,3 +470,32 @@ impl crate::locking::WriterGuard{
   Ok(())
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Persist a private readiness record only after provenance and archive verification.
+ /// Does not distribute artifacts or claim a committed publication.
+ pub fn mark_publication_ready(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  let prepared=self.prepared_publication(id)?;
+  if prepared.manifest.entries.is_empty(){return Err(io::Error::other("Empty publication plan"));}
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed"]{
+   match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Publication already closed")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  let path=root.join(format!("{id}.staged.json"));let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid staged marker"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Journal size limit"));}
+  let staged:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  staged.validate()?;
+  if staged.transaction_id!=id||staged.stage!=PublicationStage::Staged||staged.manifest!=prepared.manifest{return Err(io::Error::other("Staged journal mismatch"));}
+  self.verify_publication_provenance(id)?;
+  self.verify_stage_archive(id)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&bytes)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.ready.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}

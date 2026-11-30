@@ -13,6 +13,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [themes,setThemes]=useState('');
  const [renderer,setRenderer]=useState('');
  const [preview,setPreview]=useState<{html:string;typst:string}|null>(null);
+ const [templateIds,setTemplateIds]=useState<string[]>([]);
  const [template,setTemplate]=useState('clinical');
  const [templateName,setTemplateName]=useState('Clinical procedure');
  const [body,setBody]=useState('## Purpose\n\n## Procedure\n');
@@ -48,6 +49,8 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  {preview&&<><label>HTML source <textarea readOnly rows={8} value={preview.html}/></label><label>Typst source <textarea readOnly rows={8} value={preview.typst}/></label></>}
  </fieldset>
  <fieldset disabled={disabled}><legend>Custom templates</legend>
+ <button onClick={()=>void run(async()=>setTemplateIds(await invoke<string[]>('list_custom_templates')))}>List custom templates</button>
+ {templateIds.length>0&&<label>Existing template <select value={templateIds.includes(template)?template:''} onChange={e=>setTemplate(e.target.value)}><option value="">Select template</option>{templateIds.map(id=><option key={id}>{id}</option>)}</select></label>}
  <label>Template ID <input value={template} onChange={e=>setTemplate(e.target.value)}/></label>
  <label>Template name <input value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
  <label>Markdown body <textarea rows={6} value={body} onChange={e=>setBody(e.target.value)}/></label>
@@ -61,6 +64,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button disabled={!collection} onClick={()=>void run(async()=>{setDefaultState({collection,id:await invoke<string|null>('custom_default',{collection})});})}>Load custom collection default</button>
  {defaultState?.collection===collection&&<p>Custom default: {defaultState.id??'None (built-in fallback)'}</p>}
  <button disabled={defaultState?.collection!==collection||!template} onClick={()=>void run(async()=>{if(!defaultState||!window.confirm('Set this custom template as the collection default?'))return;await invoke('set_custom_default',{collection,expected:defaultState.id,next:template});setDefaultState({collection,id:template});})}>Set custom default</button>
+ <button disabled={defaultState?.collection!==collection||!defaultState?.id} onClick={()=>void run(async()=>{if(!defaultState?.id||!window.confirm('Clear custom default and revert to built-in fallback?'))return;await invoke('clear_custom_default',{collection,expected:defaultState.id});setDefaultState({collection,id:null});})}>Clear custom default</button>
  <button disabled={dirty||!path||!id||!title||!collection} onClick={()=>void run(async()=>{await invoke('create_default_draft',{path,id,title,collection,fields:JSON.parse(fields)});await refresh();setMessage('Private draft created from collection default.');})}>Create draft from collection default</button>
  </fieldset>
  <fieldset disabled={disabled}><legend>Output profiles</legend>

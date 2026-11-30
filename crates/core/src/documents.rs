@@ -55,22 +55,30 @@ fn read(path: &Path) -> io::Result<DocumentSnapshot> {
     let text = String::from_utf8(bytes).map_err(|_| invalid("Invalid UTF-8 document"))?;
     Ok(DocumentSnapshot { text, hash })
 }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum SavePoint { RecoveryWritten, StagedSynced, BeforeReplace }
 impl WriterGuard {
     pub fn read_document(&self, relative: &Path) -> io::Result<DocumentSnapshot> {
         read(&document_path(self, relative)?)
     }
     /// Replace an existing document only if its bytes match the caller's snapshot.
     pub fn replace_document(&self, relative: &Path, expected: [u8; 32], text: &str) -> io::Result<DocumentSnapshot> {
+        self.replace_document_with_hook(relative,expected,text, |_| Ok(()))
+    }
+    fn replace_document_with_hook(&self, relative:&Path, expected:[u8;32], text:&str, mut hook:impl FnMut(SavePoint)->io::Result<()>) -> io::Result<DocumentSnapshot> {
         if text.len() > LIMIT { return Err(invalid("Document exceeds size limit")); }
         let path = document_path(self, relative)?;
         let conflict = || io::Error::new(io::ErrorKind::WouldBlock, "Document changed externally");
         let original = read(&path)?;
         if original.hash != expected { return Err(conflict()); }
         self.recovery_copy(relative, &original.text, text)?;
+        hook(SavePoint::RecoveryWritten)?;
         let mut staged = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| invalid("Missing parent"))?)?;
         staged.write_all(text.as_bytes())?;
         staged.as_file().set_permissions(fs::metadata(&path)?.permissions())?;
         staged.as_file().sync_all()?;
+        hook(SavePoint::StagedSynced)?;
+        hook(SavePoint::BeforeReplace)?;
         if document_path(self, relative)? != path || read(&path)?.hash != expected { return Err(conflict()); }
         staged.persist(&path).map_err(|e| e.error)?;
         Ok(DocumentSnapshot { text: text.into(), hash: Sha256::digest(text.as_bytes()).into() })

@@ -18,3 +18,11 @@ Rust unit tests for schema, state transitions, hashes, path validation and depen
 Once scaffolded: cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, frontend lint/typecheck/test/build using pinned package manager, Windows packaging smoke test. Exact scripts documented after phase 0. CI must not use real policies or credentials.
 
 Release requires all mandatory user stories verified, documented known limitations, no critical data loss/security issues, dependency licence review, offline installer, checksum, backup and migration instructions. Measure 250-document indexing and batch build on recorded hardware; establish thresholds after spike rather than inventing guarantees. Local publish does not certify remote sync or compliance.
+
+## Synthetic performance and resilience checks
+
+Run `cargo test -p policyloop-core --test library_baseline -- --nocapture` from the repository root. Record hardware, OS, build profile, scan duration and stable-ID lookup duration. The fixture creates 250 synthetic documents in a temporary workspace and checks that staff output stays empty. This is a measurement harness, not an established performance threshold.
+
+Run the document resilience tests to check that destination collisions and oversized replacement requests preserve original bytes. Actual disk exhaustion, process termination, read-only staff output and external sync races require separate controlled Windows tests. Never perform failure injection against a live workspace.
+
+Keyboard acceptance: verify skip navigation, visible focus, logical tab order, editor entry/exit, confirmation cancellation and screen-reader announcements on Windows. Reduced-motion styling is implemented; assistive-technology acceptance remains pending.

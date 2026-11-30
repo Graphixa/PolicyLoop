@@ -1056,3 +1056,50 @@ mod staff_inspection_tests{
   assert_eq!(fs::read(o.join("policy.html")).unwrap(),b"External");
  }
 }
+
+#[cfg(test)]
+mod publication_acceptance {
+ use super::*;
+ use std::{fs,path::Path};
+ #[test]
+ fn approved_only_publication_resumes_without_replacing_matching_files(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();
+  let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  g.create_theme("base",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Synthetic\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n").unwrap()).unwrap();
+  g.create_output_profile(&OutputProfile{schema_version:1,name:"staff".into(),html:true,pdf:false}).unwrap();
+  let mut selection=Vec::new();
+  for id in ["A","B"]{
+   let filename=format!("{id}.md");let path=Path::new(&filename);
+   let source=format!("---\nid: {id}\ntitle: Policy {id}\ncollection: policies\n---\nApproved content {id}\n");
+   let saved=g.create_managed_document(path,&source).unwrap();
+   selection.push(PublicationSelection{id:id.into(),revision:1});
+   assert!(g.prepare_selected_publication("unapproved","staff","base",&selection,None).is_err());
+   g.checkpoint(path,saved.hash,"Initial").unwrap();g.request_review(id,1,"Reviewer").unwrap();
+   g.capture_approval_candidate(path,1,saved.hash,"Approver").unwrap();
+   g.finalise_approval(id,1,g.approval_candidate_digest(id,1).unwrap(),"Approver").unwrap();
+   g.replace_managed_document(path,saved.hash,&source.replace("Approved content","Unpublished draft")).unwrap();
+  }
+  let plan=g.prepare_selected_publication("first","staff","base",&selection,None).unwrap();
+  for entry in &plan.manifest.entries{g.stage_approved_html("first",&entry.output_name,"base").unwrap();}
+  g.seal_publication_stage("first").unwrap();g.archive_sealed_stage("first").unwrap();g.mark_publication_ready("first").unwrap();
+  assert_eq!(fs::read_dir(&o).unwrap().count(),0);
+  assert!(g.commit_new_publication_with_hook("first",None,|n|if n==1{Err(io::Error::other("Injected interruption"))}else{Ok(())}).is_err());
+  let states=g.inspect_staff_publication("first").unwrap();
+  assert_eq!(states[0].state,StaffArtifactState::Matching);assert_eq!(states[1].state,StaffArtifactState::Missing);
+  let first=o.join(&states[0].output_name);let original=fs::read(&first).unwrap();
+  fs::write(&first,b"External conflict").unwrap();
+  assert!(g.resume_new_html_publication("first").is_err());
+  assert_eq!(fs::read(&first).unwrap(),b"External conflict");
+  fs::write(&first,&original).unwrap();
+  g.resume_new_html_publication("first").unwrap();
+  assert_eq!(fs::read(&first).unwrap(),original);
+  assert_eq!(g.committed_publication("first").unwrap().stage,PublicationStage::Committed);
+  for entry in &plan.manifest.entries{
+   let html=fs::read_to_string(o.join(&entry.output_name)).unwrap();
+   assert!(html.contains("Approved content"));assert!(!html.contains("Unpublished draft"));
+  }
+ }
+}

@@ -92,3 +92,5 @@ pub mod theme;
 pub mod templates;
 
 pub mod render;
+
+pub mod automation;

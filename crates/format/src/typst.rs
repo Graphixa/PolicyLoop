@@ -5,22 +5,25 @@ fn literal(s:&str)->String{
  for c in s.chars(){match c{'\\'=>out.push_str("\\\\"),'"'=>out.push_str("\\\""),'\n'=>out.push_str("\\n"),'\r'=>out.push_str("\\r"),'\t'=>out.push_str("\\t"),c if c.is_control()=>out.push_str(&format!("\\u{{{:x}}}",c as u32)),c=>out.push(c)}}
  out.push('"');out
 }
-fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
+fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>,notes:&std::collections::BTreeMap<String,(usize,String)>,seen:&mut std::collections::BTreeSet<String>)->Result<String,String>{
  if depth>64{return Err("Inline depth limit".into());}
  let mut out=String::new();
  for item in items{
   let part=match item{
    Inline::Text{text}=>format!("#text({})",literal(text)),
    Inline::Code{text}=>format!("#raw({})",literal(text)),
-   Inline::FootnoteReference{label}=>format!("#super[#text({})]",literal(&format!("[{label}]"))),
+   Inline::FootnoteReference{label}=>{
+    let (index,content)=notes.get(label).ok_or("Missing footnote definition")?;
+    if seen.insert(label.clone()){format!("#footnote[{content}] <pl-note-{index}>")}else{format!("#footnote(<pl-note-{index}>)")}
+   },
    Inline::SoftBreak=>" ".into(),Inline::HardBreak=>"#linebreak()".into(),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let function=match item{Inline::Emphasis{..}=>"emph",Inline::Strong{..}=>"strong",_=>"strike"};
-    format!("#{function}[{}]",nodes(children,depth+1,assets)?)
+    format!("#{function}[{}]",nodes(children,depth+1,assets,notes,seen)?)
    },
    Inline::Link{destination,title,children}=>{
     if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
-    format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets)?)
+    format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets,notes,seen)?)
    },
    Inline::Image{destination,title,children}=>{
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
@@ -46,6 +49,13 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let mut out=format!("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\", header: align(right, text(fill: rgb({}), {})))\n#set text(font: \"Libertinus Serif\", size: {}pt)\n",literal(&theme.accent),literal(&theme.brand),theme.body_size);
  out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));
+ let mut notes=std::collections::BTreeMap::new();
+ let mut seen=std::collections::BTreeSet::new();
+ for (index,note) in doc.footnotes.iter().enumerate(){
+  let mut content=String::new();
+  for block in &note.paragraphs{content.push_str(&nodes(&block.children,0,assets,&std::collections::BTreeMap::new(),&mut seen)?);content.push_str("\n\n");}
+  if notes.insert(note.label.clone(),(index+1,content)).is_some(){return Err("Duplicate footnote".into());}
+ }
  let mut active_group=None;
  for block in &doc.blocks{
   if active_group!=block.alert_group{
@@ -53,19 +63,12 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt + rgb({}), inset: 8pt, width: 100%)[#strong[#text({})]\n\n",literal(theme.alert_accent(kind)),literal(kind.label())));}
    active_group=block.alert_group;
   }
-  let content=nodes(&block.children,0,assets)?;
+  let content=nodes(&block.children,0,assets,&notes,&mut seen)?;
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
  if active_group.is_some(){out.push_str("]\n");}
- if !doc.footnotes.is_empty(){
-  out.push_str("\n#heading(level: 2)[Footnotes]\n");
-  for note in &doc.footnotes{
-   out.push_str(&format!("#strong[#text({})] ",literal(&format!("[{}]",note.label))));
-   for block in &note.paragraphs{out.push_str(&nodes(&block.children,0,assets)?);out.push_str("\n\n");}
-   if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
-  }
- }
+ if seen.len()!=notes.len(){return Err("Unused footnote".into());}
  Ok(out)
 }
 #[cfg(test)]
@@ -77,5 +80,16 @@ mod tests{
   assert!(result.contains("#strong[#text(\"bold\")]"));
   assert!(result.contains("#text(\" and ordinary #eval text\")"));
   assert!(render(&crate::rich::parse("Test","![a](a.png)").unwrap()).is_err());
+ }
+}
+
+#[cfg(test)]mod native_note_tests{
+ use super::*;
+ #[test]fn repeated_reference_reuses_native_note(){
+  let doc=crate::rich::parse("Test","First[^a] and second[^a].\n\n[^a]: Detail.").unwrap();
+  let source=render(&doc).unwrap();
+  assert_eq!(source.matches("#footnote[").count(),1);
+  assert!(source.contains("#footnote(<pl-note-1>)"));
+  assert!(!source.contains("#heading(level: 2)[Footnotes]"));
  }
 }

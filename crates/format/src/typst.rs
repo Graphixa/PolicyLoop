@@ -45,12 +45,18 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let mut out=format!("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\", header: align(right, text(fill: rgb({}), {})))\n#set text(font: \"Libertinus Serif\", size: {}pt)\n",literal(&theme.accent),literal(&theme.brand),theme.body_size);
  out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));
+ let mut active_group=None;
  for block in &doc.blocks{
+  if active_group!=block.alert_group{
+   if active_group.is_some(){out.push_str("]\n\n");}
+   if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt, inset: 8pt, width: 100%)[#strong[#text({})]\n\n",literal(kind.label())));}
+   active_group=block.alert_group;
+  }
   let content=nodes(&block.children,0,assets)?;
-  if let Some(kind)=block.alert{out.push_str(&format!("#block(stroke: 0.5pt, inset: 8pt, width: 100%)[#strong[#text({})] #linebreak() {content}]",literal(kind.label())));out.push_str("\n\n");continue;}
   match block.level{None=>out.push_str(&content),Some(n @ 1..=6)=>out.push_str(&format!("#heading(level: {n})[{content}]")),_=>return Err("Invalid heading level".into())}
   out.push_str("\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}
  }
+ if active_group.is_some(){out.push_str("]\n");}
  Ok(out)
 }
 #[cfg(test)]

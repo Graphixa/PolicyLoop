@@ -17,7 +17,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
   const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown',editorProps:{handlePaste(view,event){
     const text=event.clipboardData?.getData('text/plain');if(text===undefined)return false;
     event.preventDefault();
-    if(text.length>262144||!visualEligibility(text)){setError('Paste contains unsupported syntax or exceeds the visual editor limit. Paste in source mode instead.');return true;}
+    if(text.length>262144||!visualEligibility(text)||text.includes('\n')||text.includes('\r')){setError('Paste contains unsupported syntax or exceeds the visual editor limit. Paste in source mode instead.');return true;}
     view.dispatch(view.state.tr.insertText(text));return true;
   }} });
   if (!editor) return null;
@@ -45,6 +45,7 @@ function App() {
   const [source, setSource] = useState(initial);
   const [visual, setVisual] = useState(false);
   const [error, setError] = useState('');
+  const [workspaceBusy,setWorkspaceBusy]=useState(false);
   const [baseline, setBaseline] = useState(initial);
   const dirty = source !== baseline;
   useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty || visual){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty,visual]);
@@ -52,10 +53,10 @@ function App() {
     <a className="skip-link" href="#document-editor">Skip to document editor</a>
     <header><h1>PolicyLoop</h1><span>Pre-alpha · Local workspace</span></header>
     <p>Experimental authoring, governance and publication controls. Use synthetic documents only; runtime acceptance is pending.</p>
-    <WorkspacePanel disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
-    <MetadataPanel source={source} disabled={visual} onChange={setSource}/>
+    <WorkspacePanel onBusy={setWorkspaceBusy} disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
+    <MetadataPanel source={source} disabled={visual||workspaceBusy} onChange={setSource}/>
     <nav className="toolbar">
-      <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual} onChange={async e => {
+      <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual||workspaceBusy} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;
         if (dirty && !window.confirm('Discard unsaved editor changes?')) return;
         // Standalone imports are not associated with a workspace save target.
@@ -63,17 +64,17 @@ function App() {
         if (file.size > 1024 * 1024) {setError('File exceeds 1 MiB spike limit.'); return;}
         try { const next = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer()); setSource(next); setBaseline(next); setError(''); } catch {setError('Unable to read UTF-8 source.');}
       }}/></label>
-      <button disabled={visual} onClick={() => {
+      <button disabled={visual||workspaceBusy} onClick={() => {
         try { const doc = splitSource(source); if (!visualEligibility(doc.body)) throw new Error('This document contains syntax not yet supported in visual mode. Source remains available.'); setError(''); setVisual(true); } catch(e) {setError(String(e));}
       }}>Visual editor</button>
-      <button disabled={visual} onClick={() => {
+      <button disabled={visual||workspaceBusy} onClick={() => {
         const url = URL.createObjectURL(new Blob([source], {type:'text/markdown;charset=utf-8'}));
         const a = document.createElement('a'); a.href=url; a.download='policy-draft.md'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
       }}>Export draft copy</button>
     </nav>
     {error && <p role="alert">{error}</p>}
     <section id="document-editor" tabIndex={-1} aria-label="Document editor">
-    {visual ? <Visual source={source} onApply={s=>{setSource(s);setVisual(false);}} onCancel={()=>setVisual(false)}/> : <label className="source">Markdown source<textarea value={source} onChange={e=>setSource(e.target.value)} spellCheck={false}/></label>}
+    {visual ? <Visual source={source} onApply={s=>{setSource(s);setVisual(false);}} onCancel={()=>setVisual(false)}/> : <label className="source">Markdown source<textarea disabled={workspaceBusy} value={source} onChange={e=>setSource(e.target.value)} spellCheck={false}/></label>}
     </section>
   </main>;
 }

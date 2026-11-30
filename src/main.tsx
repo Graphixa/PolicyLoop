@@ -13,8 +13,13 @@ const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDe
 
 function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
   const doc = splitSource(source);
-  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown' });
   const [error, setError] = useState('');
+  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown',editorProps:{handlePaste(view,event){
+    const text=event.clipboardData?.getData('text/plain');if(text===undefined)return false;
+    event.preventDefault();
+    if(text.length>262144||!visualEligibility(text)){setError('Paste contains unsupported syntax or exceeds the visual editor limit. Paste in source mode instead.');return true;}
+    view.dispatch(view.state.tr.insertText(text));return true;
+  }} });
   if (!editor) return null;
   return <section>
     <div className="toolbar">

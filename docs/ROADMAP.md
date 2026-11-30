@@ -53,6 +53,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [ ] Image decoding/resource validation, table editing and safe paste.
 - [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
+  - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
   - [ ] Document references, editor integration and full conformance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
@@ -131,7 +132,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [ ] Non-cooperating writer race mitigation, superseded archive restoration policy, PDF determinism and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
-  - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.
+  - [x] Implementation: working-library dependency impact scan with explicit unresolved-document diagnostics (verification pending).
+  - [ ] Approved-publication impact analysis, batch rebuild and approval gate.
 - [ ] P4-06 Output profiles, stable names, collision checks, staff folder setup guide (US-08/17).
   - [x] Implementation: portable output filename validation and case-insensitive collision checks (2aa5fdf; verification pending).
   - [x] Implementation: output profile model and stable ID-derived filename generation with regression tests (verification pending).

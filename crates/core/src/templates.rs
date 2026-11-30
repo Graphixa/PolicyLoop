@@ -52,3 +52,42 @@ impl crate::locking::WriterGuard{
   self.create_managed_document(path,&format!("---\n{yaml}---\n{body}"))
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Store a collection default separately to preserve existing collection schemas.
+ pub fn set_initial_template_default(&self,collection:&str,template:Template)->io::Result<()>{
+  use std::{fs,io::Write};
+  if !self.list_collections()?.iter().any(|c|c.id==collection){return Err(io::Error::other("Unknown collection"));}
+  if collection.is_empty()||collection.len()>80||!collection.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err(io::Error::other("Invalid collection ID"));}
+  let dir=self.source.join("collections");let meta=fs::symlink_metadata(&dir)?;
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid collection directory"));}
+  let mut file=tempfile::NamedTempFile::new_in(&dir)?;
+  file.write_all(template.key().as_bytes())?;file.as_file().sync_all()?;
+  file.persist_noclobber(dir.join(format!("{collection}.template"))).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn template_default(&self,collection:&str)->io::Result<Option<Template>>{
+  use std::{fs,io::Read};
+  if collection.is_empty()||collection.len()>80||!collection.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err(io::Error::other("Invalid collection ID"));}
+  if !self.list_collections()?.iter().any(|c|c.id==collection){return Err(io::Error::other("Unknown collection"));}
+  let dir=self.source.join("collections");let path=dir.join(format!("{collection}.template"));
+  let meta=match fs::symlink_metadata(&path){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(None),Err(e)=>return Err(e)};
+  if !meta.is_file()||meta.file_type().is_symlink()||!fs::canonicalize(&path)?.starts_with(&dir){return Err(io::Error::other("Invalid template default file"));}
+  let mut key=String::new();fs::File::open(path)?.take(81).read_to_string(&mut key)?;
+  Template::from_key(&key).map(Some)
+ }
+}
+#[cfg(test)]
+mod default_tests{
+ use super::*;
+ #[test]fn collection_default_is_optional_and_no_clobber(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  assert!(g.template_default("policies").unwrap().is_none());
+  g.set_initial_template_default("policies",Template::Policy).unwrap();
+  assert_eq!(g.template_default("policies").unwrap().unwrap().key(),"policy");
+  assert!(g.set_initial_template_default("policies",Template::Procedure).is_err());
+  assert!(g.template_default("../escape").is_err());
+ }
+}

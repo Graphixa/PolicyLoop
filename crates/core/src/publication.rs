@@ -258,3 +258,29 @@ mod profile_persistence_tests{
   assert!(g.output_profile("STAFF").unwrap().pdf);assert!(g.output_profile("../staff").is_err());
  }
 }
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+#[serde(rename_all="snake_case")]
+pub enum StageInspection{Missing,Incomplete,Verified,Invalid}
+impl crate::locking::WriterGuard{
+ /// Read-only recovery inspection; does not authorise or resume publication.
+ pub fn inspect_publication_stage(&self,id:&str)->io::Result<StageInspection>{
+  use std::{fs,io::Read};
+  use sha2::{Digest,Sha256};
+  let journal=self.prepared_publication(id)?;
+  let root=self.source.join("publications");let dir=root.join(format!("{id}.stage"));
+  let meta=match fs::symlink_metadata(&dir){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(StageInspection::Missing),Err(e)=>return Err(e)};
+  if !meta.is_dir()||meta.file_type().is_symlink()||!fs::canonicalize(&dir)?.starts_with(&root){return Ok(StageInspection::Invalid);}
+  let mut found=0;
+  for item in fs::read_dir(&dir)?{
+   let item=item?;found+=1;
+   if found>journal.manifest.entries.len()||!item.file_type()?.is_file(){return Ok(StageInspection::Invalid);}
+   let name=item.file_name();
+   let Some(entry)=journal.manifest.entries.iter().find(|e|Some(e.output_name.as_str())==name.to_str())else{return Ok(StageInspection::Invalid);};
+   let mut bytes=Vec::new();fs::File::open(item.path())?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+   let hash:[u8;32]=Sha256::digest(&bytes).into();
+   if bytes.len()>64*1024*1024||hash!=entry.output_hash{return Ok(StageInspection::Invalid);}
+  }
+  Ok(if found==journal.manifest.entries.len(){StageInspection::Verified}else{StageInspection::Incomplete})
+ }
+}

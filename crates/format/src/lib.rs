@@ -95,3 +95,5 @@ mod parity {
         }
     }
 }
+
+pub mod raster;

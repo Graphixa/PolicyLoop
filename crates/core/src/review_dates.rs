@@ -79,3 +79,24 @@ impl WriterGuard {
   Ok(entries)
  }
 }
+
+#[derive(Debug,serde::Serialize)]
+pub struct PublishedReviewEntry{pub transaction_id:String,pub document_id:String,pub revision:u64,pub title:String,pub review_date:Option<String>,pub status:ReviewStatus}
+impl WriterGuard{
+ pub fn published_review_dashboard(&self,today:&str)->io::Result<Vec<PublishedReviewEntry>>{
+  let today=date(today).ok_or_else(||io::Error::other("Invalid reporting date"))?;
+  let mut seen=std::collections::BTreeSet::new();let mut entries=Vec::new();
+  for transaction_id in self.current_publications()?{for item in self.committed_publication(&transaction_id)?.manifest.entries{
+   if !seen.insert((item.id.clone(),item.revision)){continue;}
+   let (candidate,_)=self.approved_snapshot(&item.id,item.revision)?;
+   if candidate.hash!=item.source_hash{return Err(io::Error::other("Published source hash mismatch"));}
+   let title=metadata_field(&candidate.source,"title").ok_or_else(||io::Error::other("Missing approved title"))?;
+   let review_date=metadata_field(&candidate.source,"review_date");let status=classify(review_date.as_deref(),today);
+   entries.push(PublishedReviewEntry{transaction_id:transaction_id.clone(),document_id:item.id,revision:item.revision,title,review_date,status});
+  }}
+  entries.sort_by(|a,b|a.document_id.cmp(&b.document_id).then(a.revision.cmp(&b.revision)));Ok(entries)
+ }
+ pub fn published_review_reminders(&self,today:&str)->io::Result<Vec<PublishedReviewEntry>>{
+  let mut entries=self.published_review_dashboard(today)?;entries.retain(|e|matches!(e.status,ReviewStatus::Overdue|ReviewStatus::DueToday));entries.sort_by(|a,b|a.review_date.cmp(&b.review_date).then(a.document_id.cmp(&b.document_id)));Ok(entries)
+ }
+}

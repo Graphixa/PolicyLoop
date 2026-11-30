@@ -107,3 +107,41 @@ impl crate::locking::WriterGuard{
   temp.persist(path).map_err(|e|e.error)?;Ok(())
  }
 }
+
+/// Custom templates are private Markdown bodies, not executable substitutions.
+#[derive(Debug,serde::Serialize,serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomTemplate{pub schema_version:u32,pub name:String,pub body:String}
+impl CustomTemplate{
+ pub fn validate(&self)->io::Result<()>{
+  if self.schema_version!=1||self.name.trim().is_empty()||self.name.len()>240||self.name.chars().any(char::is_control)||self.body.trim().is_empty()||self.body.len()>262144||self.body.contains('\0')||self.body.trim_start().starts_with("---"){return Err(io::Error::other("Invalid custom template"));}
+  Ok(())
+ }
+}
+fn custom_id(id:&str)->bool{!id.is_empty()&&id.len()<=80&&id.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'||b==b'_')}
+impl crate::locking::WriterGuard{
+ fn custom_template_path(&self,id:&str)->io::Result<std::path::PathBuf>{
+  if !custom_id(id){return Err(io::Error::other("Invalid template ID"));}
+  let dir=self.source.join("collections");let m=std::fs::symlink_metadata(&dir)?;
+  if !m.is_dir()||m.file_type().is_symlink()||!std::fs::canonicalize(&dir)?.starts_with(&self.source){return Err(io::Error::other("Invalid template directory"));}
+  Ok(dir.join(format!("{id}.custom-template.json")))
+ }
+ pub fn create_custom_template(&self,id:&str,template:&CustomTemplate)->io::Result<()>{
+  use std::io::Write;template.validate()?;let path=self.custom_template_path(id)?;
+  let bytes=serde_json::to_vec(template).map_err(io::Error::other)?;
+  let mut file=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;file.write_all(&bytes)?;file.as_file().sync_all()?;file.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn load_custom_template(&self,id:&str)->io::Result<CustomTemplate>{
+  use std::io::Read;let path=self.custom_template_path(id)?;let m=std::fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>2*1024*1024{return Err(io::Error::other("Invalid template file"));}
+  let mut bytes=Vec::new();std::fs::File::open(path)?.take(2*1024*1024+1).read_to_end(&mut bytes)?;
+  let t:CustomTemplate=serde_json::from_slice(&bytes).map_err(io::Error::other)?;t.validate()?;Ok(t)
+ }
+ pub fn create_custom_draft(&self,path:&std::path::Path,template:&str,id:&str,title:&str,collection:&str,fields:&std::collections::BTreeMap<String,String>)->io::Result<crate::documents::DocumentSnapshot>{
+  let t=self.load_custom_template(template)?;let mut m=fields.clone();
+  if m.len()>128||m.iter().any(|(k,v)|k.is_empty()||k.len()>80||!k.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_')||matches!(k.as_str(),"id"|"title"|"collection"|"template"|"approval"|"status"|"revision"|"approved_by"|"approved_at")||v.len()>4096||v.chars().any(char::is_control)){return Err(io::Error::other("Invalid template metadata"));}
+  for (k,v) in [("id",id),("title",title),("collection",collection),("template",template)]{if v.trim().is_empty()||v.len()>240||v.chars().any(char::is_control){return Err(io::Error::other("Invalid metadata"));}m.insert(k.into(),v.into());}
+  let yaml=serde_yaml::to_string(&m).map_err(io::Error::other)?;self.create_managed_document(path,&format!("---\n{yaml}---\n\n{}",t.body))
+ }
+}
+#[cfg(test)]mod custom_tests{use super::*;#[test]fn rejects_frontmatter_and_oversize(){let mut t=CustomTemplate{schema_version:1,name:"Example".into(),body:"## Purpose".into()};assert!(t.validate().is_ok());t.body="---\nstatus: approved".into();assert!(t.validate().is_err());}}

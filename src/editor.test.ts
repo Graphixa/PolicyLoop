@@ -109,3 +109,9 @@ describe('restricted rich visual editing',()=>{
   const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleBold();expect(assertRoundTrip(editor)).toBe('**Example**');}finally{editor.destroy();}
  });
 });
+
+ describe('canonical strikethrough visual editing',()=>{
+ it('preserves canonical strike source',()=>{expect(()=>assertVisualEntry('~~Obsolete~~ text.')).not.toThrow();});
+ it('serialises a newly applied strike mark',()=>{const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleStrike();expect(assertRoundTrip(editor)).toBe('~~Example~~');}finally{editor.destroy();}});
+ it.each(['~~~','~~ spaced ~~','~~**nested**~~','~~unclosed'])('rejects unsupported strike syntax: %s',body=>{expect(()=>assertVisualEntry(body)).toThrow();});
+ });

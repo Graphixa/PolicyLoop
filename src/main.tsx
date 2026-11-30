@@ -29,8 +29,9 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
     <div className="toolbar">
       <button onClick={() => editor.chain().focus().setParagraph().run()}>Paragraph</button>
       <button onClick={() => editor.chain().focus().toggleHeading({level:2}).run()}>Heading 2</button>
-      <button onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
-      <button onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
+      <button onClick={() => editor.chain().focus().toggleBold().run()} aria-pressed={editor.isActive("bold")}>Bold</button>
+      <button onClick={() => editor.chain().focus().toggleItalic().run()} aria-pressed={editor.isActive("italic")}>Italic</button>
+      <button onClick={() => editor.chain().focus().toggleStrike().run()} aria-pressed={editor.isActive("strike")}>Strikethrough</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>

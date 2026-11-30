@@ -43,6 +43,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
 ## Phase 2 — authoring (0.2)
 
 - [ ] P2-01 Production format adapter, semantic model and conformance fixtures.
+  - [x] Implementation: flat tight ordered/unordered semantic lists, round-trip regression cases and HTML/Typst generation (verification pending; nested and loose lists outstanding).
   - [x] Implementation: separate rich inline semantic parser for nested emphasis, strong, strike, code, links and breaks; regression tests (4c09cd8; verification pending).
   - [x] Implementation: rich inline Markdown serialisation with semantic equality guard and regression tests (a6dea6e; verification pending).
   - [ ] Editor/renderer parity, remaining block structures and production integration.

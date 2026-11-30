@@ -1,4 +1,4 @@
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -29,6 +29,11 @@ pub enum Block {
     Code {
         language: Option<String>,
         text: String,
+    },
+    Table {
+        alignments: Vec<String>,
+        headers: Vec<Block>,
+        rows: Vec<Vec<Block>>,
     },
 }
 
@@ -70,19 +75,21 @@ pub fn parse(title: &str, body: &str) -> Result<Document, String> {
     if parser.reference_definitions().iter().next().is_some() {
         return Err("Unsupported Markdown reference definitions".into());
     }
-    let (blocks, _) = parse_blocks(&mut parser.into_iter().peekable(), 0)?;
+    let (blocks, _) = parse_blocks(&mut parser.into_offset_iter().peekable(), body, 0, false)?;
     Ok(Document { title: title.into(), blocks })
 }
 
 fn parse_blocks<'a>(
-    events: &mut std::iter::Peekable<impl Iterator<Item = Event<'a>>>,
+    events: &mut std::iter::Peekable<pulldown_cmark::OffsetIter<'a>>,
+    body: &str,
     list_depth: usize,
+    in_cell: bool,
 ) -> Result<(Vec<Block>, Option<bool>), String> {
     let mut blocks = Vec::new();
     let mut checked = None;
-    let mut current: Option<(Option<u8>, Vec<TextRun>)> = None;
+    let mut current: Option<(Option<u8>, Vec<TextRun>)> = in_cell.then(|| (None, Vec::new()));
     let (mut bold, mut italic, mut strike) = (0, 0, 0);
-    while let Some(event) = events.next() {
+    while let Some((event, _)) = events.next() {
         if list_depth > 0
             && matches!(event, Event::Start(Tag::List(_)) | Event::End(TagEnd::Item))
         {
@@ -97,6 +104,39 @@ fn parse_blocks<'a>(
             current = Some((None, Vec::new()));
         }
         match event {
+            Event::End(TagEnd::TableCell) if in_cell => {
+                let (_, runs) = current.take().ok_or("Unexpected table cell end")?;
+                return Ok((vec![text_block(None, runs)], None));
+            }
+            Event::Start(Tag::Table(alignments)) if list_depth == 0 && current.is_none() => {
+                let width = alignments.len();
+                let alignments = alignments.into_iter().map(|value| match value {
+                    Alignment::None => "default",
+                    Alignment::Left => "left",
+                    Alignment::Center => "center",
+                    Alignment::Right => "right",
+                }.to_string()).collect();
+                if !matches!(events.next(), Some((Event::Start(Tag::TableHead), _))) {
+                    return Err("Missing table header".into());
+                }
+                let headers = parse_table_cells(events, body, TagEnd::TableHead, width)?;
+                let mut rows = Vec::new();
+                while matches!(events.peek(), Some((Event::Start(Tag::TableRow), _))) {
+                    let (_, range) = events.next().ok_or("Missing table row")?;
+                    let row = body[range].trim();
+                    // Pulldown pads short rows and drops excess cells.
+                    if row.contains('\\') || !row.starts_with('|') || !row.ends_with('|')
+                        || row.bytes().filter(|byte| *byte == b'|').count() != width + 1
+                    {
+                        return Err("Table rows need one cell per column and boundary pipes".into());
+                    }
+                    rows.push(parse_table_cells(events, body, TagEnd::TableRow, width)?);
+                }
+                if !matches!(events.next(), Some((Event::End(TagEnd::Table), _))) {
+                    return Err("Unexpected table content".into());
+                }
+                blocks.push(Block::Table { alignments, headers, rows });
+            }
             Event::TaskListMarker(value) if list_depth > 0 && checked.is_none() => {
                 checked = Some(value);
             }
@@ -107,12 +147,12 @@ fn parse_blocks<'a>(
                     return Err("Unsupported code fence info string".into());
                 }
                 let mut text = String::new();
-                while let Some(Event::Text(_)) = events.peek() {
-                    if let Some(Event::Text(part)) = events.next() {
+                while let Some((Event::Text(_), _)) = events.peek() {
+                    if let Some((Event::Text(part), _)) = events.next() {
                         text.push_str(&part);
                     }
                 }
-                if !matches!(events.next(), Some(Event::End(TagEnd::CodeBlock))) {
+                if !matches!(events.next(), Some((Event::End(TagEnd::CodeBlock), _))) {
                     return Err("Unexpected code block content".into());
                 }
                 if text.ends_with('\n') {
@@ -126,16 +166,16 @@ fn parse_blocks<'a>(
             Event::Start(Tag::List(start)) if list_depth < 32 && current.is_none() => {
                 let mut items = Vec::new();
                 let mut checks = Vec::new();
-                while matches!(events.peek(), Some(Event::Start(Tag::Item))) {
+                while matches!(events.peek(), Some((Event::Start(Tag::Item), _))) {
                     events.next();
-                    let (item, checked) = parse_blocks(events, list_depth + 1)?;
+                    let (item, checked) = parse_blocks(events, body, list_depth + 1, false)?;
                     if !matches!(item.first(), Some(Block::Paragraph { .. })) {
                         return Err("Unsupported empty or non-paragraph list item".into());
                     }
                     items.push(item);
                     checks.push(checked);
                 }
-                if !matches!(events.next(), Some(Event::End(TagEnd::List(_)))) {
+                if !matches!(events.next(), Some((Event::End(TagEnd::List(_)), _))) {
                     return Err("Unexpected list content".into());
                 }
                 if checks.iter().all(Option::is_none) {
@@ -177,6 +217,24 @@ fn parse_blocks<'a>(
     }
     if current.is_some() || list_depth > 0 { return Err("Unclosed block".into()); }
     Ok((blocks, checked))
+}
+
+fn parse_table_cells(
+    events: &mut std::iter::Peekable<pulldown_cmark::OffsetIter<'_>>,
+    body: &str,
+    end: TagEnd,
+    width: usize,
+) -> Result<Vec<Block>, String> {
+    let mut cells = Vec::new();
+    while matches!(events.peek(), Some((Event::Start(Tag::TableCell), _))) {
+        events.next();
+        let (cell, _) = parse_blocks(events, body, 0, true)?;
+        cells.extend(cell);
+    }
+    if cells.len() != width || !matches!(events.next(), Some((Event::End(actual), _)) if actual == end) {
+        return Err("Unexpected table row shape".into());
+    }
+    Ok(cells)
 }
 
 fn text_block(level: Option<u8>, mut runs: Vec<TextRun>) -> Block {
@@ -223,9 +281,20 @@ mod tests {
     }
     #[test]
     fn rejects_unsupported_markup() {
-        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D |", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
+        for source in ["<script>bad</script>", "![image](a.png)", "a  \nb", "| A | B |\n| --- | --- |\n| C | D | E |", "## Heading {#anchor}", "Text[^note]\n\n[^note]: Note"] {
             assert!(parse("Policy", source).is_err(), "{source}");
         }
+    }
+    #[test]
+    fn preserves_table_shape_alignment_and_cell_marks() {
+        let source = "| Role | Duty |\n| :--- | ---: |\n| Staff | **Review** |";
+        let formatted = serde_json::to_value(parse("Policy", source).unwrap()).unwrap();
+        let table = &formatted["blocks"][0];
+        assert_eq!(table["alignments"], serde_json::json!(["left", "right"]));
+        assert_eq!(table["headers"][0]["text"], "Role");
+        assert_eq!(table["rows"][0][1]["runs"][0]["text"], "Review");
+        assert_eq!(table["rows"][0][1]["runs"][0]["bold"], true);
+        assert!(parse("Policy", "| A | B |\n| --- | --- |\n| C |").is_err());
     }
     #[test]
     fn preserves_non_default_list_start() {

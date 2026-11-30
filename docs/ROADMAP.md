@@ -29,6 +29,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
   - [x] Verify fenced code blocks across the editor, native adapter and PDF.
   - [x] Preserve custom ordered-list starts and nested indentation across editor saves.
   - [x] Verify checked and unchecked task items across the editor, native adapter and PDF.
+  - [x] Render Markdown tables through the native adapter and reject rows that would lose data.
   - [ ] Detect or preserve unsupported semantics before production rendering.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 

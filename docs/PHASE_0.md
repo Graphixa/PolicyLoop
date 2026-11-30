@@ -207,3 +207,7 @@ The editor now serialises numbered lists from their stored start and indents nes
 ## P0-06 task-list increment
 
 A shared fixture verifies checked and unchecked items, including exact Markdown on editor re-serialisation. The task extensions were already in the locked dependency tree and are now declared as a direct dependency. Windows Typst output showed both states beside the correct labels. All 52 frontend tests, seven locked format tests and the frontend build passed.
+
+## P0-06 native Markdown table increment
+
+The native adapter reads table alignment and inline cell marks. It checks each data row against its original source range because pulldown-cmark pads short rows and drops excess cells in its event stream. Ragged rows return a diagnostic. The Windows Typst run rendered a Markdown table with right-aligned bold text and retained the three-page pagination fixture. All 53 frontend tests and eight locked format tests passed. The visual table gate remains closed pending editor support.

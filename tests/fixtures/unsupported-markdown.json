@@ -10,7 +10,7 @@
   { "name": "blockquote", "body": "> Quoted text." },
   { "name": "indented code", "body": "    code" },
   { "name": "code fence info attributes", "body": "```text linenos\ncode\n```" },
-  { "name": "table", "body": "| Role | Duty |\n| --- | --- |\n| Staff | Review |" },
+  { "name": "table row with excess cells", "body": "| Role | Duty |\n| --- | --- |\n| Staff | Review | Extra |" },
   { "name": "hard break", "body": "First  \nSecond" },
   { "name": "footnote", "body": "Text[^note]\n\n[^note]: Note" },
   { "name": "heading attribute", "body": "## Heading {#anchor}" },

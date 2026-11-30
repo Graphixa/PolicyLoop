@@ -73,6 +73,7 @@ jobs:
           grep -q 'status = draft' /tmp/example-text
           grep -Eq '\[x\][[:space:]]+Record the decision' /tmp/example-text
           grep -Eq '\[[[:space:]]+\][[:space:]]+Publish the outcome' /tmp/example-text
+          grep -Eq 'Staff[[:space:]]+Review' /tmp/example-text
           test "$(pdfinfo pagination.pdf | awk '/^Pages:/ {print $2}')" -gt 1
           pdftotext pagination.pdf pagination.txt
           grep -q 'Synthetic paragraph 100' pagination.txt

@@ -16,3 +16,7 @@
 policy_id = DEMO-001
   status = draft
 ```
+
+| Role | Duty |
+| :--- | ---: |
+| Staff | **Review** |

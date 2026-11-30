@@ -24,11 +24,14 @@
     } else if block.type == "code" {
       raw(block.text, block: true, lang: block.language)
     } else if block.type == "table" {
+      let cell(value) = if type(value) == dictionary { inline(value) } else { value }
+      let alignment = (default: left, left: left, center: center, right: right)
       table(
         columns: block.headers.len(),
         inset: 6pt,
-        table.header(..block.headers),
-        ..block.rows.flatten(),
+        align: block.at("alignments", default: ("default",)).map(value => alignment.at(value)),
+        table.header(..block.headers.map(cell)),
+        ..block.rows.flatten().map(cell),
       )
     } else if block.type == "list" {
       let checks = block.at("checks", default: ())

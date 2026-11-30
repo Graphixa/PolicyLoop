@@ -29,4 +29,7 @@ describe('source preservation', () => {
   it('keeps empty task items in source mode', () => {
     expect(visualEligibility('- [x]')).toBe(false);
   });
+  it('keeps well-formed tables in source mode until visual table editing is supported', () => {
+    expect(visualEligibility('| Role | Duty |\n| --- | --- |\n| Staff | Review |')).toBe(false);
+  });
 });

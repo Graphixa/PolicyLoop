@@ -229,3 +229,17 @@ mod serialisation_tests{
   assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
  }
 }
+
+#[cfg(test)]mod footnote_validation_tests{
+ use super::*;
+ #[test]fn rejects_unused_duplicate_and_nested_definitions(){
+  for body in ["Plain.\n\n[^a]: Unused.","Text[^a].\n\n[^a]: First.\n\n[^a]: Duplicate.","Text[^a].\n\n[^a]: Nested[^b].\n\n[^b]: Detail."]{
+   assert!(parse("Test",body).is_err(),"{body}");
+  }
+ }
+ #[test]fn repeated_references_round_trip(){
+  let doc=parse("Test","First[^a] and second[^a].\n\n[^a]: Detail.").unwrap();
+  assert_eq!(doc.footnotes.len(),1);
+  assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ }
+}

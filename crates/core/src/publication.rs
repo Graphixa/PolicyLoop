@@ -1327,3 +1327,55 @@ impl crate::locking::WriterGuard{
   Ok(changes)
  }
 }
+
+#[derive(Debug,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LifecycleReservation{previous:String,next:String,previous_manifest:PublicationManifest,next_manifest:PublicationManifest,allow_removal:bool}
+impl crate::locking::WriterGuard{
+ fn lifecycle_record(&self,id:&str)->io::Result<LifecycleReservation>{
+  use std::{fs,io::Read};
+  let prepared=self.prepared_publication(id)?;
+  let path=self.source.join("publications").join(format!("{id}.lifecycle.json"));
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>32*1024*1024{return Err(io::Error::other("Invalid lifecycle reservation"));}
+  let mut b=Vec::new();fs::File::open(path)?.take(32*1024*1024+1).read_to_end(&mut b)?;
+  let r:LifecycleReservation=serde_json::from_slice(&b).map_err(io::Error::other)?;
+  if r.next!=id||r.previous==id||r.next_manifest!=prepared.manifest||r.previous_manifest!=self.committed_publication(&r.previous)?.manifest{return Err(io::Error::other("Lifecycle reservation mismatch"));}
+  Ok(r)
+ }
+ pub fn reserve_lifecycle(&self,previous:&str,id:&str,allow_removal:bool,renderer:Option<&std::path::Path>)->io::Result<()>{
+  use std::{fs,io::Write};
+  let changes=self.preflight_publication_lifecycle(previous,id,renderer)?;
+  if !allow_removal&&changes.iter().any(|c|c.kind==ManifestChangeKind::Removed){return Err(io::Error::other("Removal requires explicit authorisation"));}
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing","replacement","lifecycle"]{match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){Err(e) if e.kind()==io::ErrorKind::NotFound=>(),Err(e)=>return Err(e),Ok(_)=>return Err(io::Error::other("Transaction already reserved or closed"))}}
+  let r=LifecycleReservation{previous:previous.into(),next:id.into(),previous_manifest:self.committed_publication(previous)?.manifest,next_manifest:self.prepared_publication(id)?.manifest,allow_removal};
+  let b=serde_json::to_vec(&r).map_err(io::Error::other)?;
+  if b.len()>32*1024*1024{return Err(io::Error::other("Lifecycle reservation too large"));}
+  let mut t=tempfile::NamedTempFile::new_in(&root)?;t.write_all(&b)?;t.as_file().sync_all()?;
+  t.persist_noclobber(root.join(format!("{id}.lifecycle.json"))).map_err(|e|e.error)?;Ok(())
+ }
+ pub fn inspect_lifecycle(&self,id:&str)->io::Result<Vec<(ManifestChange,String)>>{
+  use std::{fs,io::Read};use sha2::{Digest,Sha256};
+  let r=self.lifecycle_record(id)?;
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  let mut out=Vec::new();
+  for c in compare_publication_manifests(&r.previous_manifest,&r.next_manifest)?{
+   let p=roots.output.join(&c.output_name);
+   let state=match fs::symlink_metadata(&p){
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>"absent",Err(e)=>return Err(e),
+    Ok(m) if !m.is_file()||m.file_type().is_symlink()||m.len()>64*1024*1024=>"conflict",
+    Ok(_)=>{let mut b=Vec::new();fs::File::open(p)?.take(64*1024*1024+1).read_to_end(&mut b)?;let h:[u8;32]=Sha256::digest(&b).into();
+     if b.len()>64*1024*1024{"conflict"}else if c.previous_hash==Some(h)&&c.next_hash==Some(h){"unchanged"}else if c.previous_hash==Some(h){"previous"}else if c.next_hash==Some(h){"next"}else{"conflict"}}
+   };out.push((c,state.into()));
+  }Ok(out)
+ }
+ /// Cancel only a reservation whose original staff generation is intact.
+ /// Retain the immutable reservation and use the existing abort marker.
+ pub fn cancel_lifecycle(&self,id:&str)->io::Result<()>{
+  let states=self.inspect_lifecycle(id)?;
+  if states.iter().any(|(c,s)|if c.previous_hash.is_none(){s!="absent"}else{s!="previous"&&s!="unchanged"}){return Err(io::Error::other("Lifecycle staff state changed"));}
+  self.abort_publication(id)
+ }
+}

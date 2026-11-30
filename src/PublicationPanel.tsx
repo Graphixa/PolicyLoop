@@ -11,6 +11,7 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  const [plan,setPlan]=useState<Plan|null>(null);
  const [result,setResult]=useState('');
  const [artifact,setArtifact]=useState('');
+ const [allowRemoval,setAllowRemoval]=useState(false);
  const args={id,renderer:renderer.trim()||null};
  const action=(command:string,params:Record<string,unknown>,confirmation?:string)=>void run(async()=>{if(confirmation&&!window.confirm(confirmation))return;const response=await invoke(command,params);setResult(response==null?'Operation completed: '+command:JSON.stringify(response,null,2));});
  const loaded=plan?.transaction_id===id?plan:null;
@@ -46,7 +47,11 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <label>Previous committed transaction <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
  <button disabled={!previous||!id} onClick={()=>action('publication_rebuild',{...args,previous,theme})}>Prepare presentation rebuild</button>
  <button disabled={!previous||!id} onClick={()=>action('publication_manifest_changes',{previous,id})}>Preview manifest additions, removals and changes</button>
- <p>Manifest differences are read-only. Replacement still requires an identical artefact set; obsolete staff files are not deleted.</p>
+ <p>Lifecycle reservation and inspection are private. Execution is not yet available.</p>
+ <label><input type="checkbox" checked={allowRemoval} onChange={e=>setAllowRemoval(e.target.checked)}/> Authorise proposed obsolete artefact removal</label>
+ <button disabled={!previous||!id} onClick={()=>action('lifecycle_reserve',{...args,previous,allowRemoval},'Reserve this manifest pair privately?')}>Reserve changed-set lifecycle</button>
+ <button disabled={!id} onClick={()=>action('lifecycle_inspect',{id})}>Inspect lifecycle staff states</button>
+ <button disabled={!id} onClick={()=>action('lifecycle_cancel',{id},'Cancel unchanged lifecycle reservation?')}>Cancel lifecycle reservation</button>
  <button disabled={!previous||!id} onClick={()=>action('publication_replacement_check',{...args,previous})}>Check replacement</button>
  <button disabled={!previous||!id} onClick={()=>action('publication_replacement_reserve',{...args,previous},'Reserve replacement of the previous publication?')}>Reserve replacement</button>
  <button disabled={!id} onClick={()=>action('publication_replacement_inspect',{id})}>Inspect replacement progress</button>

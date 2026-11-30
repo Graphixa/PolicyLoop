@@ -12,12 +12,12 @@ impl WriterGuard{
  /// Render captured approved bytes, never the working document.
  pub fn preview_approved(&self,id:&str,number:u64,theme:&str)->io::Result<Preview>{
   let (candidate,_)=self.approved_snapshot(id,number)?;
-  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some(&candidate.dependencies))
+  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some((&candidate.source_path,&candidate.dependencies)))
  }
  fn render_snapshot(&self,source:&str,source_hash:[u8;32],theme:&str)->io::Result<Preview>{
   self.render_snapshot_with_pins(source,source_hash,theme,None)
  }
- fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,pins:Option<&[crate::dependencies::PinnedDependency]>)->io::Result<Preview>{
+ fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,pins:Option<(&str,&[crate::dependencies::PinnedDependency])>)->io::Result<Preview>{
   let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
   let mut lines=source.split_inclusive('\n');
   if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
@@ -25,7 +25,14 @@ impl WriterGuard{
   for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
   if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
   let body:String=lines.collect();
-  let body=match pins{Some(p)=>crate::dependencies::expand_pinned_components(&body,p)?,None=>body};
+  let (body,assets)=match pins{
+   Some((path,p)) if p.iter().any(|d|d.path.starts_with("assets/"))=>{
+    if p.iter().any(|d|d.path.starts_with("components/")){return Err(io::Error::other("Mixed component and image resolution requires rebasing"));}
+    crate::dependencies::resolve_pinned_images(path,&body,p)?
+   },
+   Some((_,p))=>(crate::dependencies::expand_pinned_components(&body,p)?,std::collections::BTreeMap::new()),
+   None=>(body,std::collections::BTreeMap::new())
+  };
   let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
   let tokens=resolve_theme(theme,&self.load_themes()?)?;
   let settings=Presentation{
@@ -34,7 +41,7 @@ impl WriterGuard{
    body_size:tokens.body_size.ok_or_else(||io::Error::other("Missing body size"))?,
    heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
   };
-  Ok(Preview{source_hash,html:policyloop_format::html::render_with_theme(&doc,&settings).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_theme(&doc,&settings).map_err(io::Error::other)?})
+  Ok(Preview{source_hash,html:policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?})
  }
 }
 #[cfg(test)]

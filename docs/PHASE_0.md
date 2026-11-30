@@ -150,4 +150,8 @@ For the renderer packaging review, start with the [Typst 0.13.1 licence and noti
 
 ## P0-02 editor paste regression
 
-Visual apply uses the same Markdown round-trip and syntax checks as the editor regression. ProseMirror plain-text paste survives serialisation, and rich paste that introduces bold formatting is rejected at apply. With Node 22.16.0 and npm 10.9.2, all 24 frontend tests and the build passed. Native window load, save and reopen still need acceptance testing. Full visual-format support remains open.
+Visual apply uses the same Markdown round-trip and syntax checks as the editor regression. ProseMirror plain-text paste survives serialisation, and rich paste that introduces bold formatting is rejected at apply. With Node 22.16.0 and npm 10.9.2, all 24 frontend tests and the build passed. [CI 46332893316](https://github.com/Graphixa/PolicyLoop/actions/runs/46332893316) passed at `2250d7d`.
+
+On Windows, `cargo build --locked --manifest-path src-tauri/Cargo.toml` built the spike. In WebView2, a synthetic managed policy loaded, accepted a visual paragraph edit, accepted a bold Markdown edit in source mode, saved and reopened. The on-disk Markdown contained both edits and retained the custom YAML field. The separate output directory stayed empty. Visual entry was blocked on the reopened source because bold remains outside the visual profile. External-edit conflict handling still needs a native-window check.
+
+The first Vite run stopped with Windows `EBUSY` while watching a Cargo-generated executable. Excluding Cargo targets and generated Tauri files from Vite's watcher kept the loopback server available during the smoke test.

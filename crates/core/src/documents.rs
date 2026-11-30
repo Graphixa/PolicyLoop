@@ -344,3 +344,39 @@ impl WriterGuard{
   self.move_unlinked_document(&record.from,&record.to,record.hash)
  }
 }
+
+#[cfg(test)]
+mod save_fault_tests {
+ use super::*;
+ #[test]
+ fn failures_before_replace_preserve_original_and_private_recovery(){
+  for point in [SavePoint::RecoveryWritten,SavePoint::StagedSynced,SavePoint::BeforeReplace] {
+   let temp=tempfile::tempdir().unwrap();
+   let source=temp.path().join("private");let output=temp.path().join("staff");
+   fs::create_dir(&source).unwrap();fs::create_dir(&output).unwrap();
+   let workspace=crate::workspace::Workspace::initialise(&source,&output,"Synthetic").unwrap();
+   let guard=WriterGuard::acquire(&workspace).unwrap();
+   let path=Path::new("policy.md");let original=guard.create_document(path,"Original").unwrap();
+   let result=guard.replace_document_with_hook(path,original.hash,"Replacement",|p|{
+    if p==point{Err(io::Error::other("Injected write failure"))}else{Ok(())}
+   });
+   assert!(result.is_err(),"{point:?}");
+   assert_eq!(guard.read_document(path).unwrap().hash,original.hash);
+   assert_eq!(guard.inspect_recovery().unwrap().len(),1);
+   assert_eq!(fs::read_dir(&output).unwrap().count(),0);
+  }
+ }
+ #[test]
+ fn external_edit_after_staging_is_not_overwritten(){
+  let temp=tempfile::tempdir().unwrap();let source=temp.path().join("private");let output=temp.path().join("staff");
+  fs::create_dir(&source).unwrap();fs::create_dir(&output).unwrap();
+  let workspace=crate::workspace::Workspace::initialise(&source,&output,"Synthetic").unwrap();
+  let guard=WriterGuard::acquire(&workspace).unwrap();let path=Path::new("policy.md");
+  let original=guard.create_document(path,"Original").unwrap();
+  let result=guard.replace_document_with_hook(path,original.hash,"Replacement",|p|{
+   if p==SavePoint::BeforeReplace{fs::write(source.join("content/policy.md"),"External")?;}Ok(())
+  });
+  assert_eq!(result.unwrap_err().kind(),io::ErrorKind::WouldBlock);
+  assert_eq!(guard.read_document(path).unwrap().text,"External");
+ }
+}

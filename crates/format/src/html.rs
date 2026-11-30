@@ -48,8 +48,16 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  let title=escape(&doc.title);
  let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
  let mut active_group=None;
+ let mut containers:Vec<crate::rich::Container>=Vec::new();
  let mut refs=std::collections::BTreeMap::new();
  for block in &doc.blocks{
+  let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
+  if common!=containers.len()||common!=block.containers.len(){
+   if active_group.is_some(){out.push_str("</aside>");active_group=None;}
+   for _ in common..containers.len(){out.push_str("</section>");}
+   for container in &block.containers[common..]{out.push_str(&format!("<section class=\"semantic-container\" aria-label=\"{}\"><strong>{}</strong>",container.kind.name(),container.kind.name()));}
+   containers=block.containers.clone();
+  }
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("</aside>");}
    if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" style=\"border-left: 3px solid {}; padding: 0.75em; margin: 1em 0;\" aria-label=\"{}\"><strong>{}</strong>",theme.alert_accent(kind),kind.label(),kind.label()));}
@@ -60,6 +68,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
  if active_group.is_some(){out.push_str("</aside>");}
+ for _ in &containers{out.push_str("</section>");}
  if !doc.footnotes.is_empty(){
   out.push_str("<section aria-label=\"Footnotes\"><h2>Footnotes</h2>");
   for note in &doc.footnotes{

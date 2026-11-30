@@ -297,9 +297,12 @@ impl WriterGuard{
     let pin=pins.iter().find(|p|p.path==path).ok_or_else(||io::Error::other("Missing pinned image"))?;
     policyloop_format::raster::mime(&pin.bytes).map_err(io::Error::other)?;
     let key=format!("asset-{:x}",Sha256::digest(&pin.bytes));
-    let raw=&body[range.clone()];let marker=format!("]({url})");
-    if !raw.starts_with("![")||!raw.ends_with(&marker){return Err(io::Error::other("Unsupported image syntax"));}
-    let start=range.end-marker.len()+2;edits.push((start,start+url.len(),key.clone()));
+    let raw=&body[range.clone()];
+    // Replace only the literal destination, never the adjacent attribute suffix.
+    let marker=format!("]({url})");let angled=format!("](<{url}>)");
+    let (suffix,skip)=if raw.ends_with(&marker){(&marker,2)}else if raw.ends_with(&angled){(&angled,3)}else{return Err(io::Error::other("Unsupported image syntax"));};
+    if !raw.starts_with("!["){return Err(io::Error::other("Unsupported image syntax"));}
+    let start=range.end-suffix.len()+skip;edits.push((start,start+url.len(),key.clone()));
     assets.entry(key).or_insert_with(||pin.bytes.clone());
    }
   }
@@ -345,5 +348,18 @@ mod combined_render_tests{
   let pins=vec![pin("components/nested/a.md",b"![diagram](../../assets/a.png)"),pin("assets/a.png",b"\x89PNG\r\n\x1a\nsynthetic")];
   let (body,assets)=expand_pinned_render_source("content/a.md","{{include:components/nested/a.md}}",&pins).unwrap();
   assert!(body.contains("![diagram](asset-"));assert_eq!(assets.len(),1);
+ }
+}
+
+#[cfg(test)]mod pinned_attribute_tests{
+ use super::*;
+ #[test]fn preserves_suffix_in_document_and_component(){
+  fn pin(path:&str,bytes:&[u8])->PinnedDependency{PinnedDependency{path:path.into(),hash:Sha256::digest(bytes).into(),bytes:bytes.to_vec()}}
+  let suffix="{width=50% align=centre caption=Stage%201}";
+  let component=format!("![Alt](../assets/a.png){suffix}");
+  let pins=vec![pin("components/a.md",component.as_bytes()),pin("assets/a.png",b"\x89PNG\r\n\x1a\nsynthetic")];
+  let body=format!("![Alt](<../assets/a.png>){suffix}\n\n{{{{include:components/a.md}}}}");
+  let (expanded,assets)=expand_pinned_render_source("content/a.md",&body,&pins).unwrap();
+  assert_eq!(expanded.matches(suffix).count(),2);assert_eq!(assets.len(),1);
  }
 }

@@ -21,3 +21,13 @@ One shared component validator now rejects Windows device names (including numbe
 Schema 1 is the first supported workspace format, so reopening it requires no conversion. There is no supported schema 0 to migrate. Versions 0, 2 and u32::MAX fail without modifying the manifest, draft, published bytes or journal. An incomplete initialisation marker also blocks opening and remains available for recovery inspection. The added regression and all 23 Windows core tests passed, along with strict Clippy. Any future schema change must supply a version-specific, backup-preserving migration before that version is enabled. Broader filesystem acceptance remains open.
 
 The same portable component check now also protects collection identifiers and dependency paths. The collection creation regression rejects `AUX`, and all 23 Windows core tests and strict Clippy still pass. Foundation CI 46341442632 and 46341448250 passed on Linux and Windows.
+
+P1-01 closes with successful CI 46341626006 at 9bb9027, covering Linux frontend/format and Windows desktop checks with the central typed command contract.
+
+## P1-03 guarded recovery resolution
+
+Recovery records can now be previewed and explicitly restored through typed desktop commands. Restoration verifies both the previewed record hash and the current draft hash, validates collection metadata and stable identity, and uses the existing managed write path to retain the overwritten draft in a new recovery record. Missing current documents cannot be overwritten. Original records and published outputs remain unchanged.
+
+Journal creation now stages `.tmp` files and exposes `.yaml` only after the complete record has been synced. Inspection ignores incomplete temporary records and reports corrupt records individually instead of hiding healthy recovery records. The native regression models restart after replacement and interruption before replacement, stale external changes, changed record bytes and retained history. The mounted React regression exercises preview, native conflict rejection without editor replacement, and successful restoration.
+
+All 24 Windows core tests, 66 frontend tests, frontend lint/build, and strict core/desktop Clippy passed. This models interrupted states; actual process-kill, disk-full and Windows WebView recovery acceptance remain open, so P1-03 is not yet complete.

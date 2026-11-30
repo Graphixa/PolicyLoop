@@ -306,6 +306,37 @@ fn document_register(state: tauri::State<'_, Session>) -> Result<String, String>
         .map_err(|e| e.to_string())?;
     Ok(policyloop_core::register::csv(&entries))
 }
+#[tauri::command]
+fn read_recovery(
+    record: String,
+    state: tauri::State<'_, Session>,
+) -> Result<policyloop_core::recovery::RecoveryPreview, String> {
+    state
+        .0
+        .lock()
+        .map_err(|_| "Session unavailable".to_string())?
+        .as_ref()
+        .ok_or("No open workspace".to_string())?
+        .read_recovery(&record)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn restore_recovery(
+    record: String,
+    expected_record: [u8; 32],
+    expected: [u8; 32],
+    state: tauri::State<'_, Session>,
+) -> Result<Snapshot, String> {
+    state
+        .0
+        .lock()
+        .map_err(|_| "Session unavailable".to_string())?
+        .as_ref()
+        .ok_or("No open workspace".to_string())?
+        .restore_recovery(&record, expected_record, expected)
+        .map(Snapshot::from)
+        .map_err(|e| e.to_string())
+}
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
@@ -320,6 +351,8 @@ fn main() {
             list_collections,
             create_collection,
             inspect_recovery,
+            read_recovery,
+            restore_recovery,
             checkpoint_document,
             list_revisions,
             restore_checkpoint,

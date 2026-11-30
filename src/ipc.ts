@@ -9,6 +9,7 @@ type ReviewRequest = { schema_version: number; id: string; number: number; hash:
 type ReturnDecision = { schema_version: number; id: string; number: number; hash: number[]; reason: string };
 export type Change = { line: number; before: string | null; after: string | null };
 export type RecoveryReport = { record: string; path: string; status: string };
+export type RecoveryPreview = { path: string; original: string; record_hash: number[]; current_hash: number[] | null };
 
 // Mirrors src-tauri/src/main.rs. Rust validates every argument at the boundary.
 type Commands = {
@@ -22,6 +23,8 @@ type Commands = {
   list_collections: [undefined, CollectionEntry[]];
   create_collection: [{id: string; schema: Collection}, void];
   inspect_recovery: [undefined, RecoveryReport[]];
+  read_recovery: [{record: string}, RecoveryPreview];
+  restore_recovery: [{record: string; expectedRecord: number[]; expected: number[]}, Snapshot];
   checkpoint_document: [{path: string; expected: number[]; summary: string}, Revision];
   list_revisions: [{id: string}, Revision[]];
   restore_checkpoint: [{path: string; expected: number[]; number: number}, Snapshot];

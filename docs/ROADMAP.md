@@ -41,10 +41,10 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 
 ## Phase 1 — foundation (0.1)
 
-- [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
+- [x] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
   - [x] Enforce Rust formatting, warning-free Clippy and strict frontend type/unused-code checks in CI.
   - [x] Centralise all 19 IPC command argument/result contracts and compile-check every UI caller, including negative type regressions.
-  - [ ] Verify new CI gates on Linux and Windows.
+  - [x] Verify new CI gates on Linux and Windows (CI 46341626006).
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [x] Reject nonportable Windows device names and invalid filename characters on document paths; verify case-aliased root overlap on Windows.
@@ -53,6 +53,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
+  - [x] Preview and explicitly restore recovery records with draft/record hash guards, retained history and simulated interrupted-write regression.
   - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).

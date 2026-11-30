@@ -65,6 +65,13 @@ impl WriterGuard{
  /// The explicitly configured executable must be trusted.
  pub fn compile_approved_pdf(&self,id:&str,number:u64,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
   let preview=self.preview_approved(id,number,theme)?;
+  compile_preview_pdf(&preview,executable)
+ }
+ pub fn compile_draft_pdf(&self,path:&Path,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
+  let preview=self.preview_document(path,theme)?;compile_preview_pdf(&preview,executable)
+ }
+}
+fn compile_preview_pdf(preview:&Preview,executable:&Path)->io::Result<Vec<u8>>{
   let temp=tempfile::tempdir()?;
   let dir=std::fs::canonicalize(temp.path())?;
   std::fs::write(dir.join("document.typ"),preview.typst.as_bytes())?;
@@ -73,5 +80,4 @@ impl WriterGuard{
   let bytes=crate::converter::run(executable,&dir,&args,&output,64*1024*1024)?;
   if !bytes.starts_with(b"%PDF-"){return Err(io::Error::other("Invalid PDF output"));}
   Ok(bytes)
- }
 }

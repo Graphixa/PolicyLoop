@@ -25,7 +25,8 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     if !title.is_empty()||destination.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')||!(destination.starts_with("https://")||destination.starts_with("http://")||destination.starts_with("mailto:")){return Err("Unsupported PDF link metadata or destination".into());}
     format!("#link({})[{}]",literal(destination),nodes(children,depth+1,assets,notes,seen)?)
    },
-   Inline::Image{destination,title,children,width_percent,alignment}=>{
+   Inline::Image{destination,title,children,width_percent,alignment,caption}=>{
+    if caption.as_ref().is_some_and(|c|c.trim().is_empty()||c.len()>1024||c.chars().any(char::is_control)){return Err("Invalid image caption".into());}
     if width_percent.is_some_and(|w|!(1..=100).contains(&w)){return Err("Invalid image width".into());}
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
     crate::raster::dimensions(bytes)?;
@@ -35,6 +36,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
     let sizing=width_percent.map(|w|format!(", width: {w}%")).unwrap_or_default();
     let image=format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt));
+    let image=if let Some(c)=caption{format!("#figure([{image}], caption: text({}))",literal(c))}else{image};
     if let Some(a)=alignment{let pos=match a{crate::rich::ImageAlignment::Left=>"left",crate::rich::ImageAlignment::Centre=>"center",crate::rich::ImageAlignment::Right=>"right"};format!("#align({pos})[{image}]")}else{image}
    },
   };

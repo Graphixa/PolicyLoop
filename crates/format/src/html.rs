@@ -46,13 +46,18 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let title=escape(&doc.title);
  let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
+ let mut active_group=None;
  for block in &doc.blocks{
+  if active_group!=block.alert_group{
+   if active_group.is_some(){out.push_str("</aside>");}
+   if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" aria-label=\"{}\"><strong>{}</strong>",kind.label(),kind.label()));}
+   active_group=block.alert_group;
+  }
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
-  if let Some(kind)=block.alert{out.push_str(&format!("<aside class=\"alert\" aria-label=\"{}\"><strong>{}</strong>",kind.label(),kind.label()));}
   out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0,assets)?;out.push_str(&format!("</{tag}>"));
-  if block.alert.is_some(){out.push_str("</aside>");}
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
+ if active_group.is_some(){out.push_str("</aside>");}
  out.push_str("</main></body></html>");Ok(out)
 }
 #[cfg(test)]

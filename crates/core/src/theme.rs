@@ -114,3 +114,25 @@ mod persistence_tests{
 }
 
 #[cfg(test)]mod alert_inheritance_tests{use super::*;#[test]fn merges_alert_overrides(){let mut themes=BTreeMap::new();themes.insert("base".into(),Theme::parse("schema_version: 1\ntokens:\n  brand: Example\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n  alert_accents:\n    note: '#112233'\n    warning: '#445566'").unwrap());themes.insert("child".into(),Theme::parse("schema_version: 1\nextends: base\ntokens:\n  alert_accents:\n    warning: '#778899'").unwrap());let t=resolve_theme("child",&themes).unwrap();assert_eq!(t.alert_accents["note"],"#112233");assert_eq!(t.alert_accents["warning"],"#778899");}}
+
+impl crate::locking::WriterGuard{
+ pub fn theme_digest(&self,id:&str)->io::Result<[u8;32]>{
+  use sha2::{Sha256,Digest};use std::io::Read;
+  if !theme_id(id){return Err(io::Error::other("Invalid theme ID"));}
+  let path=self.theme_directory()?.join(format!("{id}.yaml"));let meta=std::fs::symlink_metadata(&path)?;
+  if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>65536{return Err(io::Error::other("Invalid theme file"));}
+  let mut bytes=Vec::new();std::fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+  Theme::parse(std::str::from_utf8(&bytes).map_err(io::Error::other)?)?;
+  Ok(Sha256::digest(bytes).into())
+ }
+ pub fn replace_theme(&self,id:&str,expected:[u8;32],theme:Theme)->io::Result<()>{
+  use std::io::Write;
+  if self.theme_digest(id)?!=expected{return Err(io::Error::other("Theme changed"));}
+  let yaml=serde_yaml::to_string(&theme).map_err(io::Error::other)?;Theme::parse(&yaml)?;
+  let mut themes=self.load_themes()?;themes.insert(id.into(),theme);
+  for key in themes.keys(){resolve_theme(key,&themes)?;}
+  let dir=self.theme_directory()?;let mut temp=tempfile::NamedTempFile::new_in(&dir)?;temp.write_all(yaml.as_bytes())?;temp.as_file().sync_all()?;
+  if self.theme_digest(id)?!=expected{return Err(io::Error::other("Theme changed"));}
+  temp.persist(dir.join(format!("{id}.yaml"))).map_err(|e|e.error)?;Ok(())
+ }
+}

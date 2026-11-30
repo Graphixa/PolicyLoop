@@ -18,6 +18,34 @@ pub struct DocumentSnapshot {
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
+fn validate_component(name: &str) -> io::Result<()> {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
+    if device
+        || name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, ':' | '\\' | '<' | '>' | '"' | '|' | '?' | '*'))
+    {
+        return Err(invalid("Ambiguous or reserved path component"));
+    }
+    Ok(())
+}
 fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
     if relative.extension().and_then(|s| s.to_str()) != Some("md") {
         return Err(invalid("Expected a Markdown document"));
@@ -34,9 +62,7 @@ fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
         };
         // Reject Windows alternate streams and ambiguous names on every platform.
         let name = name.to_str().ok_or_else(|| invalid("Non-UTF-8 path"))?;
-        if name.contains(':') || name.contains('\\') || name.ends_with('.') || name.ends_with(' ') {
-            return Err(invalid("Ambiguous path component"));
-        }
+        validate_component(name)?;
         path.push(name);
         let meta = fs::symlink_metadata(&path)?;
         if meta.file_type().is_symlink()
@@ -171,13 +197,7 @@ impl WriterGuard {
                 return Err(invalid("Invalid relative path"));
             };
             let name = name.to_str().ok_or_else(|| invalid("Non-UTF-8 path"))?;
-            if name.contains(':')
-                || name.contains('\\')
-                || name.ends_with('.')
-                || name.ends_with(' ')
-            {
-                return Err(invalid("Ambiguous path component"));
-            }
+            validate_component(name)?;
             path.push(name);
             if parts.peek().is_some() {
                 let meta = fs::symlink_metadata(&path)?;
@@ -224,6 +244,14 @@ mod creation_tests {
             "missing/policy.md",
             "policy.pdf",
             "file:stream.md",
+            "CON.md",
+            "aux.md",
+            "COM1.md",
+            "Lpt9.md",
+            "LPT¹.md",
+            "con .md",
+            "file?.md",
+            "new\nname.md",
         ] {
             assert!(
                 guard.create_document(Path::new(path), "Rejected").is_err(),

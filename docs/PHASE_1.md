@@ -11,3 +11,7 @@ Windows verification passed 21 core tests, eleven format tests, frontend lint an
 All 19 existing Tauri commands now have central TypeScript argument/result contracts in `src/ipc.ts`. Both workspace and collection panels use inferred results instead of caller-selected generic return types. The wrapper passes directly to Tauri without changing payloads or swallowing native errors. Compile-only negative checks reject unknown commands, missing save hashes, invalid revision-number types and incorrect result assignments. No dependency or runtime protocol change was needed.
 
 Frontend lint, all 65 frontend tests and the production build passed. Native command implementations and their earlier Windows runtime evidence remain unchanged. Cross-platform CI for the new foundation gates remains outstanding.
+
+## P1-02 portable document paths
+
+One shared component validator now rejects Windows device names (including numbered and superscript COM/LPT forms), alternate streams, wildcard/control characters and trailing dots/spaces for both document reads and creates. This prevents Linux-created workspace names from becoming special devices or ambiguous paths on Windows. The creation regression covers eight additional invalid forms. A Windows-only regression verifies that differently cased aliases of equal or nested roots are rejected by the existing canonicalisation. All 22 Windows core tests and strict Clippy passed. Migration and broader path/race acceptance remain open.

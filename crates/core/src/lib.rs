@@ -64,6 +64,18 @@ mod tests {
         std::os::unix::fs::symlink(&source, &alias).unwrap();
         assert!(WorkspaceRoots::open(&source, &alias).is_err());
     }
+    #[cfg(windows)]
+    #[test]
+    fn rejects_case_aliases_and_nested_roots() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("Private");
+        let nested = source.join("Staff");
+        fs::create_dir_all(&nested).unwrap();
+        let alias = PathBuf::from(source.to_string_lossy().to_uppercase());
+        assert!(WorkspaceRoots::open(&source, &alias).is_err());
+        assert!(WorkspaceRoots::open(&alias, &nested).is_err());
+        assert!(WorkspaceRoots::open(&nested, &alias).is_err());
+    }
 }
 
 pub mod workspace;

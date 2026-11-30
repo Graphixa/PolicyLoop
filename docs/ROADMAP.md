@@ -34,6 +34,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
+  - [x] Implementation: Apply conservative reference guard to same-directory moves through move API. (verification pending).
   - [x] Implementation: Conservative cross-directory movement for unlinked libraries, no-clobber creation, stale-hash checks and desktop control; reference migration remains outstanding. (verification pending).
   - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
   - [ ] Cross-directory move with reference preservation, rename interruption recovery and accessibility acceptance.
@@ -238,8 +239,11 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
 - [ ] P6-03 Crash recovery, disk-full, read-only output, sync-conflict simulations.
+  - [x] Implementation: Regression cases for destination collision and oversized replacement preserving original bytes. (verification pending).
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
+  - [x] Implementation: 250-document synthetic scan/lookup measurement harness, keyboard skip navigation, visible focus and reduced-motion styling. (verification pending).
 - [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
+  - [x] Implementation: Quality guide instructions for synthetic performance, resilience and accessibility acceptance. (verification pending).
   - [x] Implementation: Release readiness and troubleshooting guide (docs/RELEASE_READINESS.md). (verification pending).
   - [x] Implementation: Preliminary desktop workflow documentation (docs/DESKTOP_WORKFLOW.md). (verification pending).
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).

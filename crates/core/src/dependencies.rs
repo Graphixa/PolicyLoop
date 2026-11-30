@@ -129,3 +129,42 @@ mod asset_discovery_tests{
   assert!(g.discover_assets("content/a.md","`![a](missing.png)`").unwrap().is_empty());
  }
 }
+
+impl WriterGuard {
+ /// Collect experimental component and image closure from the same pinned component bytes.
+ /// This is not an approval validator: other unsupported syntax still requires validation.
+ pub fn discover_dependency_snapshot(&self,source_path:&str,body:&str)->io::Result<Vec<PinnedDependency>>{
+  let mut pins=self.discover_components(body)?;
+  let mut images=self.discover_assets(source_path,body)?;
+  for component in &pins{
+   let text=std::str::from_utf8(&component.bytes).map_err(io::Error::other)?;
+   for asset in self.discover_assets(&component.path,text)?{
+    if let Some(existing)=images.iter().find(|p|p.path.eq_ignore_ascii_case(&asset.path)){
+     if existing.path!=asset.path||existing.hash!=asset.hash{return Err(io::Error::other("Asset changed or ambiguous case"));}
+    }else{images.push(asset);}
+    if images.len()+pins.len()>128{return Err(io::Error::other("Dependency count limit"));}
+   }
+  }
+  pins.extend(images);
+  if pins.len()>128||pins.iter().map(|p|p.bytes.len()).sum::<usize>()>16*1024*1024{return Err(io::Error::other("Dependency snapshot limit"));}
+  pins.sort_by(|a,b|a.path.cmp(&b.path));
+  Ok(pins)
+ }
+}
+#[cfg(test)]
+mod closure_tests{
+ use super::*;
+ #[test]
+ fn includes_images_from_nested_components(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  fs::write(s.join("assets/a.png"),b"synthetic").unwrap();
+  fs::write(s.join("components/a.md"),"{{include:components/b.md}}").unwrap();
+  fs::write(s.join("components/b.md"),"![a](../assets/a.png)").unwrap();
+  let pins=g.discover_dependency_snapshot("content/a.md","{{include:components/a.md}}").unwrap();
+  assert_eq!(pins.iter().map(|p|p.path.as_str()).collect::<Vec<_>>(),vec!["assets/a.png","components/a.md","components/b.md"]);
+  fs::write(s.join("assets/a.png"),b"changed").unwrap();
+  assert_eq!(pins[0].bytes,b"synthetic");
+ }
+}

@@ -19,10 +19,12 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 - [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
+  - [x] Implementation: recheck private root after exclusive initialisation reservation (b4be99d; verification pending).
   - [ ] Migration and full path safety acceptance.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
+  - [x] Implementation: explicit hash-guarded recovery restoration and regression tests (6f7d9f8; verification pending).
   - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
@@ -60,11 +62,13 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Side-by-side comparison compiles (CI 46269777561).
   - [x] Bounded positional line comparison (CI 46271102375).
   - [x] Desktop changed-line view compiles (CI 46272911918).
-  - [ ] Runtime comparison acceptance, aligned diff, supersede and withdrawal.
+  - [x] Implementation: bounded locally aligned comparison (9dd8dd7; verification pending).
+  - [ ] Runtime comparison acceptance, supersede and withdrawal.
 - [ ] P3-04 Review dashboard and CSV register (US-12).
   - [x] Private basic CSV register and IPC (CI 46271102375).
   - [x] Desktop register preview/download compiles (CI 46272911918).
-  - [ ] Runtime WebView download acceptance, review dates and dashboard.
+  - [x] Implementation: working-document review-date dashboard and IPC (24145de; verification pending).
+  - [ ] Runtime WebView download acceptance and approved-revision review dates.
 Gate: draft never replaces published revision; approved snapshot remains unchanged.
 
 ## Phase 4 — publishing and design (0.5)

@@ -125,7 +125,11 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 ## Phase 5 — automation and migration (0.8)
 
 - [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
+  - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).
+  - [ ] Build, publish, backup, restore and CLI acceptance.
 - [ ] P5-02 Declarative triggers/actions, dry run, idempotency, logs and bounded retries (US-13).
+  - [x] Implementation: bounded declarative trigger/action schema and pure dry-run planner with regression tests (verification pending).
+  - [ ] Configuration persistence, execution, idempotency, logs and retry enforcement.
 - [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
 - [ ] P5-04 Optional Pandoc DOCX import, asset extraction and conversion review (US-14).
 - [ ] P5-05 Portable export and backup/restore verification (US-15/17).

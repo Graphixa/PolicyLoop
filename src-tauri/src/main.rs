@@ -357,7 +357,7 @@ fn convert_docx_review(bytes:Vec<u8>,executable:String,state:tauri::State<'_,Ses
  let mut session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
  let active=session.as_mut().ok_or("No open workspace".to_string())?;
  active.conversion=None;
- let review=active.guard.convert_docx(&bytes,Path::new(&executable)).map_err(|e|e.to_string())?;
+ let review=policyloop_core::import::convert_docx(&bytes,Path::new(&executable)).map_err(|e|e.to_string())?;
  let digest=policyloop_core::import::conversion_digest(&review).map_err(|e|e.to_string())?;
  let preview=ConversionPreview{digest,markdown:review.markdown.clone(),warnings:review.warnings.clone(),assets:review.assets.iter().map(|a|a.path.clone()).collect()};
  active.conversion=Some(review);Ok(preview)

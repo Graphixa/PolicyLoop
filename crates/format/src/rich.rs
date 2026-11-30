@@ -80,7 +80,10 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
     if body.lines().any(|l|l.trim_start().starts_with(":::")||l.trim_start().starts_with("{{include:")) {
         return Err("Unsupported directive".into());
     }
-    let parser=Parser::new_ext(body,Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES|Options::ENABLE_GFM);
+    let mut options=Options::ENABLE_TABLES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH|Options::ENABLE_TASKLISTS|Options::ENABLE_HEADING_ATTRIBUTES|Options::ENABLE_GFM;
+    // Directive chunks may reference definitions in other chunks. The final document validates the complete reference set.
+    if !validate_references { options.insert(Options::ENABLE_OLD_FOOTNOTES); }
+    let parser=Parser::new_ext(body,options);
     if parser.reference_definitions().iter().next().is_some(){return Err("Unsupported reference definitions".into());}
     let mut blocks=Vec::new();
     let mut footnotes:Vec<Footnote>=Vec::new();let mut definition:Option<Footnote>=None;
@@ -92,8 +95,10 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
     let mut group=0u32;let mut alert_paragraphs=0usize;
     let mut stack:Vec<(Kind,Vec<Inline>)>=Vec::new();
     fn append(current:&mut Option<RichBlock>,stack:&mut [(Kind,Vec<Inline>)],node:Inline)->Result<(),String>{
-        if let Some((_,children))=stack.last_mut(){children.push(node);}
-        else {current.as_mut().ok_or("Inline outside block")?.children.push(node);}
+        let children=if let Some((_,children))=stack.last_mut(){children}else{&mut current.as_mut().ok_or("Inline outside block")?.children};
+        // Parser text event boundaries depend on escaping; they are not semantic boundaries.
+        if let Inline::Text{text}= &node { if let Some(Inline::Text{text:previous})=children.last_mut(){previous.push_str(text);return Ok(());} }
+        children.push(node);
         Ok(())
     }
     let mut events=parser.into_offset_iter().peekable();

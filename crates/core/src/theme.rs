@@ -7,6 +7,7 @@ pub struct ThemeTokens{
  pub brand:Option<String>,pub accent:Option<String>,pub body_size:Option<u16>,pub heading_size:Option<u16>,
  #[serde(default,skip_serializing_if="BTreeMap::is_empty")] pub alert_accents:BTreeMap<String,String>,
  #[serde(default,skip_serializing_if="BTreeMap::is_empty")] pub container_accents:BTreeMap<String,String>,
+ #[serde(default,skip_serializing_if="BTreeMap::is_empty")] pub boxes:BTreeMap<String,policyloop_format::presentation::BoxStyle>,
 }
 #[derive(Debug,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +29,7 @@ impl Theme{
   }
   for (key,value) in &t.alert_accents{if !matches!(key.as_str(),"note"|"tip"|"important"|"warning"|"caution")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err(io::Error::other("Invalid alert accent"));}}
   for (key,value) in &t.container_accents{if !matches!(key.as_str(),"example"|"definition")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err(io::Error::other("Invalid container accent"));}}
+  policyloop_format::presentation::validate_boxes(&t.boxes).map_err(io::Error::other)?;
   Ok(())
  }
 }
@@ -44,6 +46,7 @@ pub fn resolve_theme(name:&str,themes:&BTreeMap<String,Theme>)->io::Result<Theme
   if t.tokens.heading_size.is_some(){out.heading_size=t.tokens.heading_size;}
   out.alert_accents.extend(t.tokens.alert_accents.clone());
   out.container_accents.extend(t.tokens.container_accents.clone());
+  for (key,style) in &t.tokens.boxes{let entry=out.boxes.entry(key.clone()).or_default();if style.background.is_some(){entry.background=style.background.clone();}if style.border_pt.is_some(){entry.border_pt=style.border_pt;}if style.padding_pt.is_some(){entry.padding_pt=style.padding_pt;}}
   Ok(out)
  }
  let out=visit(name,themes,&mut Vec::new())?;

@@ -45,3 +45,27 @@ impl WriterGuard{
   Ok(candidate)
  }
 }
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]
+ fn captures_reviewed_bytes_without_publication(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  let path=Path::new("a.md");let source="---\nid: A\ntitle: A\ncollection: policies\n---\nOriginal";
+  let saved=g.create_managed_document(path,source).unwrap();
+  g.checkpoint(path,saved.hash,"Initial").unwrap();
+  assert!(g.capture_approval_candidate(path,1,saved.hash,"Approver").is_err());
+  g.request_review("A",1,"Reviewer").unwrap();
+  assert!(g.capture_approval_candidate(path,1,[0;32],"Approver").is_err());
+  assert!(g.capture_approval_candidate(path,1,saved.hash,"").is_err());
+  g.capture_approval_candidate(path,1,saved.hash,"Approver").unwrap();
+  assert!(g.capture_approval_candidate(path,1,saved.hash,"Approver").is_err());
+  g.replace_managed_document(path,saved.hash,&source.replace("Original","Changed")).unwrap();
+  assert_eq!(g.approval_candidate("A",1).unwrap().source,source);
+  assert_eq!(fs::read_dir(o).unwrap().count(),0);
+ }
+}

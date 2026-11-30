@@ -2,13 +2,15 @@
 #[derive(Debug,Clone)]
 pub struct Presentation{
  pub brand:String,pub accent:String,pub body_size:u16,pub heading_size:u16,
+ pub alert_accents:std::collections::BTreeMap<String,String>,
 }
 impl Default for Presentation{
- fn default()->Self{Self{brand:"PolicyLoop".into(),accent:"#245b59".into(),body_size:11,heading_size:18}}
+ fn default()->Self{Self{brand:"PolicyLoop".into(),accent:"#245b59".into(),body_size:11,heading_size:18,alert_accents:Default::default()}}
 }
 impl Presentation{
  pub fn validate(&self)->Result<(),String>{
   if self.brand.trim().is_empty()||self.brand.len()>240||self.brand.chars().any(char::is_control)||self.accent.len()!=7||!self.accent.starts_with('#')||!self.accent.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)||!(8..=24).contains(&self.body_size)||!(10..=48).contains(&self.heading_size){return Err("Invalid presentation settings".into());}
+  for (key,value) in &self.alert_accents{if !matches!(key.as_str(),"note"|"tip"|"important"|"warning"|"caution")||value.len()!=7||!value.starts_with('#')||!value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit){return Err("Invalid alert accent".into());}}
   Ok(())
  }
 }
@@ -34,6 +36,7 @@ impl Presentation{
  /// Derive alert presentation from the validated theme accent.
  /// Labels remain explicit so colour is never the only distinction.
  pub fn alert_accent(&self,kind:crate::rich::AlertKind)->&str{
+  let key=kind.label().to_ascii_lowercase();if let Some(value)=self.alert_accents.get(&key){return value;}
   match kind{
    crate::rich::AlertKind::Note|crate::rich::AlertKind::Tip=>&self.accent,
    crate::rich::AlertKind::Important=>"#514078",
@@ -51,3 +54,5 @@ impl Presentation{
   assert!(crate::typst::render_with_theme(&doc,&theme).unwrap().contains("stroke: 0.5pt + rgb(\"#123456\")"));
  }
 }
+
+#[cfg(test)]mod override_tests{use super::*;#[test]fn independent_override(){let mut p=Presentation::default();p.alert_accents.insert("warning".into(),"#123456".into());assert!(p.validate().is_ok());assert_eq!(p.alert_accent(crate::rich::AlertKind::Warning),"#123456");assert_eq!(p.alert_accent(crate::rich::AlertKind::Note),p.accent);}}

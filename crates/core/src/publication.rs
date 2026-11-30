@@ -303,6 +303,7 @@ impl crate::locking::WriterGuard{
   use std::{fs,io::Write};
   let mut journal=self.prepared_publication(id)?;
   let root=self.source.join("publications");
+  if root.join(format!("{id}.committing.json")).symlink_metadata().is_ok(){return Err(io::Error::other("Publication commit started; inspect before recovery"));}
   match fs::symlink_metadata(root.join(format!("{id}.committed.json"))){
    Ok(_)=>return Err(io::Error::other("Committed publication cannot be aborted")),
    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
@@ -497,5 +498,57 @@ impl crate::locking::WriterGuard{
   let mut file=tempfile::NamedTempFile::new_in(&root)?;
   file.write_all(&bytes)?;file.as_file().sync_all()?;
   file.persist_noclobber(root.join(format!("{id}.ready.json"))).map_err(|e|e.error)?;Ok(())
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// First-publication-only transaction. Existing staff files are never replaced.
+ /// A reservation remains on interruption; automatic replay is prohibited.
+ pub fn commit_new_html_publication(&self,id:&str)->io::Result<()>{
+  use std::{fs,io::{Read,Write}};
+  use sha2::{Digest,Sha256};
+  let mut journal=self.prepared_publication(id)?;
+  if journal.manifest.entries.is_empty(){return Err(io::Error::other("Empty publication"));}
+  let root=self.source.join("publications");
+  for suffix in ["aborted","committed","committing"]{
+   match fs::symlink_metadata(root.join(format!("{id}.{suffix}.json"))){
+    Ok(_)=>return Err(io::Error::other("Closed or interrupted publication")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  let ready=root.join(format!("{id}.ready.json"));let m=fs::symlink_metadata(&ready)?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid readiness marker"));}
+  let mut bytes=Vec::new();fs::File::open(ready)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Readiness size limit"));}
+  let record:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  if record.schema_version!=1||record.transaction_id!=id||record.stage!=PublicationStage::Staged||record.manifest!=journal.manifest{return Err(io::Error::other("Readiness mismatch"));}
+  self.verify_publication_provenance(id)?;self.verify_stage_archive(id)?;
+  let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
+  if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
+  let output=&roots.output;
+  for entry in &journal.manifest.entries{
+   match fs::symlink_metadata(output.join(&entry.output_name)){
+    Ok(_)=>return Err(io::Error::other("Existing staff output; replacement not supported")),
+    Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)
+   }
+  }
+  let mut reservation=fs::OpenOptions::new().write(true).create_new(true).open(root.join(format!("{id}.committing.json")))?;
+  reservation.write_all(&bytes)?;reservation.sync_all()?;drop(reservation);
+  for entry in &journal.manifest.entries{
+   let path=root.join("archives").join(id).join(&entry.output_name);
+   let m=fs::symlink_metadata(&path)?;
+   if !m.is_file()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid archive artifact"));}
+   let mut data=Vec::new();fs::File::open(path)?.take(64*1024*1024+1).read_to_end(&mut data)?;
+   let hash:[u8;32]=Sha256::digest(&data).into();
+   if data.len()>64*1024*1024||hash!=entry.output_hash{return Err(io::Error::other("Archive changed"));}
+   if fs::canonicalize(output)?!=*output{return Err(io::Error::other("Staff root changed"));}
+   let mut file=tempfile::NamedTempFile::new_in(output)?;
+   file.write_all(&data)?;file.as_file().sync_all()?;
+   file.persist_noclobber(output.join(&entry.output_name)).map_err(|e|e.error)?;
+  }
+  journal.advance(PublicationStage::Staged)?;journal.advance(PublicationStage::Committed)?;
+  let mut file=tempfile::NamedTempFile::new_in(&root)?;
+  file.write_all(&serde_json::to_vec(&journal).map_err(io::Error::other)?)?;file.as_file().sync_all()?;
+  file.persist_noclobber(root.join(format!("{id}.committed.json"))).map_err(|e|e.error)?;Ok(())
  }
 }

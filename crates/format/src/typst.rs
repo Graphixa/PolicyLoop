@@ -41,6 +41,7 @@ pub fn render_with_theme(doc:&RichDocument,theme:&crate::presentation::Presentat
 }
 pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presentation,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<String,String>{
  theme.validate()?;
+ crate::raster::validate_asset_set(assets)?;
  if doc.title.len()>4096{return Err("Title size limit".into());}
  let mut out=format!("#set page(paper: \"a4\", margin: 24mm, numbering: \"1\", header: align(right, text(fill: rgb({}), {})))\n#set text(font: \"Libertinus Serif\", size: {}pt)\n",literal(&theme.accent),literal(&theme.brand),theme.body_size);
  out.push_str(&format!("#align(center)[#text(size: {}pt, weight: \"bold\", {})]\n\n",theme.heading_size,literal(&doc.title)));

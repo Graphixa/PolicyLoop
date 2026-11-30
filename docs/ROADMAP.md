@@ -47,6 +47,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: experimental TypeScript rich semantic projection and rejection tests (48bf3d6; verification pending).
   - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
+  - [x] Implementation: supplied raster bytes in self-contained HTML and Typst generators, signature checks and Base64 regression cases (verification pending).
+  - [ ] Integrate captured asset resolution into approved rendering, validate decoded dimensions and verify offline renderer compatibility.
   - [x] Implementation: rich Markdown image semantics and round-trip regression (d4039f5; verification pending).
   - [x] Implementation: bounded content-addressed raster asset import and deduplication regression (83d518f; verification pending).
   - [x] Implementation: document-relative asset references, IPC and desktop import with copyable Markdown (9ae0671; verification pending).

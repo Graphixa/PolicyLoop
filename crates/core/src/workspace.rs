@@ -172,3 +172,18 @@ mod initialisation_tests {
         assert!(!source.join("workspace.yaml").exists());
     }
 }
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+pub struct MigrationPlan{pub from:u32,pub to:u32,pub requires_backup:bool}
+/// No speculative migrations: schema 1 is the only supported format.
+pub fn plan_migration(from:u32,to:u32)->io::Result<MigrationPlan>{
+ if from!=1||to!=1{return Err(invalid("No registered migration for these schema versions"));}
+ Ok(MigrationPlan{from,to,requires_backup:false})
+}
+#[cfg(test)]mod migration_tests{
+ use super::*;
+ #[test]fn unknown_versions_fail_closed(){
+  assert_eq!(plan_migration(1,1).unwrap(),MigrationPlan{from:1,to:1,requires_backup:false});
+  for (a,b) in [(0,1),(1,2),(2,1),(2,2)]{assert!(plan_migration(a,b).is_err());}
+ }
+}

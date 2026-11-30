@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { PublicationPanel } from './PublicationPanel';
+import { ImportPanel } from './ImportPanel';
 import { GovernancePanel } from './GovernancePanel';
 import { ConfigurationPanel } from './ConfigurationPanel';
 import { OperationsPanel } from './OperationsPanel';
@@ -61,6 +63,8 @@ export function WorkspacePanel({ onRead, onSaved, disabled, buffer, dirty }: { o
         setReports(await invoke('inspect_recovery'));await refresh();
       })}>Restore original</button>}</li>)}</ul>}
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);setHistory([]);setComparison(null);onRead(text);}}/>
+      <PublicationPanel key={name} disabled={busy||disabled||dirty} run={run}/>
+      <ImportPanel key={name} disabled={busy||disabled} dirty={dirty} run={run} refresh={refresh}/>
       <GovernancePanel key={name+':'+(active?.path??'')} active={active} id={entries.find(e=>e.path===active?.path)?.id??null} dirty={dirty} disabled={busy||disabled} run={run}/>
       <ConfigurationPanel key={name+':'+(active?.path??'')} active={active} dirty={dirty} disabled={busy||disabled} run={run} refresh={refresh}/>
       <button disabled={busy||disabled||dirty||!active} onClick={()=>void run(async()=>{if(active)setDiagnostics({path:active.path,hash:active.hash.join(','),items:await invoke('metadata_diagnostics',{path:active.path})});})}>Validate saved metadata</button>

@@ -16,7 +16,7 @@ fn invalid(message: &str) -> io::Error {
 }
 
 fn portable_component(name:&str)->bool{
- let stem=name.split('.').next().unwrap_or("").to_ascii_uppercase();
+ let stem=name.split('.').next().unwrap_or("").trim_end_matches(' ').to_uppercase();
  !name.is_empty()&&!name.contains([':', '\\', '/', '<', '>', '"', '|', '?', '*'])&&!name.chars().any(char::is_control)&&!name.ends_with('.')&&!name.ends_with(' ')&&!matches!(stem.as_str(),"CON"|"PRN"|"AUX"|"NUL"|"CONIN$"|"CONOUT$"|"COM1"|"COM2"|"COM3"|"COM4"|"COM5"|"COM6"|"COM7"|"COM8"|"COM9"|"LPT1"|"LPT2"|"LPT3"|"LPT4"|"LPT5"|"LPT6"|"LPT7"|"LPT8"|"LPT9"|"COM¹"|"COM²"|"COM³"|"LPT¹"|"LPT²"|"LPT³")
 }
 fn document_path(guard: &WriterGuard, relative: &Path) -> io::Result<PathBuf> {
@@ -225,7 +225,7 @@ impl WriterGuard{
  /// library rather than silently changing relative destinations.
  pub fn move_unlinked_document(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<DocumentSnapshot>{
   use pulldown_cmark::{Parser,Event,Tag};
-  if from.parent()==to.parent(){return self.rename_document(from,to,expected);}
+  
   let old=document_path(self,from)?;let snapshot=read(&old)?;
   if snapshot.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Document changed externally"));}
   for entry in self.list_documents()?{
@@ -234,6 +234,7 @@ impl WriterGuard{
     return Err(invalid("Move blocked: library contains references requiring explicit migration"));
    }
   }
+  if from.parent()==to.parent(){return self.rename_document(from,to,expected);}
   self.create_document(to,&snapshot.text)?;
   if document_path(self,from)?!=old||read(&old)?.hash!=expected||self.read_document(to)?.hash!=expected{return Err(io::Error::new(io::ErrorKind::WouldBlock,"Move interrupted; inspect both paths"));}
   fs::remove_file(old)?;Ok(snapshot)
@@ -251,3 +252,21 @@ impl WriterGuard{
 }
 
 #[cfg(test)]mod portable_tests{use super::*;#[test]fn rejects_windows_devices_and_ambiguous_names(){for n in ["CON.md","aux.txt","COM¹.md","a:b.md","bad?.md","trailing."]{assert!(!portable_component(n),"{n}");}assert!(portable_component("Clinical policy.md"));}}
+
+#[cfg(test)]
+mod resilience_tests {
+ use super::*;
+ #[test]
+ fn failed_destination_preserves_source_and_existing_destination(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  fs::create_dir(s.join("content/sub")).unwrap();
+  let a=Path::new("a.md");let b=Path::new("sub/b.md");
+  let snap=g.create_document(a,"Original").unwrap();g.create_document(b,"Existing").unwrap();
+  assert!(g.move_unlinked_document(a,b,snap.hash).is_err());
+  assert_eq!(g.read_document(a).unwrap().text,"Original");assert_eq!(g.read_document(b).unwrap().text,"Existing");
+  assert!(g.replace_document(a,snap.hash,&"x".repeat(LIMIT+1)).is_err());
+  assert_eq!(g.read_document(a).unwrap().hash,snap.hash);
+ }
+}

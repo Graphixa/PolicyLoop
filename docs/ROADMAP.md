@@ -120,7 +120,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: archive integrity inspection and approved-source HTML staging entry point (verification pending).
   - [x] Implementation: HTML provenance records, deterministic approved-source re-render verification and private readiness marker requiring verified archive (verification pending).
   - [x] Implementation: first-time HTML staff commit with readiness revalidation, no-clobber distribution, durable reservation/completion records and read-only staff artifact inspection (verification pending).
-  - [ ] Existing-output replacement, PDF provenance, committed archive lifecycle, archive restore, interrupted commit recovery actions and failure injection tests.
+  - [x] Implementation: explicit first-time publication resume with conflict rejection and final staff hash verification (verification pending).
+  - [ ] Existing-output replacement, PDF provenance, committed archive lifecycle, archive restore and failure injection tests.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: deterministic dependency snapshot comparison and change classification with regression tests (verification pending).
   - [ ] Workspace-wide impact analysis, batch rebuild and approval gate.
@@ -134,6 +135,7 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
 ## Phase 5 — automation and migration (0.8)
 
 - [ ] P5-01 CLI workspace validate, build, publish, register, backup and restore (US-16).
+  - [x] Implementation: CLI first-time HTML publication commit, resume and staff inspection (verification pending).
   - [x] Implementation: native CLI dispatch, managed metadata validation and CSV register with regression tests (3353060; verification pending).
   - [x] Implementation: CLI backup, verify-backup and restore commands with round-trip regression (6c256d2; verification pending).
   - [x] Implementation: CLI draft HTML/Typst source preview (verification pending).
@@ -144,7 +146,8 @@ Gate: approved-only batch rebrand; archived bytes unchanged; failure injection p
   - [x] Implementation: durable attempt reservations, result records, successful-run deduplication and bounded retries with regression tests (verification pending).
   - [x] Implementation: built-in private report dispatch, configuration hash binding, date-specific run identity and no-clobber report reuse with regression test (verification pending).
   - [x] Implementation: CLI automation planning/execution and read-only attempt inspection (verification pending).
-  - [ ] Desktop dispatch, CLI inspection, full per-action idempotency, inspection regression tests and runtime acceptance.
+  - [x] Implementation: CLI automation attempt inspection (verification pending).
+  - [ ] Desktop dispatch, full per-action idempotency, inspection regression tests and runtime acceptance.
 - [ ] P5-03 Review reminders and documented OS scheduling; no always-on claims.
   - [x] Implementation: working-document reminder report, CLI command and Windows scheduling documentation (verification pending).
   - [ ] Approved revision reminders, regression tests and scheduled execution acceptance.

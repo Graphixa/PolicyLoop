@@ -6,23 +6,23 @@ fn escape(s:&str)->String{
 fn safe_link(s:&str)->bool{
  !s.chars().any(|c|c.is_control()||c.is_whitespace()||c=='\\')&&(s.starts_with("https://")||s.starts_with("http://")||s.starts_with("mailto:")||s.starts_with('#'))
 }
-fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>)->Result<(),String>{
+fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::BTreeMap<String,Vec<u8>>,refs:&mut std::collections::BTreeMap<String,usize>)->Result<(),String>{
  if depth>64{return Err("Inline depth limit".into());}
  for node in nodes{
   match node{
    Inline::Text{text}=>out.push_str(&escape(text)),
    Inline::Code{text}=>out.push_str(&format!("<code>{}</code>",escape(text))),
-   Inline::FootnoteReference{label}=>out.push_str(&format!("<sup><a href=\"#fn-{}\">[{}]</a></sup>",escape(label),escape(label))),
+   Inline::FootnoteReference{label}=>{let n=refs.entry(label.clone()).or_default();*n+=1;out.push_str(&format!("<sup id=\"fnref-{}-{}\"><a href=\"#fn-{}\">[{}]</a></sup>",escape(label),n,escape(label),escape(label)));},
    Inline::HardBreak=>out.push_str("<br>"),
    Inline::SoftBreak=>out.push(' '),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let tag=match node{Inline::Emphasis{..}=>"em",Inline::Strong{..}=>"strong",_=>"del"};
-    out.push_str(&format!("<{tag}>"));inline(children,out,depth+1,assets)?;out.push_str(&format!("</{tag}>"));
+    out.push_str(&format!("<{tag}>"));inline(children,out,depth+1,assets,refs)?;out.push_str(&format!("</{tag}>"));
    }
    Inline::Link{destination,title,children}=>{
     if !safe_link(destination){return Err("Unsupported link destination".into());}
     out.push_str(&format!("<a href=\"{}\" title=\"{}\" rel=\"noreferrer\">",escape(destination),escape(title)));
-    inline(children,out,depth+1,assets)?;out.push_str("</a>");
+    inline(children,out,depth+1,assets,refs)?;out.push_str("</a>");
    }
    Inline::Image{destination,title,children}=>{
     let bytes=assets.get(destination).ok_or("Missing verified image")?;
@@ -48,6 +48,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
  let title=escape(&doc.title);
  let mut out=format!("<!doctype html><html lang=\"en-AU\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>{title}</title><style>body{{font-size:{}pt}} h1{{font-size:{}pt;color:{}}}</style></head><body><header>{}</header><main><h1>{title}</h1>",theme.body_size,theme.heading_size,theme.accent,escape(&theme.brand));
  let mut active_group=None;
+ let mut refs=std::collections::BTreeMap::new();
  for block in &doc.blocks{
   if active_group!=block.alert_group{
    if active_group.is_some(){out.push_str("</aside>");}
@@ -55,7 +56,7 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    active_group=block.alert_group;
   }
   let tag=match block.level{None=>"p".into(),Some(n @ 1..=6)=>format!("h{n}"),_=>return Err("Invalid heading".into())};
-  out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0,assets)?;out.push_str(&format!("</{tag}>"));
+  out.push_str(&format!("<{tag}>"));inline(&block.children,&mut out,0,assets,&mut refs)?;out.push_str(&format!("</{tag}>"));
   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
  }
  if active_group.is_some(){out.push_str("</aside>");}
@@ -63,7 +64,8 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   out.push_str("<section aria-label=\"Footnotes\"><h2>Footnotes</h2>");
   for note in &doc.footnotes{
    out.push_str(&format!("<div id=\"fn-{}\"><strong>[{}]</strong>",escape(&note.label),escape(&note.label)));
-   for block in &note.paragraphs{out.push_str("<p>");inline(&block.children,&mut out,0,assets)?;out.push_str("</p>");}
+   for block in &note.paragraphs{out.push_str("<p>");inline(&block.children,&mut out,0,assets,&mut refs)?;out.push_str("</p>");}
+   for n in 1..=refs.get(&note.label).copied().unwrap_or(0){out.push_str(&format!("<a href=\"#fnref-{}-{n}\" aria-label=\"Return to reference {n}\">Return {n}</a> ",escape(&note.label)));}
    out.push_str("</div>");
   }
   out.push_str("</section>");
@@ -92,5 +94,14 @@ mod offline_image_tests{
   assert!(html.contains("alt=\"Diagram\""));
   assert!(html.contains("img-src data:"));
   assert!(render(&doc).is_err());
+ }
+}
+
+#[cfg(test)]mod footnote_navigation_tests{
+ use super::*;
+ #[test]fn repeated_references_have_distinct_return_targets(){
+  let doc=crate::rich::parse("Test","First[^a] and second[^a].\n\n[^a]: Detail.").unwrap();
+  let html=render(&doc).unwrap();
+  for n in 1..=2{assert!(html.contains(&format!("id=\"fnref-a-{n}\"")));assert!(html.contains(&format!("href=\"#fnref-a-{n}\"")));}
  }
 }

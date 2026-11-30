@@ -1,11 +1,18 @@
+import {invoke} from '@tauri-apps/api/core';
 import {useState} from 'react';
 import {markdownTable,markdownImage,markdownComponent,type TableAlignment} from './sourceInsert';
-export function SourceInsertPanel({disabled,onInsert}:{disabled:boolean;onInsert:(body:string)=>void}){
+export function SourceInsertPanel({disabled,onInsert,onReplace}:{disabled:boolean;onInsert:(body:string)=>void;onReplace:(previous:string,next:string)=>void}){
  const [columns,setColumns]=useState(2);
  const [alignments,setAlignments]=useState<TableAlignment[]>(['default','default']);
  const [cells,setCells]=useState<string[][]>([['',''],['','']]);
  const [destination,setDestination]=useState('');
  const [alt,setAlt]=useState('');
+ const [targets,setTargets]=useState<string[]>([]);
+ const [query,setQuery]=useState('');
+ const [previous,setPrevious]=useState('');
+ const [report,setReport]=useState('');
+ const [pending,setPending]=useState(false);
+ async function inspect(fn:()=>Promise<void>){setPending(true);setReport('');setError('');try{await fn();}catch(e){setError(String(e));}finally{setPending(false);}}
  const [component,setComponent]=useState('');
  const [error,setError]=useState('');
  function perform(fn:()=>string){try{onInsert(fn());setError('');}catch(e){setError(String(e));}}
@@ -20,9 +27,17 @@ export function SourceInsertPanel({disabled,onInsert}:{disabled:boolean;onInsert
  <label>Relative asset path <input value={destination} onChange={e=>setDestination(e.target.value)}/></label>
  <label>Image description <input value={alt} onChange={e=>setAlt(e.target.value)}/></label>
  <button onClick={()=>perform(()=>markdownImage(destination,alt))}>Append image</button>
- </fieldset><fieldset disabled={disabled}><legend>Reusable component</legend>
- <label>Workspace-relative component path <input value={component} placeholder="components/example.md" onChange={e=>setComponent(e.target.value)}/></label>
+ </fieldset><fieldset disabled={disabled||pending}><legend>Reusable component</legend>
+ <button onClick={()=>void inspect(async()=>{setTargets([]);setTargets(await invoke<string[]>('list_component_paths'));})}>Discover workspace components</button>
+ <label>Filter targets <input value={query} onChange={e=>setQuery(e.target.value)}/></label>
+ <label>Discovered target <select value={targets.includes(component)?component:''} onChange={e=>{setComponent(e.target.value);setReport('');}}><option value="">Select component</option>{targets.filter(p=>p===component||p.toLowerCase().includes(query.toLowerCase())).map(p=><option key={p} value={p}>{p}</option>)}</select></label>
+ <label>Workspace-relative component path <input value={component} placeholder="components/example.md" onChange={e=>{setComponent(e.target.value);setReport('');}}/></label>
  <p>Appends a reference, not a copy of the component. Target existence and dependency cycles are checked by workspace validation and approval capture.</p>
  <button onClick={()=>perform(()=>markdownComponent(component))}>Append component reference</button>
+ <button onClick={()=>void inspect(async()=>{markdownComponent(component);const count=await invoke<number>('validate_component_reference',{path:component});setReport('Resolved '+count+' component dependencies for '+component);})}>Validate target</button>
+ <button onClick={()=>void inspect(async()=>{markdownComponent(component);setReport(JSON.stringify(await invoke('component_impact',{path:component}),null,2));})}>Inspect saved-document impact</button>
+ <label>Existing reference path <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
+ <button onClick={()=>{try{onReplace(previous,component);setError('');}catch(e){setError(String(e));}}}>Replace unique reference in working source</button>
+ {report&&<pre>{report}</pre>}
  </fieldset>{error&&<p role="alert">{error}</p>}</details>;
 }

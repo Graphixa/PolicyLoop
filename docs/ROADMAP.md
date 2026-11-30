@@ -296,3 +296,5 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 - [x] Implementation: shared native/frontend tight-list projection corpus covering mixed list types, non-default numbering and multiple depths. Executable conformance remains pending.
 
 - [x] Implementation: reusable component reference source insertion, path validation and guarded unique-reference replacement helper with regression cases. Target picker and integrated replacement UI remain outstanding; verification deferred.
+
+- [x] Implementation: workspace component discovery, target validation, saved-document impact inspection and guarded working-source replacement controls. Runtime and platform path-safety acceptance pending.

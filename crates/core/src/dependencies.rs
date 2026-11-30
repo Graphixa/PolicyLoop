@@ -385,3 +385,28 @@ mod combined_render_tests{
  assert!(body.contains("> \"Title\"){width=50%}"));
  }
 }
+
+impl WriterGuard {
+ /// Enumerate component candidates without following symbolic links.
+ pub fn list_component_paths(&self)->io::Result<Vec<String>>{
+  fn walk(root:&std::path::Path,dir:&std::path::Path,depth:usize,out:&mut Vec<String>)->io::Result<()>{
+   if depth>16{return Err(io::Error::other("Component directory depth limit"));}
+   for entry in fs::read_dir(dir)?{
+    let entry=entry?;let kind=entry.file_type()?;let path=entry.path();
+    if kind.is_symlink(){continue;}
+    if kind.is_dir(){walk(root,&path,depth+1,out)?;}
+    else if kind.is_file(){
+     let relative=path.strip_prefix(root).map_err(io::Error::other)?.to_str().ok_or_else(||io::Error::other("Invalid component path"))?.replace('\\',"/");
+     if relative.ends_with(".md")&&relative.bytes().all(|b|b.is_ascii_alphanumeric()||b"/_-.".contains(&b)){
+      if out.len()>=10000{return Err(io::Error::other("Component count limit"));}
+      out.push(relative);
+     }
+    }
+   }Ok(())
+  }
+  let dir=self.source.join("components");
+  let meta=match fs::symlink_metadata(&dir){Ok(m)=>m,Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(vec![]),Err(e)=>return Err(e)};
+  if !meta.is_dir()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid component directory"));}
+  let mut out=Vec::new();walk(&self.source,&dir,0,&mut out)?;out.sort();Ok(out)
+ }
+}

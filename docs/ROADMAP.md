@@ -34,6 +34,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
+  - [x] Implementation: Private move intent records and read-only hash-based interruption inspection; regression cases added. (verification pending).
   - [x] Implementation: Apply conservative reference guard to same-directory moves through move API. (verification pending).
   - [x] Implementation: Conservative cross-directory movement for unlinked libraries, no-clobber creation, stale-hash checks and desktop control; reference migration remains outstanding. (verification pending).
   - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
@@ -151,6 +152,7 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: guarded theme replacement with descendant validation, private compiled draft PDF preview and CLI theme listing (verification pending).
   - [ ] Desktop preview controls, visual token editor, contrast validation and compiled PDF runtime acceptance.
 - [ ] P4-03 Policy/procedure/guideline templates and collection defaults.
+  - [x] Implementation: Backend custom template enumeration and expected-value guarded clearing of custom defaults. (verification pending).
   - [x] Implementation: Guarded custom collection defaults, built-in fallback, automatic draft selection and desktop controls. (verification pending).
   - [x] Implementation: Desktop custom template registration and managed draft creation. (verification pending).
   - [x] Implementation: built-in draft skeletons with YAML metadata serialisation and regression tests (7debab0; verification pending).

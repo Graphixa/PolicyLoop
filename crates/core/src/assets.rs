@@ -53,3 +53,14 @@ mod tests{
         assert!(guard.import_asset(b"<svg/>").is_err());
     }
 }
+
+impl WriterGuard {
+    /// Import for an existing document and return a portable Markdown destination.
+    pub fn import_document_asset(&self, document:&std::path::Path, bytes:&[u8])->io::Result<String>{
+        self.read_document(document)?;
+        let depth=document.components().count();
+        let asset=self.import_asset(bytes)?;
+        let name=asset.file_name().and_then(|s|s.to_str()).ok_or_else(||io::Error::other("Invalid asset filename"))?;
+        Ok(format!("{}assets/{name}","../".repeat(depth)))
+    }
+}

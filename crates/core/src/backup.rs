@@ -51,3 +51,44 @@ mod tests{
   m.entries[0].path="content/../workspace.yaml".into();assert!(m.validate().is_err());
  }
 }
+
+impl crate::locking::WriterGuard{
+ /// Export into a new directory outside both workspace roots.
+ /// On failure retain partial data for inspection; never overwrite an existing export.
+ pub fn export_backup(&self,destination:&Path,staff_root:&Path)->io::Result<BackupManifest>{
+  use std::{fs,io::{Read,Write}};
+  let parent=fs::canonicalize(destination.parent().ok_or_else(||io::Error::other("Missing export parent"))?)?;
+  let name=destination.file_name().ok_or_else(||io::Error::other("Missing export name"))?;
+  let target=parent.join(name);let staff=fs::canonicalize(staff_root)?;
+  if target.starts_with(&self.source)||target.starts_with(&staff)||self.source.starts_with(&target)||staff.starts_with(&target){return Err(io::Error::other("Backup must be outside workspace roots"));}
+  fs::create_dir(&target)?;
+  let mut manifest=BackupManifest{schema_version:1,entries:Vec::new()};let mut total=0u64;
+  fn copy(source:&Path,target:&Path,relative:&str,m:&mut BackupManifest,total:&mut u64,depth:usize)->io::Result<()>{
+   if depth>32||!safe_path(relative){return Err(io::Error::other("Invalid backup path"));}
+   let from=source.join(relative);let to=target.join(relative);let meta=fs::symlink_metadata(&from)?;
+   if meta.file_type().is_symlink(){return Err(io::Error::other("Symlink in source"));}
+   if meta.is_dir(){
+    fs::create_dir(&to)?;
+    for entry in fs::read_dir(from)?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(source,target,&format!("{relative}/{name}"),m,total,depth+1)?;}
+   }else if meta.is_file(){
+    if m.entries.len()>=10000{return Err(io::Error::other("Backup count limit"));}
+    let mut bytes=Vec::new();fs::File::open(from)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+    *total+=bytes.len() as u64;if bytes.len()>64*1024*1024||*total>1024*1024*1024{return Err(io::Error::other("Backup size limit"));}
+    let mut file=fs::OpenOptions::new().write(true).create_new(true).open(to)?;file.write_all(&bytes)?;file.sync_all()?;
+    m.entries.push(BackupEntry{path:relative.into(),size:bytes.len() as u64,hash:Sha256::digest(&bytes).into()});
+   }else{return Err(io::Error::other("Unsupported backup entry"));}
+   Ok(())
+  }
+  copy(&self.source,&target,"workspace.yaml",&mut manifest,&mut total,0)?;
+  for dir in ["content","collections","themes","layouts","components","assets","automations","history","publications"]{
+   let meta=fs::symlink_metadata(self.source.join(dir))?;
+   if !meta.is_dir()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid workspace directory"));}
+   fs::create_dir(target.join(dir))?;
+   for entry in fs::read_dir(self.source.join(dir))?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(&self.source,&target,&format!("{dir}/{name}"),&mut manifest,&mut total,1)?;}
+  }
+  manifest.entries.sort_by(|a,b|a.path.cmp(&b.path));manifest.verify(&target)?;
+  let mut file=fs::OpenOptions::new().write(true).create_new(true).open(target.join("backup-manifest.json"))?;
+  file.write_all(&serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?)?;file.sync_all()?;
+  Ok(manifest)
+ }
+}

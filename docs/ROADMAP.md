@@ -61,7 +61,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: preliminary GitHub alert kind model, single-paragraph parsing/serialisation, HTML and Typst rendering and round-trip case (verification pending).
   - [x] Implementation: multi-paragraph alert group identity, Markdown serialisation and grouped HTML/Typst containers with boundary regression case (verification pending).
   - [x] Implementation: shared alert accent derivation, theme-linked Note/Tip accents, HTML/Typst container styling and presentation regression case (verification pending).
-  - [ ] Independently configurable alert tokens, editor integration, footnotes and grammar conformance fixtures.
+  - [x] Implementation: semantic footnote definitions and references, label validation, Markdown round-trip case and HTML/Typst endnote rendering (verification pending).
+  - [ ] Native page footnotes, independently configurable alert tokens, editor integration and grammar conformance fixtures.
 - [ ] P2-05 Shared components, document references, cycle detection and dependency hashes (US-10).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).

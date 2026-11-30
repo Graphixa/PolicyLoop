@@ -2,9 +2,10 @@
 use policyloop_core::{workspace::Workspace,locking::WriterGuard,register};
 use std::{io::{self,Write},path::PathBuf};
 fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
- if args.len()!=3{return Err(io::Error::other("Usage: policyloop <validate|register> <private-root> <staff-root>"));}
+ if args.len()<3||args.len()>4{return Err(io::Error::other("Usage: policyloop <validate|register|reminders> <private-root> <staff-root> [YYYY-MM-DD]"));}
  let command=args[0].to_str().ok_or_else(||io::Error::other("Invalid command"))?;
- if !matches!(command,"validate"|"register"){return Err(io::Error::other("Unsupported command"));}
+ if !matches!(command,"validate"|"register"|"reminders"){return Err(io::Error::other("Unsupported command"));}
+ if args.len()!=if command=="reminders"{4}else{3}{return Err(io::Error::other("Incorrect argument count"));}
  let workspace=Workspace::open(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]))?;
  let guard=WriterGuard::acquire(&workspace)?;
  let entries=guard.list_documents()?;
@@ -18,6 +19,11 @@ fn run(args:Vec<std::ffi::OsString>,out:&mut impl Write)->io::Result<()>{
    writeln!(out,"Validated {} documents",entries.len())?;
   },
   "register"=>out.write_all(register::csv(&entries).as_bytes())?,
+  "reminders"=>{
+   let today=args[3].to_str().ok_or_else(||io::Error::other("Invalid date"))?;
+   serde_json::to_writer_pretty(&mut *out,&guard.review_reminders(today)?).map_err(io::Error::other)?;
+   writeln!(out)?;
+  },
   _=>unreachable!(),
  }
  Ok(())

@@ -4,7 +4,7 @@ Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until 
 
 ## Setup (candidate pins, not validated)
 
-Install Node 22.16.0, npm 10.9.2, Rust via rustup (repository toolchain 1.88.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
+Install Node 26.14.0, npm 12.2.3, Rust via rustup (repository toolchain 1.92.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
 
 ## Renderer spike
 

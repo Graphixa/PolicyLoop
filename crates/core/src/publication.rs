@@ -1210,7 +1210,7 @@ impl crate::locking::WriterGuard{
 pub struct ReplacementEvent{pub transaction:String,pub output_name:String,pub action:String,pub output_hash:[u8;32]}
 impl crate::locking::WriterGuard{
  fn record_replacement_event(&self,id:&str,name:&str,action:&str,hash:[u8;32])->io::Result<()>{
-  use std::{fs,io::Write};
+  use std::io::Write;
   let r=self.replacement_reservation(id)?;
   if !safe_name(name)||!matches!(action,"forward"|"rollback"|"restore-previous"|"restore-next"){return Err(io::Error::other("Invalid replacement event"));}
   let manifest=if matches!(action,"rollback"|"restore-previous"){&r.previous_manifest}else{&r.next_manifest};

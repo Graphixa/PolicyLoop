@@ -1,6 +1,6 @@
 //! Rebuildable in-memory document listing. No authoritative index.
 use crate::locking::WriterGuard;
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{fs, io, path::PathBuf};
 #[derive(Debug, serde::Serialize)]
 pub struct Entry { pub path: PathBuf, pub title: String, pub id: Option<String>, pub duplicate_id: bool }
 impl WriterGuard {

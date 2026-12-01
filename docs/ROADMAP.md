@@ -73,6 +73,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: guarded visual tight-list controls, indent/outdent, transaction-driven toolbar state and original-source revalidation; regression cases added (verification pending; nested list serializer and native parity outstanding).
   - [x] Implementation: visual inline code and simple http(s)/relative links under rich eligibility; toolbar controls; editor tests include round-trips (`npm test` 96 passed, 2026-12-01). Nested marks/cross-adapter full conformance outstanding.
   - [x] Implementation: nested strong/emphasis visual eligibility and round-trip cases (`***nested***`, nested inner marks); source alert insert helper (`npm test` 100 passed, 2026-12-01; cross-adapter full conformance outstanding).
+  - [x] Implementation: shared `rich-inline-parity.json` corpus (native parse/HTML/Typst + visual entry); visual links limited to http(s)/mailto; CommonMark-style nested list indent gate (`npm test` 111 passed, format shared corpus, 2026-12-01).
   - [ ] Mark normalisation breadth, autosave and runtime acceptance.
   - [x] Implementation: canonical strikethrough visual editing and regression cases; formatting controls expose pressed state (verification pending).
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
@@ -94,7 +95,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [ ] Image decoding/resource validation, table editing and safe paste.
 - [ ] P2-04 Alerts, footnotes, directives and image attributes; gate each feature by round-trip tests.
   - [x] Implementation: preliminary GitHub alert kind model, single-paragraph parsing/serialisation, HTML and Typst rendering and round-trip case (verification pending).
-  - [x] Implementation: source-mode alert authoring helper and desktop insert control (`markdownAlert`; verification pending).
+  - [x] Implementation: source-mode alert authoring helper and desktop insert control (`markdownAlert`; sourceInsert tests, 2026-12-01).
   - [x] Implementation: multi-paragraph alert group identity, Markdown serialisation and grouped HTML/Typst containers with boundary regression case (verification pending).
   - [x] Implementation: shared alert accent derivation, theme-linked Note/Tip accents, HTML/Typst container styling and presentation regression case (verification pending).
   - [x] Implementation: semantic footnote definitions and references, label validation, Markdown round-trip case and HTML/Typst endnote rendering (verification pending).
@@ -216,7 +217,8 @@ Gate: draft never replaces published revision; approved snapshot remains unchang
   - [x] Implementation: historical committed archive validation and read-only replacement preflight (verification pending).
   - [x] Implementation: persistent replacement reservation, two-generation staff inspection and no-clobber restoration of missing still-approved committed artifacts (verification pending).
   - [x] Implementation: resumable replacement execution with previous hash checks, archived prior bytes and committed record (verification pending; requires exclusive external access).
-  - [x] Implementation: tampered stage integrity rejection keeping staff empty, plus deterministic executable digest regression (`tampered_stage_stays_private_and_fails_seal`, `executable_digest_is_deterministic_for_identical_bytes` passed, 2026-12-01; broader non-cooperating writer races outstanding).
+  - [x] Implementation: tampered stage integrity rejection keeping staff empty, plus deterministic executable digest regression (`tampered_stage_stays_private_and_fails_seal`, `executable_digest_is_deterministic_for_versioned_renderer` passed, 2026-12-01; broader non-cooperating writer races outstanding).
+  - [x] Implementation: approval capture rejects unrenderable PDF links; renderer identity via `--version`+size (avoids Windows whole-binary read PDF drift); approved PDF prepare/stage/ready/interrupt/resume (`approved_pdf_publication_compiles_and_preserves_staff_on_interrupt`, `compiles_happy_path_draft_pdf_when_typst_available`, 2026-12-01).
   - [ ] Non-cooperating writer race mitigation, superseded archive restoration policy and broader failure injection.
 - [ ] P4-05 Dependency impact analysis, batch rebuild, substantive-change approval gate (US-09/10).
   - [x] Implementation: Desktop current dependency impact inspection, presentation rebuild preparation and replacement preflight. (verification pending).
@@ -308,7 +310,7 @@ Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/secu
 ## v1 blockers (remaining)
 
 - Clean-machine **offline** MSI install (network off); online install + bundled Typst identity already evidenced 2026-12-01.
-- In-app draft/publication PDF using **Use bundled Typst** (auto-selected on panel load + explicit control; filesystem identity verified; full UI click-through not yet recorded).
+- In-app draft/publication PDF using **Use bundled Typst** (auto-selected on panel load + explicit control; `bundled_typst` checks `--version` 0.13.1; core draft+approved PDF compile/stage/resume evidenced 2026-12-01; full UI click-through not yet recorded).
 - Installer code signing (ADR-013).
 - Real process-termination, disk-full and read-only staff-output hardware sims (P6-03).
 - Maintainer execution of full user-story / quality matrix (P6-06) then tag 1.0.0 (P6-07).

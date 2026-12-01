@@ -86,3 +86,31 @@ fn valid_pdf_envelope(bytes:&[u8])->bool{
  bytes.len()>=16&&bytes.starts_with(b"%PDF-")&&bytes.iter().rposition(|b|!b.is_ascii_whitespace()).is_some_and(|end|bytes[..=end].ends_with(b"%%EOF"))
 }
 #[cfg(test)]mod pdf_envelope_tests{use super::*;#[test]fn rejects_truncated_output(){assert!(!valid_pdf_envelope(b"%PDF-1.7\ntruncated"));assert!(valid_pdf_envelope(b"%PDF-1.7\nbody\n%%EOF\n"));}}
+
+#[cfg(test)]
+mod draft_pdf_runtime_tests {
+ use super::*;
+ use std::path::{Path,PathBuf};
+ fn typst_executable()->Option<PathBuf>{
+  if let Ok(path)=std::env::var("POLICYLOOP_TYPST"){let p=PathBuf::from(path);if p.is_file(){return Some(p);}}
+  let installed=PathBuf::from(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
+  if installed.is_file(){Some(installed)}else{None}
+ }
+ #[test]
+ fn compiles_happy_path_draft_pdf_when_typst_available(){
+  let Some(executable)=typst_executable() else {eprintln!("skipping: Typst not available");return;};
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  g.create_theme("base",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: PolicyLoop\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18").unwrap()).unwrap();
+  let path=Path::new("policy.md");
+  let source="---\ntitle: Example policy\n---\n\n## Purpose\n\n**Approved** text with *emphasis* and [site](https://example.com).\n";
+  g.create_document(path,source).unwrap();
+  let pdf=g.compile_draft_pdf(path,"base",&executable).unwrap();
+  assert!(valid_pdf_envelope(&pdf));
+  assert!(pdf.len()>64);
+  assert_eq!(g.read_document(path).unwrap().text,source);
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}
+

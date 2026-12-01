@@ -224,6 +224,10 @@ fn bundled_typst(app:tauri::AppHandle)->Result<String,String>{
  if !meta.is_file()||meta.file_type().is_symlink(){return Err("Invalid bundled renderer".into());}
  let canonical=std::fs::canonicalize(&path).map_err(|e|e.to_string())?;
  if !canonical.starts_with(std::fs::canonicalize(root).map_err(|e|e.to_string())?){return Err("Renderer escapes resource directory".into());}
+ let output=std::process::Command::new(&canonical).arg("--version").output().map_err(|e|e.to_string())?;
+ if !output.status.success(){return Err("Bundled Typst failed identity check".into());}
+ let version=String::from_utf8_lossy(&output.stdout);
+ if !version.contains("0.13.1"){return Err(format!("Unexpected bundled Typst version: {}",version.trim()));}
  canonical.into_os_string().into_string().map_err(|_|"Renderer path is not UTF-8".into())
 }
 #[tauri::command]

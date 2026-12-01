@@ -41,17 +41,28 @@ function stripRichMarks(body:string):string{
    .replace(new RegExp(String.raw`(?<!\*)\*((?:${richAtom}|(?<!\*)\*\*(${richAtom})\*\*(?!\*))+)\*(?!\*)`,'gu'),'$1')
    .replace(new RegExp(String.raw`(?<!~)~~(${richAtom})~~(?!~)`,'gu'),'$1')
    .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
-   .replace(new RegExp(String.raw`\[(${richAtom})\]\((https?:\/\/[^\s)"<>]+|[./][^\s)"<>]*)(?:\s+"[^"\n]*")?\)`,'gu'),'$1');
+   .replace(new RegExp(String.raw`\[(${richAtom})\]\((https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)(?:\s+"[^"\n]*")?\)`,'gu'),'$1');
  }
  return current;
 }
 export function richVisualEligibility(body:string):boolean {
  const unmarked=stripRichMarks(body);
- // Visual mode stays tight-only (Tiptap normalises loose separators). Native loose lists remain source/render supported.
+ // Visual mode stays tight-only. Nested indent must sit between parent marker end and content column
+ // (covers CommonMark content-column nests and Tiptap's two-space nests under ordered items).
+ type Frame={itemIndent:number;contentCol:number};
+ const stack:Frame[]=[];
  return unmarked.split(/\r?\n/).every(line => {
-   const item = /^( {0,24})(?:- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
-   if (!item) return visualEligibility(line);
-   return item[1].length % 2 === 0 && visualEligibility(item[2])
-     && !item[2].startsWith('#');
+   const item = /^( {0,24})(- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
+   if (!item){stack.length=0;return visualEligibility(line);}
+   const indent=item[1].length;
+   while(stack.length&&indent<=stack[stack.length-1].itemIndent)stack.pop();
+   if(indent!==0){
+    if(!stack.length)return false;
+    const parent=stack[stack.length-1];
+    if(indent<parent.itemIndent+2||indent>parent.contentCol)return false;
+   }
+   if(!visualEligibility(item[3])||item[3].startsWith('#'))return false;
+   stack.push({itemIndent:indent,contentCol:indent+item[2].length});
+   return true;
  });
 }

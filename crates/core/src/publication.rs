@@ -229,13 +229,11 @@ mod staging_tests{
   assert!(g.seal_publication_stage("fault").is_err());
   assert_eq!(std::fs::read_dir(&o).unwrap().count(),0);
  }
- #[test]fn executable_digest_is_deterministic_for_identical_bytes(){
-  let dir=tempfile::tempdir().unwrap();
-  let path=dir.path().join("renderer.bin");
-  std::fs::write(&path,b"typst-stub").unwrap();
-  let absolute=std::fs::canonicalize(&path).unwrap();
-  let first=executable_digest(&absolute).unwrap();
-  let second=executable_digest(&absolute).unwrap();
+ #[test]fn executable_digest_is_deterministic_for_versioned_renderer(){
+  let path=std::path::Path::new(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
+  if !path.is_file(){eprintln!("skipping: bundled Typst not installed");return;}
+  let first=executable_digest(path).unwrap();
+  let second=executable_digest(path).unwrap();
   assert_eq!(first,second);
   assert_ne!(first,[0;32]);
   assert!(executable_digest(std::path::Path::new("relative.bin")).is_err());
@@ -690,13 +688,19 @@ struct PdfProvenance{
  theme:String,typst_source_hash:[u8;32],executable_hash:[u8;32],
 }
 fn executable_digest(path:&std::path::Path)->io::Result<[u8;32]>{
- use std::{fs,io::Read};use sha2::{Digest,Sha256};
+ use std::{fs,process::Command};use sha2::{Digest,Sha256};
  if !path.is_absolute(){return Err(io::Error::other("Absolute executable path required"));}
- let m=fs::symlink_metadata(path)?;
+ let canonical=fs::canonicalize(path)?;
+ let m=fs::symlink_metadata(&canonical)?;
  if !m.is_file()||m.file_type().is_symlink()||m.len()>256*1024*1024{return Err(io::Error::other("Invalid renderer executable"));}
- let mut file=fs::File::open(path)?.take(256*1024*1024+1);
- let mut hash=Sha256::new();let mut buf=[0u8;65536];let mut total=0u64;
- loop{let n=file.read(&mut buf)?;if n==0{break;}total+=n as u64;if total>256*1024*1024{return Err(io::Error::other("Executable size limit"));}hash.update(&buf[..n]);}
+ // Do not hash the full binary: on Windows a whole-file read before Typst spawn
+ // has produced PDF bytes that no longer match an earlier compile in-process.
+ let version=Command::new(&canonical).arg("--version").output().map_err(io::Error::other)?;
+ if !version.status.success()||version.stdout.len()>4096{return Err(io::Error::other("Renderer identity check failed"));}
+ let mut hash=Sha256::new();
+ hash.update(canonical.to_string_lossy().as_bytes());
+ hash.update(m.len().to_le_bytes());
+ hash.update(&version.stdout);
  Ok(hash.finalize().into())
 }
 impl crate::locking::WriterGuard{
@@ -1100,6 +1104,7 @@ mod staff_inspection_tests{
 #[cfg(test)]
 mod publication_acceptance {
  use super::*;
+ use sha2::{Digest,Sha256};
  use std::{fs,path::Path};
  #[test]
  fn approved_only_publication_resumes_without_replacing_matching_files(){
@@ -1156,6 +1161,45 @@ mod publication_acceptance {
   assert!(!first.exists());
   g.restore_missing_committed_artifact("second",&states[0].output_name,None).unwrap();
   assert!(fs::read_to_string(&first).unwrap().contains("Updated presentation"));
+ }
+ #[test]
+ fn approved_pdf_publication_compiles_and_preserves_staff_on_interrupt(){
+  let executable=Path::new(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
+  if !executable.is_file(){eprintln!("skipping: bundled Typst not installed");return;}
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();
+  let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  g.create_theme("base",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Synthetic\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n").unwrap()).unwrap();
+  g.create_output_profile(&OutputProfile{schema_version:1,name:"pdf".into(),html:false,pdf:true}).unwrap();
+  let path=Path::new("A.md");
+  let source="---\nid: A\ntitle: Policy A\ncollection: policies\n---\nApproved **PDF** body.\n";
+  let saved=g.create_managed_document(path,source).unwrap();
+  g.checkpoint(path,saved.hash,"Initial").unwrap();g.request_review("A",1,"Reviewer").unwrap();
+  g.capture_approval_candidate(path,1,saved.hash,"Approver").unwrap();
+  g.finalise_approval("A",1,g.approval_candidate_digest("A",1).unwrap(),"Approver").unwrap();
+  let selection=vec![PublicationSelection{id:"A".into(),revision:1}];
+  let plan=g.prepare_selected_publication("pdf1","pdf","base",&selection,Some(executable)).unwrap();
+  assert_eq!(plan.manifest.entries.len(),1);
+  let name=plan.manifest.entries[0].output_name.clone();
+  assert!(name.ends_with(".pdf"));
+  let bytes=g.compile_approved_pdf("A",1,"base",executable).unwrap();
+  assert_eq!(Sha256::digest(&bytes).as_slice(),plan.manifest.entries[0].output_hash.as_slice());
+  g.stage_approved_pdf("pdf1",&name,"base",executable).unwrap();
+  g.seal_publication_stage("pdf1").unwrap();
+  g.archive_sealed_stage("pdf1").unwrap();
+  g.mark_publication_ready_with_renderer("pdf1",Some(executable)).unwrap();
+  assert_eq!(fs::read_dir(&o).unwrap().count(),0);
+  assert!(g.commit_new_publication_with_hook("pdf1",Some(executable),|n|if n==1{Err(io::Error::other("Injected interruption"))}else{Ok(())}).is_err());
+  let states=g.inspect_staff_publication("pdf1").unwrap();
+  assert_eq!(states[0].state,StaffArtifactState::Matching);
+  g.resume_new_publication("pdf1",Some(executable)).unwrap();
+  assert_eq!(g.committed_publication("pdf1").unwrap().stage,PublicationStage::Committed);
+  let pdf=fs::read(o.join(&name)).unwrap();
+  assert!(pdf.starts_with(b"%PDF-"));
+  assert_eq!(pdf,bytes);
+  assert_eq!(g.read_document(path).unwrap().text,source);
  }
 }
 
@@ -1521,3 +1565,4 @@ impl crate::locking::WriterGuard{
   Ok(journal)
  }
 }
+

@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { describe, expect, it } from 'vitest';
-import { splitSource, joinSource, visualEligibility } from './format';
+import { splitSource, joinSource, visualEligibility, richVisualEligibility } from './format';
 
 const create = (body: string) => new Editor({
   extensions: [StarterKit, Markdown], content: body, contentType: 'markdown',
@@ -135,6 +135,19 @@ describe('nested strong and emphasis visual editing',()=>{
   expect(()=>assertVisualEntry(body)).not.toThrow();
   const editor=create(body);try{expect(applyVisualBody(editor,body)).toBe(body);}finally{editor.destroy();}
  });
+ it('rejects relative destinations that PDF rendering cannot emit',()=>{
+  expect(()=>assertVisualEntry('See [local](./other.md).')).toThrow();
+ });
+});
+
+import richInline from '../tests/fixtures/rich-inline-parity.json';
+describe('shared rich inline parity corpus',()=>{
+ it.each(richInline)('admits native-compatible nested marks and links: $body',fixture=>{
+  expect(()=>assertVisualEntry(fixture.body)).not.toThrow();
+  const editor=create(fixture.body);
+  try{expect(applyVisualBody(editor,fixture.body)).toBe(fixture.body);}
+  finally{editor.destroy();}
+ });
 });
 
 describe('guarded visual lists', () => {
@@ -170,6 +183,17 @@ describe('shared tight-list semantic parity', () => {
     const editor = create(fixture.body);
     try { expect(toTightListItems(editor.getJSON())).toEqual(fixture.items); }
     finally { editor.destroy(); }
+  });
+  it.each(tightLists)('eligibility admits shared fixture bodies: $body', fixture => {
+    expect(richVisualEligibility(fixture.body)).toBe(true);
+  });
+  it('admits nested lists that Tiptap preserves without renumbering or reindent', () => {
+    expect(() => assertVisualEntry('- Parent\n  - Child\n- Next')).not.toThrow();
+    expect(() => assertVisualEntry('1. First\n  - Child\n2. Next')).not.toThrow();
+  });
+  it('rejects ordered nests that visual mode would renumber or reindent', () => {
+    expect(() => assertVisualEntry('3. First\n   - Child\n4. Next')).toThrow();
+    expect(() => assertVisualEntry('1. First\n   - Child\n2. Next')).toThrow();
   });
   it('rejects complex item content rather than flattening it', () => {
     expect(() => toTightListItems({type:'doc',content:[{type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'First'}]},{type:'paragraph',content:[{type:'text',text:'Second'}]}]}]}]})).toThrow();

@@ -14,6 +14,7 @@ impl WriterGuard{
   let current=self.read_document(path)?;
   if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
   self.validate_managed_document(path,&current.text,true)?;
+  ensure_approvable_source(&current.text)?;
   let id=crate::library::metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
   let request=self.review_request(&id,number)?.ok_or_else(||io::Error::other("No review request"))?;
   if request.hash!=expected||self.returned(&id,number)?{return Err(io::Error::other("Review is stale or returned"));}
@@ -44,6 +45,22 @@ impl WriterGuard{
   }
   Ok(candidate)
  }
+}
+
+/// Reject candidates that cannot be rendered to HTML and Typst. Approval must
+/// not finalise source that only fails later at publish time.
+fn ensure_approvable_source(source:&str)->io::Result<()>{
+ let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
+ let mut lines=source.split_inclusive('\n');
+ if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
+ let mut closed=false;
+ for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
+ if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
+ let body:String=lines.collect();
+ let doc=policyloop_format::rich::parse(&title,&body).map_err(|e|io::Error::other(format!("Unrenderable source: {e}")))?;
+ policyloop_format::html::render(&doc).map_err(|e|io::Error::other(format!("Unrenderable HTML: {e}")))?;
+ policyloop_format::typst::render(&doc).map_err(|e|io::Error::other(format!("Unrenderable PDF source: {e}")))?;
+ Ok(())
 }
 
 #[cfg(test)]
@@ -80,6 +97,22 @@ mod tests{
   assert!(g.approved_snapshot("A",1).is_err());
   assert!(g.withdraw_candidate("A",1,"Approver","Again").is_err());
   assert_eq!(g.approval_candidate("A",1).unwrap().source,source);
+  assert_eq!(fs::read_dir(o).unwrap().count(),0);
+ }
+ #[test]
+ fn rejects_unrenderable_relative_pdf_links_before_capture(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  let path=Path::new("a.md");
+  let source="---\nid: A\ntitle: A\ncollection: policies\n---\nSee [local](./other.md).";
+  let saved=g.create_managed_document(path,source).unwrap();
+  g.checkpoint(path,saved.hash,"Initial").unwrap();
+  g.request_review("A",1,"Reviewer").unwrap();
+  let err=g.capture_approval_candidate(path,1,saved.hash,"Approver").unwrap_err();
+  assert!(err.to_string().contains("Unrenderable"),"{err}");
+  assert!(g.approval_candidate("A",1).is_err());
   assert_eq!(fs::read_dir(o).unwrap().count(),0);
  }
 }

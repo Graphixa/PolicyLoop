@@ -37,7 +37,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <label>Link URL <input value={linkUrl} onChange={e=>setLinkUrl(e.target.value)} aria-label="Link URL"/></label>
       <button onClick={() => {
         const href=linkUrl.trim();
-        if(!/^(https?:\/\/[^\s)"<>]+|[./][^\s)"<>]+)$/.test(href)){setError('Link URL must be http(s) or a relative path.');return;}
+        if(!/^(https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)$/.test(href)){setError('Link URL must be http(s) or mailto.');return;}
         editor.chain().focus().extendMarkRange('link').setMark('link',{href}).run();setError('');
       }} aria-pressed={editor.isActive('link')}>Apply link</button>
       <button disabled={!editor.isActive('link')} onClick={() => editor.chain().focus().unsetMark('link').run()}>Remove link</button>
@@ -48,7 +48,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
-    <p>Visual mode supports paragraphs, headings, bold, italic, nested strong/emphasis, strikethrough, inline code, simple links, and canonical lists when round-trip checks succeed. Other formatting requires source mode.</p>
+    <p>Visual mode supports paragraphs, headings, bold, italic, nested strong/emphasis, strikethrough, inline code, http(s)/mailto links, and canonical lists when round-trip checks succeed. Other formatting requires source mode.</p>
     <EditorContent editor={editor} aria-label="Visual document editor"/>
     <div className="toolbar"><button onClick={() => {
       let body: string;

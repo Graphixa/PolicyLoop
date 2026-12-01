@@ -473,3 +473,19 @@ mod shared_tight_list_parity {
         }
     }
 }
+
+#[cfg(test)]
+mod shared_rich_inline_parity {
+    use super::*;
+    #[test]
+    fn parses_and_serialises_frontend_corpus() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/rich-inline-parity.json")).unwrap();
+        for fixture in fixtures {
+            let body = fixture["body"].as_str().unwrap();
+            let doc = parse("Synthetic", body).unwrap();
+            assert!(crate::html::render(&doc).is_ok(), "{body}");
+            assert!(crate::typst::render(&doc).is_ok(), "{body}");
+            assert_eq!(parse("Synthetic", &serialise(&doc).unwrap()).unwrap(), doc, "{body}");
+        }
+    }
+}

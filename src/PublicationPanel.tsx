@@ -46,6 +46,7 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <button onClick={()=>action('current_impact',{})}>Inspect current dependency impact</button>
  <label>Previous committed transaction <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
  <button disabled={!previous||!id} onClick={()=>action('publication_rebuild',{...args,previous,theme})}>Prepare presentation rebuild</button>
+ <button disabled={!previous||!id||!profile} onClick={()=>void run(async()=>{if(!window.confirm('Prepare a private migration to the selected successor profile using the previous approved revisions?'))return;setPlan(await invoke<Plan>('prepare_profile_migration',{...args,previous,profile,theme}));setResult('Migration prepared privately. Stage, seal and archive before reserving the lifecycle.');})}>Prepare successor profile migration</button>
  <button disabled={!previous||!id} onClick={()=>action('publication_manifest_changes',{previous,id})}>Preview manifest additions, removals and changes</button>
  <p>Lifecycle execution requires exclusive staff-folder access. Inspect the current states before proceeding.</p>
  <label><input type="checkbox" checked={allowRemoval} onChange={e=>setAllowRemoval(e.target.checked)}/> Authorise proposed obsolete artefact removal</label>

@@ -1276,6 +1276,10 @@ pub struct ManifestChange{pub output_name:String,pub kind:ManifestChangeKind,pub
 pub fn compare_publication_manifests(old:&PublicationManifest,new:&PublicationManifest)->io::Result<Vec<ManifestChange>>{
  old.validate()?;new.validate()?;
  if old.profile!=new.profile{return Err(io::Error::other("Publication profiles differ"));}
+ compare_lifecycle_entries(old,new)
+}
+fn compare_lifecycle_entries(old:&PublicationManifest,new:&PublicationManifest)->io::Result<Vec<ManifestChange>>{
+ old.validate()?;new.validate()?;
  let mut changes=Vec::new();
  for prior in &old.entries{
   let next=new.entries.iter().find(|e|e.output_name.eq_ignore_ascii_case(&prior.output_name));
@@ -1295,7 +1299,9 @@ impl crate::locking::WriterGuard{
  pub fn publication_manifest_changes(&self,previous:&str,next:&str)->io::Result<Vec<ManifestChange>>{
   self.require_current_publication(previous)?;
   if previous==next{return Err(io::Error::other("Distinct transactions required"));}
-  compare_publication_manifests(&self.committed_publication(previous)?.manifest,&self.prepared_publication(next)?.manifest)
+  let old=self.committed_publication(previous)?.manifest;let new=self.prepared_publication(next)?.manifest;
+  if old.profile!=new.profile{self.validate_profile_migration(&old,&new)?;}
+  compare_lifecycle_entries(&old,&new)
  }
 }
 #[cfg(test)]mod manifest_change_tests{
@@ -1315,6 +1321,7 @@ impl crate::locking::WriterGuard{
  pub fn preflight_publication_lifecycle(&self,previous:&str,next:&str,renderer:Option<&std::path::Path>)->io::Result<Vec<ManifestChange>>{
   use std::fs;
   let changes=self.publication_manifest_changes(previous,next)?;
+  self.reject_lifecycle_overlap(previous,&self.prepared_publication(next)?.manifest)?;
   self.reject_pending_replacement(previous,Some(next))?;
   if changes.iter().any(|c|matches!(c.kind,ManifestChangeKind::IdentityConflict|ManifestChangeKind::Downgrade)){return Err(io::Error::other("Invalid lifecycle change"));}
   self.verify_provenance_with_renderer(next,renderer)?;
@@ -1366,7 +1373,7 @@ impl crate::locking::WriterGuard{
   let roots=crate::WorkspaceRoots::open(&self.source,&self.output)?;
   if roots.source!=self.source||roots.output!=self.output{return Err(io::Error::other("Workspace roots changed"));}
   let mut out=Vec::new();
-  for c in compare_publication_manifests(&r.previous_manifest,&r.next_manifest)?{
+  for c in compare_lifecycle_entries(&r.previous_manifest,&r.next_manifest)?{
    let p=roots.output.join(&c.output_name);
    let state=match fs::symlink_metadata(&p){
     Err(e) if e.kind()==io::ErrorKind::NotFound=>"absent",Err(e)=>return Err(e),
@@ -1399,6 +1406,8 @@ impl crate::locking::WriterGuard{
   let other=if rollback{&r.next}else{&r.previous};
   self.verify_provenance_with_renderer(target,renderer)?;
   self.verify_stage_archive(target)?;self.verify_stage_archive(other)?;
+  if r.previous_manifest.profile!=r.next_manifest.profile{self.validate_profile_migration(&r.previous_manifest,&r.next_manifest)?;}
+  self.reject_lifecycle_overlap(&r.previous,&r.next_manifest)?;
   let states=self.inspect_lifecycle(id)?;
   if states.iter().any(|(c,s)|s=="conflict"||matches!(c.kind,ManifestChangeKind::IdentityConflict|ManifestChangeKind::Downgrade)||(!rollback&&c.kind==ManifestChangeKind::Removed&&(!r.allow_removal||!allow_removal))){return Err(io::Error::other("Lifecycle conflict or removal not authorised"));}
   let read=|path:&std::path::Path,expected:[u8;32]|->io::Result<Vec<u8>>{
@@ -1448,5 +1457,43 @@ impl crate::locking::WriterGuard{
   if expected.name.eq_ignore_ascii_case(&next.name){return Err(io::Error::other("Successor requires a distinct profile name"));}
   if serde_json::to_vec(&self.output_profile(&expected.name)?).map_err(io::Error::other)?!=serde_json::to_vec(expected).map_err(io::Error::other)?{return Err(io::Error::other("Original profile changed"));}
   self.create_output_profile(next)
+ }
+}
+
+impl crate::locking::WriterGuard{
+ /// A profile migration changes presentation formats, not approved revisions.
+ fn validate_profile_migration(&self,old:&PublicationManifest,new:&PublicationManifest)->io::Result<()>{
+  let profile=self.output_profile(&new.profile)?;
+  let mut revisions=std::collections::BTreeMap::new();
+  for e in &old.entries{
+   if let Some(prior)=revisions.insert(e.id.as_str(),(e.revision,e.source_hash)){if prior!=(e.revision,e.source_hash){return Err(io::Error::other("Ambiguous previous approved revision"));}}
+  }
+  let mut expected=std::collections::BTreeSet::new();
+  for (id,_) in &revisions{for ext in ["html","pdf"]{if (ext=="html"&&profile.html)||(ext=="pdf"&&profile.pdf){expected.insert(profile.filename(id,ext)?);}}}
+  for e in &new.entries{
+   if revisions.get(e.id.as_str())!=Some(&(e.revision,e.source_hash))||!expected.remove(&e.output_name){return Err(io::Error::other("Migration changes approved selection or format"));}
+  }
+  if !expected.is_empty(){return Err(io::Error::other("Incomplete successor profile selection"));}Ok(())
+ }
+ fn reject_lifecycle_overlap(&self,previous:&str,next:&PublicationManifest)->io::Result<()>{
+  for id in self.current_publications()?{
+   if id==previous{continue;}
+   let other=self.committed_publication(&id)?.manifest;
+   if other.profile.eq_ignore_ascii_case(&next.profile)||other.entries.iter().any(|e|next.entries.iter().any(|n|n.output_name.eq_ignore_ascii_case(&e.output_name))){return Err(io::Error::other("Successor profile or staff filename already current"));}
+  }Ok(())
+ }
+ pub fn prepare_profile_migration(&self,previous:&str,next:&str,profile:&str,theme:&str,renderer:Option<&std::path::Path>)->io::Result<PublicationJournal>{
+  self.require_current_publication(previous)?;self.reject_pending_replacement(previous,None)?;
+  let old=self.committed_publication(previous)?.manifest;
+  if old.profile.eq_ignore_ascii_case(profile){return Err(io::Error::other("Select a distinct successor profile"));}
+  let successor=self.output_profile(profile)?;
+  let mut revisions=std::collections::BTreeMap::new();
+  for e in &old.entries{if let Some(prior)=revisions.insert(e.id.clone(),e.revision){if prior!=e.revision{return Err(io::Error::other("Ambiguous approved selection"));}}}
+  let selection:Vec<_>=revisions.into_iter().map(|(id,revision)|PublicationSelection{id,revision}).collect();
+  for id in self.current_publications()?{if id!=previous&&self.committed_publication(&id)?.manifest.profile.eq_ignore_ascii_case(&successor.name){return Err(io::Error::other("Successor profile already current"));}}
+  let journal=self.prepare_selected_publication(next,profile,theme,&selection,renderer)?;
+  self.validate_profile_migration(&old,&journal.manifest)?;
+  self.reject_lifecycle_overlap(previous,&journal.manifest)?;
+  Ok(journal)
  }
 }

@@ -189,18 +189,15 @@ impl Workspace {
             .create_new(true)
             .open(&marker)?;
         reservation.sync_all()?;
-        for directory in [
-            "content",
-            "collections",
-            "themes",
-            "layouts",
-            "components",
-            "assets",
-            "automations",
-            "history",
-            "publications",
-            ".policyloop",
-        ] {
+        // Recheck after reservation to detect entries introduced before it.
+        for entry in fs::read_dir(&roots.source)? {
+            if entry?.file_name() != std::ffi::OsStr::new(".policyloop-initialising") {
+                drop(reservation);
+                fs::remove_file(&marker)?;
+                return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Private workspace directory changed during initialisation"));
+            }
+        }
+        for directory in ["content", "collections", "themes", "layouts", "components", "assets", "automations", "history", "publications", ".policyloop"] {
             fs::create_dir(roots.source.join(directory))?;
         }
         for directory in [
@@ -263,4 +260,19 @@ mod initialisation_tests {
         assert_eq!(fs::read(source.join("existing.md")).unwrap(), b"preserve");
         assert!(!source.join("workspace.yaml").exists());
     }
+}
+
+#[derive(Debug,Serialize,PartialEq,Eq)]
+pub struct MigrationPlan{pub from:u32,pub to:u32,pub requires_backup:bool}
+/// No speculative migrations: schema 1 is the only supported format.
+pub fn plan_migration(from:u32,to:u32)->io::Result<MigrationPlan>{
+ if from!=1||to!=1{return Err(invalid("No registered migration for these schema versions"));}
+ Ok(MigrationPlan{from,to,requires_backup:false})
+}
+#[cfg(test)]mod migration_tests{
+ use super::*;
+ #[test]fn unknown_versions_fail_closed(){
+  assert_eq!(plan_migration(1,1).unwrap(),MigrationPlan{from:1,to:1,requires_backup:false});
+  for (a,b) in [(0,1),(1,2),(2,1),(2,2)]{assert!(plan_migration(a,b).is_err());}
+ }
 }

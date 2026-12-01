@@ -32,7 +32,7 @@ describe('visual editor conformance spike', () => {
 
 import fixtures from '../tests/fixtures/semantic-parity.json';
 import { toSemantic } from './semantic';
-import { visualMarkdown } from './roundtrip';
+import { applyVisualBody, assertRoundTrip, assertVisualEntry, visualMarkdown } from './roundtrip';
 import mixedBody from '../spikes/typst/example.md?raw';
 import mixedDocument from '../spikes/typst/example.json';
 describe('shared native/editor parity corpus', () => {
@@ -103,5 +103,97 @@ describe('conservative visual entry safety', () => {
     const editor = create(doc.body);
     try { expect(splitSource(joinSource({...doc, body: editor.getMarkdown()})).frontmatter).toBe(doc.frontmatter); }
     finally { editor.destroy(); }
+  });
+});
+
+describe('visual entry safety', () => {
+  it.each(['## Purpose\n\nA simple policy.', 'First paragraph.\n\nSecond paragraph.'])('admits stable source: %s', body => {
+    expect(() => assertVisualEntry(body)).not.toThrow();
+  });
+  it.each([
+    '***nested***', '+ List entry', '[label](https://example.test)', 'Hello &amp; world',
+    'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
+  ])('blocks unsupported or normalising source before editing: %s', body => {
+    expect(() => assertVisualEntry(body)).toThrow();
+  });
+  it('does not alter unsupported source or YAML metadata', () => {
+    const source = '---\nid: TEST-003\ncustom: [a, b]\n---\nText  \nNext';
+    expect(() => assertVisualEntry(splitSource(source).body)).toThrow();
+    expect(joinSource(splitSource(source))).toBe(source);
+  });
+});
+
+describe('visual apply byte preservation', () => {
+  it.each(['Example.\n', '## Scope\r\n\r\nExample.\r\n', 'Example.\n\n'])('preserves unchanged source bytes: %s', body => {
+    const editor = create(body);
+    try { expect(applyVisualBody(editor, body)).toBe(body); }
+    finally { editor.destroy(); }
+  });
+  it('serialises a changed model', () => {
+    const editor = create('Example.');
+    try { editor.commands.insertContent('Updated '); expect(applyVisualBody(editor, 'Example.')).toContain('Updated'); }
+    finally { editor.destroy(); }
+  });
+});
+
+it('retains CRLF convention when visual content changes',()=>{
+ const body='First.\r\n\r\nSecond.';
+ const editor=create(body);
+ try{editor.commands.insertContent('Updated ');const next=applyVisualBody(editor,body);expect(next).toContain('\r\n');expect(next.replace(/\r\n/g,'')).not.toContain('\n');}
+ finally{editor.destroy();}
+});
+
+describe('restricted rich visual editing',()=>{
+ it.each(['**Bold** text.','*Italic* text.','## **Heading**','A **bold** and *italic* example.'])('round trips canonical marks: %s',body=>{
+  expect(()=>assertVisualEntry(body)).not.toThrow();
+  const editor=create(body);try{expect(applyVisualBody(editor,body)).toBe(body);}finally{editor.destroy();}
+ });
+ it('serialises a newly applied bold mark',()=>{
+  const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleBold();expect(assertRoundTrip(editor)).toBe('**Example**');}finally{editor.destroy();}
+ });
+});
+
+ describe('canonical strikethrough visual editing',()=>{
+ it('preserves canonical strike source',()=>{expect(()=>assertVisualEntry('~~Obsolete~~ text.')).not.toThrow();});
+ it('serialises a newly applied strike mark',()=>{const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleStrike();expect(assertRoundTrip(editor)).toBe('~~Example~~');}finally{editor.destroy();}});
+ it.each(['~~~','~~ spaced ~~','~~**nested**~~','~~unclosed'])('rejects unsupported strike syntax: %s',body=>{expect(()=>assertVisualEntry(body)).toThrow();});
+ });
+
+describe('guarded visual lists', () => {
+  it.each(['- First\n- Second', '1. First\n2. Second'])('admits canonical tight lists: %s', body => {
+    expect(() => assertVisualEntry(body)).not.toThrow();
+    const editor = create(body);
+    try { expect(applyVisualBody(editor, body)).toBe(body); }
+    finally { editor.destroy(); }
+  });
+  it.each(['- [ ] Task', '- **unclosed', '- <b>HTML</b>', '   - Ambiguous'])('rejects unsupported list syntax: %s', body => {
+    expect(() => assertVisualEntry(body)).toThrow();
+  });
+  it('checks nested list model fidelity before applying', () => {
+    const editor = create('- Parent\n  - Child');
+    try {
+      const output = assertRoundTrip(editor);
+      const reopened = create(output);
+      try { expect(reopened.getJSON()).toEqual(editor.getJSON()); }
+      finally { reopened.destroy(); }
+    } finally { editor.destroy(); }
+  });
+  it('rejects applying an unsupported original even if its parsed model is unchanged', () => {
+    const editor = create('> Quoted');
+    try { expect(() => applyVisualBody(editor, '> Quoted')).toThrow(); }
+    finally { editor.destroy(); }
+  });
+});
+
+import tightLists from '../tests/fixtures/tight-list-parity.json';
+import { toTightListItems } from './semantic';
+describe('shared tight-list semantic parity', () => {
+  it.each(tightLists)('projects native-compatible list hierarchy: $body', fixture => {
+    const editor = create(fixture.body);
+    try { expect(toTightListItems(editor.getJSON())).toEqual(fixture.items); }
+    finally { editor.destroy(); }
+  });
+  it('rejects complex item content rather than flattening it', () => {
+    expect(() => toTightListItems({type:'doc',content:[{type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'First'}]},{type:'paragraph',content:[{type:'text',text:'Second'}]}]}]}]})).toThrow();
   });
 });

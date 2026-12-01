@@ -11,6 +11,7 @@ use std::{
 pub struct WriterGuard {
     file: File,
     pub(crate) source: std::path::PathBuf,
+    pub(crate) output: std::path::PathBuf,
 }
 
 impl WriterGuard {
@@ -44,10 +45,7 @@ impl WriterGuard {
             Err(e) => return Err(e),
         };
         FileExt::try_lock_exclusive(&file)?;
-        Ok(Self {
-            file,
-            source: workspace.roots.source.clone(),
-        })
+        Ok(Self { file, source: workspace.roots.source.clone(), output: workspace.roots.output.clone() })
     }
 }
 

@@ -2519,12 +2519,23 @@ version = "0.0.1"
 dependencies = [
  "fs2",
  "notify",
+ "policyloop-format",
  "pulldown-cmark",
  "rusqlite",
  "serde",
+ "serde_json",
  "serde_yaml",
  "sha2 0.10.9",
  "tempfile",
+]
+
+[[package]]
+name = "policyloop-format"
+version = "0.0.1"
+dependencies = [
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

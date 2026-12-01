@@ -21,7 +21,7 @@ it('previews recovery and preserves the editor when native restoration rejects a
       case 'list_documents': case 'list_collections': return [];
       case 'inspect_recovery': return [{record:'before-test.yaml',path:'policy.md',status:'ReplacementPresent'}];
       case 'read_recovery': return {path:'policy.md',original:'Saved original',record_hash:recordHash,current_hash:hash};
-      case 'restore_recovery':
+      case 'restore_previewed_recovery':
         expect(payload).toEqual({record:'before-test.yaml',expectedRecord:recordHash,expected:hash});
         if (conflict) throw new Error('Document changed externally');
         return {text:'Saved original',hash:recordHash};

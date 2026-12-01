@@ -97,3 +97,23 @@ export function visualEligibility(body: string): boolean {
     && !/ {2,}$/.test(line);
   }) && !inFence;
 }
+
+// Narrow rich subset: canonical emphasis, strong and strikethrough spans.
+// Plain-text paste continues to use visualEligibility, not this gate.
+export function richVisualEligibility(body:string):boolean {
+ const plain=body.replace(/(?<!\*)\*\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*\*(?!\*)/gu,'$1')
+  .replace(/(?<!\*)\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*(?!\*)/gu,'$1');
+ const unmarked=plain.replace(/(?<!~)~~([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)~~(?!~)/gu,'$1');
+ // Permit only canonical tight list lines. Exact Markdown and model round-trip
+ // checks still decide whether a particular list is editable.
+ return unmarked.split(/\r?\n/).every(line => {
+   const item = /^( {0,24})(?:- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
+   // visualEligibility permits asterisks for the broader spike. Rich entry still
+   // rejects any mark that the canonical patterns above did not remove.
+   const plain = item?.[2] ?? line;
+   if (/[*~]/.test(plain)) return false;
+   if (!item) return visualEligibility(line);
+   return item[1].length % 2 === 0 && visualEligibility(item[2])
+     && !item[2].startsWith('#');
+ });
+}

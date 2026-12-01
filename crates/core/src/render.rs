@@ -1,0 +1,88 @@
+//! Private draft previews. Rendering is not approval or publication.
+use crate::{locking::WriterGuard,theme::resolve_theme};
+use policyloop_format::{presentation::Presentation,rich};
+use std::{io,path::Path};
+#[derive(Debug,serde::Serialize)]
+pub struct Preview{pub source_hash:[u8;32],pub html:String,pub typst:String}
+impl WriterGuard{
+ pub fn preview_document(&self,path:&Path,theme:&str)->io::Result<Preview>{
+  let snapshot=self.read_document(path)?;
+  self.render_snapshot(&snapshot.text,snapshot.hash,theme)
+ }
+ /// Render captured approved bytes, never the working document.
+ pub fn preview_approved(&self,id:&str,number:u64,theme:&str)->io::Result<Preview>{
+  let (candidate,_)=self.approved_snapshot(id,number)?;
+  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some((&candidate.source_path,&candidate.dependencies)))
+ }
+ fn render_snapshot(&self,source:&str,source_hash:[u8;32],theme:&str)->io::Result<Preview>{
+  self.render_snapshot_with_pins(source,source_hash,theme,None)
+ }
+ fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,pins:Option<(&str,&[crate::dependencies::PinnedDependency])>)->io::Result<Preview>{
+  let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
+  let mut lines=source.split_inclusive('\n');
+  if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
+  let mut closed=false;
+  for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
+  if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
+  let body:String=lines.collect();
+  let (body,assets)=match pins{
+   Some((path,p))=>crate::dependencies::expand_pinned_render_source(path,&body,p)?,
+   None=>(body,std::collections::BTreeMap::new())
+  };
+  let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
+  let tokens=resolve_theme(theme,&self.load_themes()?)?;
+  let settings=Presentation{
+   brand:tokens.brand.ok_or_else(||io::Error::other("Missing brand"))?,
+   accent:tokens.accent.ok_or_else(||io::Error::other("Missing accent"))?,
+   body_size:tokens.body_size.ok_or_else(||io::Error::other("Missing body size"))?,
+   heading_size:tokens.heading_size.ok_or_else(||io::Error::other("Missing heading size"))?,
+   alert_accents:tokens.alert_accents,
+   container_accents:tokens.container_accents,
+   boxes:tokens.boxes,
+  };
+  Ok(Preview{source_hash,html:policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?})
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn preview_preserves_source_and_staff_folder(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let theme=crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Example\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18").unwrap();
+  g.create_theme("base",theme).unwrap();
+  let path=Path::new("a.md");let source="---\ntitle: Example\n---\n\n**Text**";
+  let saved=g.create_document(path,source).unwrap();
+  let preview=g.preview_document(path,"base").unwrap();
+  assert_eq!(preview.source_hash,saved.hash);assert!(preview.html.contains("<strong>Text</strong>"));
+  assert_eq!(g.read_document(path).unwrap().text,source);assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+}
+
+impl WriterGuard{
+ /// Compile generated approved Typst source in an isolated temporary directory.
+ /// The explicitly configured executable must be trusted.
+ pub fn compile_approved_pdf(&self,id:&str,number:u64,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
+  let preview=self.preview_approved(id,number,theme)?;
+  compile_preview_pdf(&preview,executable)
+ }
+ pub fn compile_draft_pdf(&self,path:&Path,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
+  let preview=self.preview_document(path,theme)?;compile_preview_pdf(&preview,executable)
+ }
+}
+fn compile_preview_pdf(preview:&Preview,executable:&Path)->io::Result<Vec<u8>>{
+  let temp=tempfile::tempdir()?;
+  let dir=std::fs::canonicalize(temp.path())?;
+  std::fs::write(dir.join("document.typ"),preview.typst.as_bytes())?;
+  let output=dir.join("document.pdf");
+  let args=vec!["compile".into(),"--root".into(),dir.as_os_str().into(),"--ignore-system-fonts".into(),"document.typ".into(),"document.pdf".into()];
+  let bytes=crate::converter::run(executable,&dir,&args,&output,64*1024*1024)?;
+  if !valid_pdf_envelope(&bytes){return Err(io::Error::other("Invalid PDF output"));}
+  Ok(bytes)
+}
+
+fn valid_pdf_envelope(bytes:&[u8])->bool{
+ bytes.len()>=16&&bytes.starts_with(b"%PDF-")&&bytes.iter().rposition(|b|!b.is_ascii_whitespace()).is_some_and(|end|bytes[..=end].ends_with(b"%%EOF"))
+}
+#[cfg(test)]mod pdf_envelope_tests{use super::*;#[test]fn rejects_truncated_output(){assert!(!valid_pdf_envelope(b"%PDF-1.7\ntruncated"));assert!(valid_pdf_envelope(b"%PDF-1.7\nbody\n%%EOF\n"));}}

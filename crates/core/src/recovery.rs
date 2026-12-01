@@ -192,7 +192,7 @@ mod tests {
         )
         .unwrap();
         assert!(guard
-            .restore_recovery(&report.record, preview.record_hash, second.hash)
+            .restore_previewed_recovery(&report.record, preview.record_hash, second.hash)
             .is_err());
         assert!(guard
             .read_document(path)
@@ -204,12 +204,12 @@ mod tests {
         changed_record.push(b'\n');
         fs::write(&journal, changed_record).unwrap();
         assert!(guard
-            .restore_recovery(&report.record, preview.record_hash, second.hash)
+            .restore_previewed_recovery(&report.record, preview.record_hash, second.hash)
             .is_err());
         assert_eq!(guard.read_document(path).unwrap().text, next);
         fs::write(&journal, &saved_record).unwrap();
         let restored = guard
-            .restore_recovery(&report.record, preview.record_hash, second.hash)
+            .restore_previewed_recovery(&report.record, preview.record_hash, second.hash)
             .unwrap();
         assert_eq!(restored.text, original);
         assert_eq!(fs::read(&journal).unwrap(), saved_record);
@@ -263,6 +263,7 @@ pub struct RecoveryReport {
     pub record: String,
     pub path: PathBuf,
     pub status: String,
+    pub replacement_hash: Option<[u8; 32]>,
 }
 #[derive(serde::Serialize)]
 pub struct RecoveryPreview {
@@ -320,7 +321,7 @@ impl WriterGuard {
             current_hash,
         })
     }
-    pub fn restore_recovery(
+    pub fn restore_previewed_recovery(
         &self,
         name: &str,
         expected_record: [u8; 32],
@@ -361,6 +362,7 @@ impl WriterGuard {
                         record: name,
                         path: PathBuf::new(),
                         status: "InvalidRecord".into(),
+                        replacement_hash: None,
                     });
                     continue;
                 }
@@ -381,8 +383,62 @@ impl WriterGuard {
                 record: entry.file_name().to_string_lossy().into_owned(),
                 path: record.path,
                 status,
+                replacement_hash: record.replacement_hash,
             });
         }
         Ok(reports)
+    }
+}
+
+impl WriterGuard {
+    /// Explicitly restore a retained original, only over the recorded replacement.
+    /// Diverged and legacy records require manual inspection.
+    pub fn restore_recovery(&self, name: &str, expected: [u8;32]) -> io::Result<crate::documents::DocumentSnapshot> {
+        use std::io::Read;
+        if !name.starts_with("before-") || !name.ends_with(".yaml") ||
+            !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.') {
+            return Err(io::Error::other("Invalid recovery record name"));
+        }
+        let directory = self.source.join(".policyloop/journal");
+        let meta = fs::symlink_metadata(&directory)?;
+        if !meta.is_dir() || meta.file_type().is_symlink() || !fs::canonicalize(&directory)?.starts_with(&self.source) {
+            return Err(io::Error::other("Invalid recovery directory"));
+        }
+        let path = directory.join(name);
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.is_file() || meta.file_type().is_symlink() { return Err(io::Error::other("Invalid recovery record")); }
+        let mut yaml = String::new();
+        fs::File::open(path)?.take(32*1024*1024+1).read_to_string(&mut yaml)?;
+        if yaml.len()>32*1024*1024 { return Err(io::Error::other("Recovery record too large")); }
+        let record: SavedRecord = serde_yaml::from_str(&yaml).map_err(io::Error::other)?;
+        if record.schema_version != 1 || record.replacement_hash != Some(expected) {
+            return Err(io::Error::other("Recovery record does not match expected replacement"));
+        }
+        let current = self.read_document(&record.path)?;
+        if current.hash != expected { return Err(io::Error::new(io::ErrorKind::WouldBlock,"Document changed externally")); }
+        self.replace_document(&record.path, expected, &record.original)
+    }
+}
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+    #[test]
+    fn restores_only_matching_replacement_and_preserves_records() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("private");
+        let output = temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace = crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();
+        let guard = WriterGuard::acquire(&workspace).unwrap();
+        let path = Path::new("policy.md");
+        let original = guard.create_document(path,"Original").unwrap();
+        let replacement = guard.replace_document(path,original.hash,"Updated").unwrap();
+        let record = guard.inspect_recovery().unwrap().remove(0).record;
+        assert!(guard.restore_recovery("../outside.yaml",replacement.hash).is_err());
+        assert!(guard.restore_recovery(&record,original.hash).is_err());
+        assert_eq!(guard.restore_recovery(&record,replacement.hash).unwrap().text,"Original");
+        assert_eq!(guard.inspect_recovery().unwrap().len(),2);
+        assert!(guard.restore_recovery(&record,replacement.hash).is_err());
     }
 }

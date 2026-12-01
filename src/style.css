@@ -2,3 +2,8 @@
 .tiptap table { border-collapse: collapse; }
 .tiptap th, .tiptap td { border: 1px solid #9cabb0; min-width: 4rem; padding: 0.25rem 0.5rem; }
 .tiptap th { background: #eef4f4; }
+.skip-link{position:absolute;left:1rem;top:1rem;transform:translateY(-200%);padding:.75rem;background:Canvas;color:CanvasText;z-index:100}
+.skip-link:focus{transform:none}
+:focus-visible{outline:3px solid Highlight;outline-offset:3px}
+#document-editor{scroll-margin-top:1rem}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}}

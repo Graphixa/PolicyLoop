@@ -1,3 +1,7 @@
+pub mod presentation;
+pub mod typst;
+pub mod html;
+pub mod rich;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
@@ -524,3 +528,5 @@ mod parity {
         }
     }
 }
+
+pub mod raster;

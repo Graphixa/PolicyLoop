@@ -76,7 +76,7 @@ pub fn review_extracted_media(root:&Path)->io::Result<Vec<ExtractedAsset>>{
    let extension=path.extension().and_then(|s|s.to_str()).unwrap_or("").to_ascii_lowercase();
    let valid=match extension.as_str(){"png"=>bytes.starts_with(b"\x89PNG\r\n\x1a\n"),"jpg"|"jpeg"=>bytes.starts_with(b"\xff\xd8\xff"),"gif"=>bytes.starts_with(b"GIF87a")||bytes.starts_with(b"GIF89a"),_=>false};
    if !valid{return Err(io::Error::other("Unsupported or mismatched media type"));}
-   policyloop_format::raster::dimensions(&bytes).map_err(io::Error::other)?;
+   policyloop_format::raster::validate_container(&bytes).map_err(io::Error::other)?;
    let relative=path.strip_prefix(root).map_err(io::Error::other)?.to_str().ok_or_else(||io::Error::other("Invalid media path"))?.replace('\\',"/");
    if out.iter().any(|a|a.path.eq_ignore_ascii_case(&relative)){return Err(io::Error::other("Media case collision"));}
    out.push(ExtractedAsset{path:relative,hash:Sha256::digest(&bytes).into(),bytes});
@@ -91,7 +91,7 @@ mod media_tests{
  #[test]fn rejects_mismatched_media_and_captures_hash(){
   let t=tempfile::tempdir().unwrap();
   std::fs::write(t.path().join("a.png"),b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01").unwrap();
-  let assets=review_extracted_media(t.path()).unwrap();assert_eq!(assets.len(),1);assert_eq!(assets[0].path,"a.png");
+  assert!(review_extracted_media(t.path()).is_err());
   std::fs::write(t.path().join("b.jpg"),b"not an image").unwrap();
   assert!(review_extracted_media(t.path()).is_err());
  }
@@ -106,7 +106,7 @@ mod media_tests{
     let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing extracted image"))?;
     let hash:[u8;32]=Sha256::digest(&asset.bytes).into();
     if hash!=asset.hash{return Err(io::Error::other("Extracted image hash mismatch"));}
-    policyloop_format::raster::dimensions(&asset.bytes).map_err(io::Error::other)?;
+    policyloop_format::raster::validate_container(&asset.bytes).map_err(io::Error::other)?;
    }
   }
   Ok(())
@@ -194,7 +194,7 @@ mod acceptance_tests{
   if u16at(end+4)?!=0||u16at(end+6)?!=0||u16at(end+8)? as usize!=count||count==0||count>4096{return Err(invalid());}
   let mut p=u32at(end+16)? as usize;let size=u32at(end+12)? as usize;
   if p.checked_add(size)!=Some(end){return Err(invalid());}
-  let mut names=std::collections::BTreeSet::new();let mut total=0u64;
+  let mut names=std::collections::BTreeSet::new();let mut total=0u64;let mut ranges=Vec::new();let directory_start=p;
   for _ in 0..count{
    if p+46>end||bytes.get(p..p+4)!=Some(b"PK\x01\x02"){return Err(invalid());}
    let flags=u16at(p+8)?;let method=u16at(p+10)?;
@@ -206,6 +206,14 @@ mod acceptance_tests{
    let name=std::str::from_utf8(&bytes[p+46..p+46+n]).map_err(io::Error::other)?;
    if name.is_empty()||name.contains('\\')||name.contains(':')||name.chars().any(char::is_control)||name.trim_end_matches('/').split('/').any(|x|x.is_empty()||x=="."||x=="..")||!names.insert(name.to_ascii_lowercase()){return Err(invalid());}
    let local=u32at(p+42)? as usize;if local>=p||bytes.get(local..local+4)!=Some(b"PK\x03\x04"){return Err(invalid());}
+   if local+30>directory_start||u16at(local+6)?!=flags||u16at(local+8)?!=method{return Err(invalid());}
+   let ln=u16at(local+26)? as usize;let le=u16at(local+28)? as usize;
+   let start=local.checked_add(30+ln+le).ok_or_else(invalid)?;
+   let finish=start.checked_add(compressed).ok_or_else(invalid)?;
+   if finish>directory_start||bytes.get(local+30..local+30+ln)!=Some(name.as_bytes()){return Err(invalid());}
+   if flags&8==0&&(u32at(local+14)?!=u32at(p+16)?||u32at(local+18)? as usize!=compressed||u32at(local+22)? as u64!=expanded){return Err(invalid());}
+   if method==0&&compressed as u64!=expanded{return Err(invalid());}
+   if ranges.iter().any(|&(a,b)|local<b&&a<finish){return Err(invalid());}ranges.push((local,finish));
    p=next;
   }
   if p!=end||!names.contains("[content_types].xml")||!names.contains("word/document.xml")||!names.contains("_rels/.rels"){return Err(invalid());}Ok(())

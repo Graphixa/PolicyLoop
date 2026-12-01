@@ -90,3 +90,35 @@ fn jpeg_dimensions(bytes:&[u8])->Result<(u32,u32),String>{
    assert!(validate_asset_set(&assets).is_err());
   }
  }
+
+ /// Validate encoded container boundaries without claiming pixel decoding.
+ pub fn validate_container(bytes:&[u8])->Result<(u32,u32),String>{
+  let size=dimensions(bytes)?;
+  match mime(bytes)?{
+   "image/png"=>{
+    let mut p=8;let mut count=0;let mut data=false;let mut ended=false;
+    while p<bytes.len(){
+     count+=1;if count>4096||p+12>bytes.len(){return Err("Invalid PNG chunk".into());}
+     let n=u32::from_be_bytes(bytes[p..p+4].try_into().unwrap()) as usize;
+     let end=p.checked_add(12).and_then(|x|x.checked_add(n)).ok_or("PNG chunk overflow")?;
+     if end>bytes.len(){return Err("Truncated PNG chunk".into());}
+     let kind=&bytes[p+4..p+8];
+     let mut crc=0xffffffffu32;
+     for &b in &bytes[p+4..end-4]{crc^=u32::from(b);for _ in 0..8{crc=(crc>>1)^if crc&1!=0{0xedb88320}else{0};}}
+     if !crc!=u32::from_be_bytes(bytes[end-4..end].try_into().unwrap()){return Err("PNG CRC mismatch".into());}
+     if count==1&&(kind!=b"IHDR"||n!=13){return Err("Invalid PNG header".into());}
+     if kind==b"IDAT"{data=true;}
+     if kind==b"IEND"{if n!=0||end!=bytes.len()||!data{return Err("Invalid PNG ending".into());}ended=true;break;}
+     p=end;
+    }
+    if !ended{return Err("Missing PNG ending".into());}
+   },
+   "image/jpeg"=>{if !bytes.ends_with(b"\xff\xd9")||!bytes.windows(2).any(|w|w==b"\xff\xda"){return Err("Incomplete JPEG scan".into());}},
+   "image/gif"=>{if bytes.len()<14||bytes.last()!=Some(&0x3b){return Err("Incomplete GIF container".into());}},
+   _=>return Err("Unsupported raster".into())
+  }Ok(size)
+ }
+ #[cfg(test)]mod container_tests{
+  use super::*;
+  #[test]fn rejects_header_only_images(){assert!(validate_container(b"GIF89a\x10\x00\x20\x00").is_err());assert!(validate_container(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01").is_err());}
+ }

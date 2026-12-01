@@ -207,3 +207,32 @@ pub fn inspect_backup(root:&Path)->io::Result<BackupInspection>{
   if let Err(e)=manifest.verify_complete(root){fs::OpenOptions::new().write(true).create_new(true).open(marker)?.sync_all()?;return Err(e);}
   Ok(())
  }
+
+ /// Inspect a failed restore against the original verified backup, without
+ /// treating matching bytes as proof of ownership or deleting anything.
+ pub fn inspect_restore(backup:&Path,target:&Path)->io::Result<Vec<(String,String)>>{
+  use std::{fs,io::Read};
+  let manifest=BackupManifest::load(backup)?;manifest.verify_complete(backup)?;
+  let m=fs::symlink_metadata(target)?;if !m.is_dir()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid restore target"));}
+  let root=fs::canonicalize(target)?;
+  let marker=fs::symlink_metadata(root.join(".policyloop-initialising"))?;
+  if !marker.is_file()||marker.file_type().is_symlink(){return Err(io::Error::other("Invalid restore marker"));}
+  let mut out=Vec::new();
+  for e in &manifest.entries{
+   let mut path=root.clone();let mut state="matching";
+   for part in e.path.split('/'){
+    path.push(part);
+    match fs::symlink_metadata(&path){
+     Ok(m) if m.file_type().is_symlink()=>{state="conflict";break;},
+     Ok(_)=>(),Err(err) if err.kind()==io::ErrorKind::NotFound=>{state="absent";break;},Err(err)=>return Err(err)
+    }
+   }
+   if state=="matching"{
+    let m=fs::symlink_metadata(&path)?;
+    if !m.is_file()||m.len()!=e.size{state="conflict";}else{
+     let mut b=Vec::new();fs::File::open(path)?.take(e.size+1).read_to_end(&mut b)?;
+     let hash:[u8;32]=Sha256::digest(&b).into();if b.len() as u64!=e.size||hash!=e.hash{state="conflict";}
+    }
+   }out.push((e.path.clone(),state.into()));
+  }Ok(out)
+ }

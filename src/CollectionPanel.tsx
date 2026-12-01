@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, type CollectionEntry } from './ipc';
 import { stringify } from 'yaml';
-type Schema = {schema_version:number;name:string;required_metadata:string[];review_interval_months:number};
-type Entry = {id:string;schema:Schema};
 export function CollectionPanel({disabled,onDraft}:{disabled:boolean;onDraft:(text:string)=>void}) {
- const [entries,setEntries]=useState<Entry[]>([]);
+ const [entries,setEntries]=useState<CollectionEntry[]>([]);
  const [id,setId]=useState(''); const [name,setName]=useState('');
  const [fields,setFields]=useState('owner, review_date, template');
  const [months,setMonths]=useState(12);
  const [selected,setSelected]=useState('');
  const [values,setValues]=useState<Record<string,string>>({});
  const [error,setError]=useState(''); const [busy,setBusy]=useState(false);
- const refresh=async()=>setEntries(await invoke<Entry[]>('list_collections'));
+ const refresh=async()=>setEntries(await invoke('list_collections'));
  useEffect(()=>{void refresh().catch(e=>setError(String(e)));},[]);
  const schema=entries.find(e=>e.id===selected)?.schema;
  const keys=Array.from(new Set(['id','title',...(schema?.required_metadata??[])])).filter(k=>k!=='collection');

@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
+import { editorExtensions } from './editor-extensions';
 import { splitSource, joinSource, visualEligibility, richVisualEligibility } from './format';
 import './style.css';
 import { applyVisualBody, assertVisualEntry } from './roundtrip';
@@ -16,7 +15,7 @@ const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDe
 function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
   const doc = splitSource(source);
   const [error, setError] = useState('');
-  const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown', shouldRerenderOnTransaction: true, editorProps:{handlePaste(view,event){
+  const editor = useEditor({ extensions: editorExtensions, content: doc.body, contentType: 'markdown', shouldRerenderOnTransaction: true, editorProps:{handlePaste(view,event){
     event.preventDefault();
     const clipboard=event.clipboardData;
     if(!clipboard || clipboard.files.length || !Array.from(clipboard.types).includes('text/plain')) {setError('Only plain text can be pasted in visual mode. Import files using the asset controls.');return true;}
@@ -34,6 +33,8 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().toggleStrike().run()} aria-pressed={editor.isActive("strike")}>Strikethrough</button>
       <button onClick={() => editor.chain().focus().toggleBulletList().run()} aria-pressed={editor.isActive('bulletList')}>Bullet list</button>
       <button onClick={() => editor.chain().focus().toggleOrderedList().run()} aria-pressed={editor.isActive('orderedList')}>Numbered list</button>
+      <button onClick={() => editor.chain().focus().toggleTaskList().run()} aria-pressed={editor.isActive('taskList')}>Task list</button>
+      <button onClick={() => editor.chain().focus().insertTable({rows: 2, cols: 2}).run()}>Insert table</button>
       <button disabled={!editor.can().sinkListItem('listItem')} onClick={() => editor.chain().focus().sinkListItem('listItem').run()}>Indent list item</button>
       <button disabled={!editor.can().liftListItem('listItem')} onClick={() => editor.chain().focus().liftListItem('listItem').run()}>Outdent list item</button>
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>

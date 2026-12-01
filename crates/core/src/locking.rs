@@ -1,7 +1,10 @@
 //! Cooperative local writer exclusion. Not a distributed cloud-sync lock.
 use crate::workspace::Workspace;
 use fs2::FileExt;
-use std::{fs::{self, File, OpenOptions}, io};
+use std::{
+    fs::{self, File, OpenOptions},
+    io,
+};
 
 /// Keep this guard alive for the entire writer session. Never delete the lock
 /// file on release: another process may already hold an open handle to it.
@@ -16,15 +19,26 @@ impl WriterGuard {
         let directory = workspace.roots.source.join(".policyloop");
         let metadata = fs::symlink_metadata(&directory)?;
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid lock directory"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid lock directory",
+            ));
         }
         let path = directory.join("writer.lock");
-        let file = match OpenOptions::new().read(true).write(true).create_new(true).open(&path) {
+        let file = match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 let metadata = fs::symlink_metadata(&path)?;
                 if !metadata.is_file() || metadata.file_type().is_symlink() {
-                    return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid lock file"));
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Invalid lock file",
+                    ));
                 }
                 OpenOptions::new().read(true).write(true).open(&path)?
             }

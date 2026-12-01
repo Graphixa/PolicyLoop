@@ -2,9 +2,9 @@
 
 Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until verified. No production workspace, approval or publication features.
 
-## Setup (candidate pins, not validated)
+## Setup
 
-Install Node 22.16.0, npm 10.9.2, Rust via rustup (repository toolchain 1.88.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
+Follow the pinned toolchain and locked build commands in [Contributing](../CONTRIBUTING.md).
 
 ## Renderer spike
 
@@ -135,3 +135,109 @@ Commit 6f1bf15 adds native parser rejection of reference definitions, including 
 CI 46325633186 passed the multipage table, A4 geometry, repeated header and page-number checks. New increments centralise page furniture, add a synthetic local SVG logo, select Libertinus Serif, and exercise isolated local rendering with system fonts disabled. The theme rebuild now changes logo and theme while checking Markdown and semantic JSON hashes. This is not a network-isolated or clean Windows installation test. New checks await CI.
 
 The native adapter remains restricted to plain paragraphs and headings; reserved directive lines are rejected. Visual mode is more conservative than native parsing. Lists, marks, tables, links, images, code, footnotes and directives are not supported end to end. The direct Typst table fixture does not establish Markdown table support. No approval or publication is enabled. Lockfiles, licence audit, parser comparison, full conformance, visual PDF inspection and offline distribution remain open. No parent gate closed.
+
+## P0-01 locked build
+
+Run [46326969766](https://github.com/Graphixa/PolicyLoop/actions/runs/46326969766) passed frontend, desktop and format checks at `f585503`. Its Windows and Linux core lockfiles matched byte for byte. The two npm lockfiles contained the same package paths and versions. The repository now uses the Windows npm lockfile and the CI-generated Cargo lockfiles. The workflow uses `npm ci` and Cargo's `--locked` option to detect missing or inconsistent locks.
+
+On Windows, Node 22.16.0 and npm 10.9.2 installed from the lockfile. All 23 frontend tests passed, and the production build succeeded with a bundle-size warning. With Rust 1.92.0, the locked core and format suites passed 21 and 4 tests respectively, and the locked desktop check succeeded. The core crate emitted an unused-import warning.
+
+All 229 npm lockfile entries declare a licence. Most use MIT, Apache-2.0, BSD or ISC terms. The other entries are `@csstools/color-helpers` (MIT-0) and `argparse` (PSF-2.0). Locked Cargo metadata for the Windows MSVC target reports no registry packages with missing licence metadata. Five desktop crates declare MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext` and `selectors`). Before distribution, confirm source and notice obligations, including MPL secondary-licence eligibility, and review bundled binaries and fonts. See the [FSF licence list](https://www.gnu.org/licenses/license-list.html).
+
+Locked CI [46332452366](https://github.com/Graphixa/PolicyLoop/actions/runs/46332452366) passed frontend, Windows desktop and format checks at `7210b5f`. See the completed feasibility licence review below.
+
+For the renderer packaging review, start with the [Typst 0.13.1 licence and notices](https://github.com/typst/typst/tree/v0.13.1) and verify the font licences for the selected binary. [Mozilla's MPL guidance](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) describes the obligations for distributing the MPL crates in a larger work.
+
+## P0-02 editor paste regression
+
+Visual apply uses the same Markdown round-trip and syntax checks as the editor regression. ProseMirror plain-text paste survives serialisation, and rich paste that introduces bold formatting is rejected at apply. With Node 22.16.0 and npm 10.9.2, all 24 frontend tests and the build passed. [CI 46332893316](https://github.com/Graphixa/PolicyLoop/actions/runs/46332893316) passed at `2250d7d`.
+
+On Windows, `cargo build --locked --manifest-path src-tauri/Cargo.toml` built the spike. In WebView2, a synthetic managed policy loaded, accepted a visual paragraph edit, accepted a bold Markdown edit in source mode, saved and reopened after an application restart. The on-disk Markdown contained both edits and retained the custom YAML field. The separate output directory stayed empty. Visual entry was blocked on the reopened source because bold remains outside the visual profile.
+
+After reopening, an external edit was made while the source buffer had unsaved changes. Save reported `Document changed externally`. The external file's SHA-256 hash stayed the same, and the unsaved local edit remained in the buffer. This closes the P0-02 spike baseline. Full visual-format conformance remains in P0-03 and P0-06.
+
+The first Vite run stopped with Windows `EBUSY` while watching a Cargo-generated executable. Excluding Cargo targets and generated Tauri files from Vite's watcher kept the loopback server available during the smoke test.
+
+## P0-03 parser comparison and P0-04 PDF rendering
+
+The parser comparison and renderer decision are in [ADR-009](DECISIONS.md#adr-009-phase-0-parser-and-renderer-paths). The locked headless CLI reproduced both semantic documents from Markdown. On Windows, Typst 0.13.1 compiled the JSON route and the corresponding generated Typst dictionary route with system fonts disabled. Poppler at 95 dpi produced matching PNG SHA-256 hashes for each pair. Both documents were single-page A4. The text fixture was six pages and the semantic table fixture was three pages, all 595.276 × 841.89 points. Visual inspection confirmed local branding, page numbers, repeated table headers and record 100. The table fixture feeds the same renderer through a synthetic semantic tree. Markdown table parsing remains outside the strict adapter subset.
+
+## P0-01 renderer licence evidence and P0-05 offline check
+
+The official Typst 0.13.1 Windows x64 ZIP includes the CLI, Apache-2.0 licence and upstream `NOTICE`. The [Typst lockfile](https://github.com/typst/typst/blob/v0.13.1/Cargo.lock) pins the matching [asset crate](https://crates.io/crates/typst-assets/0.13.1). The downloaded asset crate's SHA-256 matched the lockfile. Its notices identify SIL OFL 1.1 for Libertinus Serif, GUST Font License 1.0 for New Computer Modern and its math family, and Bitstream Vera terms with public-domain changes for DejaVu Sans Mono. The CLI listed exactly these four families with system fonts disabled. Preserve upstream CLI and font notices when packaging.
+
+The Windows x64 CLI generated a single A4 page after copying the executable and local inputs to a fresh directory with empty package and cache directories. The [Linux CI format job](https://github.com/Graphixa/PolicyLoop/actions/runs/46334628421) passed the equivalent portable check in a separate network namespace and verified the PDF's Libertinus font and title. It also verified that both rendered PDFs changed after the theme and logo update and that all Markdown and semantic JSON hashes stayed the same. Clean Windows installer validation remains P6-01.
+
+## P0-01 feasibility licence review complete
+
+Locked Cargo metadata for the Linux x64 core and format graphs also showed no missing registry licence declarations. It added ISC inotify crates and permissive alternatives for the Linux platform crates. The Windows scan found no MPL Exhibit B notice in the five crates' packaged source files. The inspected dependency declarations and renderer notices revealed no mandatory commercial dependency or confirmed GPL-3.0 compatibility blocker for the spike.
+
+P6-02 owns the audit of the actual installer payload. That audit must verify MPL secondary-licence eligibility and corresponding source availability, preserve applicable notices, and cover the selected renderer binary and its third-party components and fonts. The spike uses the existing WebView2 runtime, and the Windows executable was tested without an installer.
+
+## P0-06 bare GFM autolinks
+
+The native spike previously turned bare GFM links and email addresses into paragraph text. It now returns a diagnostic for possible autolinks, and visual entry keeps them in source mode. The guard intentionally rejects literal uses of the same markers. Regression coverage includes plain domains without an autolink prefix so they remain usable. See the [GFM autolink specification](https://github.github.com/gfm/#autolinks-extension-). The full Phase 0 conformance gate remains open.
+
+The shared unsupported-Markdown corpus covers 20 cases outside the spike profile. It exposed an editor mismatch for an empty ordered list marker, such as `1.` on its own line. The visual gate now keeps that marker in source mode. The editor tests verify source preservation, and the locked Rust format tests verify native rejection. A Windows run of the built CLI confirmed that every case exits with an error and leaves stdout empty, so it emits no partial semantic JSON.
+
+## P0-06 emphasis
+
+A shared fixture checks asterisk bold, italic and combined emphasis in paragraphs and headings. The two adapters agree on the text and mark runs, and the editor reopens its serialised Markdown with the same marks. Existing plain JSON fixtures retain their previous shape. On Windows, the locked native adapter produced JSON for the emphasis sample, and visual inspection of the Typst 0.13.1 PDF confirmed bold and italic. The frontend build, 46 frontend tests and six locked format tests passed.
+
+## P0-06 list increment
+
+The native semantic model preserves nested bullet and numbered lists with paragraph-led items. The shared editor fixture round-trips bullets with one level of nesting and bold content in a child item. The native format suite preserves a numbered list starting at 3. The editor codec serialises that list starting at 1, so numbered lists remain source-only. Task lists and empty items remain gated. The Windows Typst render was inspected for nested bullets and numbering from 3. All 47 frontend and seven locked format tests passed, as did the frontend build.
+
+## P0-06 strikethrough increment
+
+A shared fixture round-trips double-tilde strikethrough mixed with bold in a bullet item. Tilde code fences remain outside the supported subset. The locked native CLI generated the sample JSON, and the Windows Typst PDF visibly crossed out the intended word. All 48 frontend tests, seven locked format tests and the frontend build passed.
+
+## P0-06 inline code increment
+
+The shared corpus verifies a single-backtick identifier and an angle-bracket literal through both adapters and the editor round trip. Typst uses inline raw text for semantic code runs. The Windows PDF displayed the fixture identifier in monospace. Fenced code remains outside the supported subset. All 49 frontend tests, seven locked Rust format tests and the frontend build passed.
+
+## P0-06 fenced code increment
+
+The shared fixture verifies a top-level triple-backtick block with a language label, angle brackets, asterisks, a blank line and leading spaces. Text stays literal in the semantic model and the editor round trip. A Windows Typst render confirmed the monospace layout and indentation. The locked Rust format tests, 49 frontend tests and the frontend build passed. Indented code and fence info attributes remain outside the supported native subset.
+
+## P0-06 numbered-list round trip
+
+The editor now serialises numbered lists from their stored start and indents nested blocks by the actual marker width. The shared fixture starts at 9 and nests a bullet under item 10. Both adapters agree on the tree, and the editor reproduces the fixture Markdown. Empty numbered items and standalone indented code remain gated. The frontend build, 50 frontend tests and seven locked format tests passed.
+
+## P0-06 task-list increment
+
+A shared fixture verifies checked and unchecked items, including exact Markdown on editor re-serialisation. The task extensions were already in the locked dependency tree and are now declared as a direct dependency. Windows Typst output showed both states beside the correct labels. All 52 frontend tests, seven locked format tests and the frontend build passed.
+
+## P0-06 native Markdown table increment
+
+The native adapter reads table alignment and inline cell marks. It checks each data row against its original source range because pulldown-cmark pads short rows and drops excess cells in its event stream. Ragged rows return a diagnostic. The Windows Typst run rendered a Markdown table with right-aligned bold text and retained the three-page pagination fixture. All 53 frontend tests and eight locked format tests passed. The visual table gate remains closed pending editor support.
+
+## P0-06 visual tables
+
+The editor uses the MIT-licensed Tiptap table package pinned to 3.7.0. The shared aligned-table fixture reproduces Markdown with bold cell text and column alignment. The editor insertion regression also reopens an edited table with empty cells. The comparison ignores only an empty terminal paragraph after a table, which StarterKit adds for cursor access. All 55 frontend tests, eight locked format tests and the frontend build passed. Advanced cell editing remains in P2-03.
+
+## P0-06 relative document links
+
+The shared fixture preserves an inline relative Markdown link with its label and destination. Visual links use plain labels, and the editor disables click navigation while editing. The native adapter rejects empty, parent-relative, titled and absolute destinations for the spike. The generated Windows PDF contained the expected relative URI annotation. All 59 frontend tests, eight locked format tests and the frontend build passed.
+
+## P0-06 native image references
+
+The native format suite verifies a standalone local raster image reference and plain alternative text. The spike renders the supplied 240 by 42 pixel synthetic image from the staging directory. A Windows PDF render confirmed the embedded image visually. The network-isolated CI fixture copies the image with the other local inputs. Workspace asset resolution and visual image editing remain open. All nine locked format tests passed.
+
+## P0-06 visual image references
+
+The shared fixture preserves a standalone raster reference and its alternative text through the native model and visual editor. The editor renders a caption and path with no image request, and a regression confirms that editing surrounding text preserves a terminal image. Asset import, preview and path resolution remain P2-03 and P4 work. All 61 frontend tests, nine locked format tests and the frontend build passed.
+
+## P0-06 mixed-document conformance
+
+The complete checked-in Typst Markdown sample now matches its semantic JSON in both adapters, including after visual save and reopen. This regression exposed an upstream task-list tokenizer consuming an incorrect span after leading blank lines and inserting stray text before the next block. The editor wrapper includes those blank lines in the consumed span. A shared soft-line-break fixture also verifies normalisation to a space without changing code blocks. All 63 frontend tests, ten locked Rust format tests and the frontend production build passed. Production conformance remains open.
+
+## P0-06 NUL rejection
+
+The shared rejection corpus now covers NUL characters in prose and fenced code. The native regression failed before the fix because the parser accepted the input, permitting Markdown NUL replacement. Both entry points now reject NUL before parsing, and source mode preserves the original text. All 65 frontend tests, ten locked Rust format tests and the frontend production build passed. Prior mixed-document stage CI passed in runs 46340470820 and 46340463905.
+
+## P0-06 gate decision — 30 November 2026
+
+The feasibility gate passes for the explicitly bounded spike profile in DOCUMENT_FORMAT.md. Required node families have shared semantic fixtures, editor save/reopen checks and actual PDF evidence recorded above. Unsupported constructs are rejected by the native adapter and retained in source mode by the editor. No paid dependency is required. Known restrictions are explicit: conservative links, standalone raster images, rectangular tables, bounded list syntax and source-only extensions. These are not claims of full CommonMark/GFM support or release readiness.
+
+The new executable integration regression passes all 24 shared rejection cases after a valid heading, asserting nonzero status, a diagnostic and empty stdout. It also verifies the complete mixed fixture JSON and missing-file failure. All eleven Rust format tests passed on Windows. CI now runs this boundary check on both Windows and Linux. This replaces the earlier manual CLI-only evidence with a repeatable check. P2-01 still owns the production format contract and expanded conformance; P2/P4 own asset resolution and safe production rendering. Phase 1 may proceed without enabling approval or publication.

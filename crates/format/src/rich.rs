@@ -198,7 +198,7 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["- outer\n  - nested","<script>bad</script>",":::note","[ref]: /local"]{
+        for source in ["<script>bad</script>",":::note","[ref]: /local"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
     }

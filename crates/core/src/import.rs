@@ -55,7 +55,7 @@ pub struct ExtractedAsset{pub path:String,pub hash:[u8;32],pub bytes:Vec<u8>}
 /// Inspect media extracted into an isolated conversion directory. Never imports
 /// directly into authoritative workspace storage.
 pub fn review_extracted_media(root:&Path)->io::Result<Vec<ExtractedAsset>>{
- use std::{fs,io::Read};
+ use std::fs;
  let meta=fs::symlink_metadata(root)?;
  if !meta.is_dir()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid media root"));}
  let root=fs::canonicalize(root)?;

@@ -4,34 +4,68 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 
 ## Phase 0 — feasibility (gate before product scaffolding)
 
-- [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
-- [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
-- [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
-- [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
-- [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
+- [x] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
+  - [x] Capture npm and Cargo lockfiles from green CI and verify locked frontend and Rust tests locally on Windows.
+  - [x] Locked workflow passed on Linux and Windows (CI 46332452366).
+  - [x] Inspect the Typst 0.13.1 Windows archive and its embedded font licence notices.
+  - [x] Inspect locked Windows and Linux spike dependency licences and record release distribution obligations.
+- [x] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
+  - [x] Visual apply preserves plain-text paste and rejects unsupported rich formatting in the editor regression (CI 46332893316).
+  - [x] Windows WebView2 loaded, edited, saved and reopened synthetic Markdown in visual and source modes.
+  - [x] Windows WebView2 rejected a stale save, preserving the external file and unsaved editor buffer.
+- [x] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
+- [x] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
+- [x] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
   - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
-  - [ ] Offline renderer distribution.
-- [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
+  - [x] Copied Typst CLI rendered with empty package directories on Windows and with network isolation on Linux (CI 46334628421 format job).
+- [x] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
+  - [x] Document the verified subset and reproduce loss of GFM bare-autolink semantics in the native spike.
+  - [x] Reject possible bare GFM autolinks in the native adapter and keep them in source mode in the editor.
+  - [x] Verify shared rejection fixtures in both adapters and confirm the native CLI emits no render input for them.
+  - [x] Verify bold and italic round trips through the editor, native semantic adapter and PDF spike.
+  - [x] Verify nested bullets across the editor, native adapter and PDF, and preserve non-default numbering in native output.
+  - [x] Verify GFM double-tilde strikethrough across the editor, native adapter and PDF.
+  - [x] Verify inline code across the editor, native adapter and PDF.
+  - [x] Verify fenced code blocks across the editor, native adapter and PDF.
+  - [x] Preserve custom ordered-list starts and nested indentation across editor saves.
+  - [x] Verify checked and unchecked task items across the editor, native adapter and PDF.
+  - [x] Render Markdown tables through the native adapter and reject rows that would lose data.
+  - [x] Verify visual table insertion and aligned Markdown table round trips.
+  - [x] Verify relative document links across the editor, native adapter and PDF annotations.
+  - [x] Verify native standalone image references and local PDF rendering.
+  - [x] Verify standalone image references survive visual editor saves.
+  - [x] Verify the complete mixed PDF fixture across both adapters and visual save/reopen, including soft line breaks.
+  - [x] Reject NUL characters before parsing prose or fenced code, preserving source mode.
+  - [x] Detect unsupported spike semantics before renderer handoff; automated CLI rejection emits no partial JSON. Production expansion remains P2-01.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 
 ## Phase 1 — foundation (0.1)
 
-- [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
+- [x] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
+  - [x] Enforce Rust formatting, warning-free Clippy and strict frontend type/unused-code checks in CI.
+  - [x] Centralise all 19 IPC command argument/result contracts and compile-check every UI caller, including negative type regressions.
+  - [x] Verify new CI gates on Linux and Windows (CI 46341626006).
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
   - [x] Implementation: Explicit schema-1 migration planning boundary and unsupported-version regression cases; no cross-version migration exists. (verification pending).
   - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
   - [x] Implementation: recheck private root after exclusive initialisation reservation (b4be99d; verification pending).
+  - [x] Reject nonportable Windows device names and invalid filename characters on document paths; verify case-aliased root overlap on Windows.
+  - [x] Verify schema 1 reopens without migration and unsupported versions/interrupted initialisation preserve source and output.
+  - [x] Verify schema compatibility, root separation, traversal rejection and Windows junction escape rejection; no earlier supported schema requires conversion.
   - [ ] Migration and full path safety acceptance.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
   - [x] Recovery records with intended hashes and read-only inspection (CI 46267078246).
   - [x] Implementation: explicit hash-guarded recovery restoration and regression tests (6f7d9f8; verification pending).
   - [x] Implementation: explicit recovery restoration IPC and desktop controls (298ceb8; verification pending).
+  - [x] Preview and explicitly restore recovery records with draft/record hash guards, retained history and simulated interrupted-write regression.
+  - [x] Kill writer subprocesses before/after replacement and verify lock release, retained recovery records and unchanged publication bytes.
   - [ ] Crash recovery and resolution acceptance tests.
-- [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
+- [x] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
   - [x] SQLite projection rebuild regression and desktop watcher integration compile (CI 46267608267).
   - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
+  - [x] Persist the index in local app cache and verify restart, deleted/corrupt cache recovery and native watcher invalidation.
   - [ ] Persistent cache and runtime watcher acceptance tests.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
   - [x] Implementation: Move journal enumeration and explicit source-only retry through backend and desktop; duplicate/conflicting files remain untouched. (verification pending).

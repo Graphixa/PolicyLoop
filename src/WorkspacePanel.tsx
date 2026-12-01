@@ -8,7 +8,7 @@ import { CollectionPanel } from './CollectionPanel';
 import { invoke } from '@tauri-apps/api/core';
 type Snapshot = { text: string; hash: number[] };
 type Entry = { path: string; title: string; id: string | null; duplicate_id: boolean };
-export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; onBusy: (busy:boolean)=>void; disabled: boolean; buffer: string; dirty: boolean }) {
+export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirty }: { onRead: (source: string) => void; onSaved: (source: string) => void; onBusy?: (busy:boolean)=>void; disabled: boolean; buffer: string; dirty: boolean }) {
   const [diagnostics,setDiagnostics]=useState<{path:string;hash:string;items:{field:string;code:string;message:string}[]}|null>(null);
   const [source, setSource] = useState('');
   const [output, setOutput] = useState('');
@@ -25,6 +25,7 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{path:string;hash:number[]} | null>(null);
   const [reports,setReports]=useState<{record:string;path:string;status:string;replacement_hash:number[]|null}[]>([]);
+  const [recovery,setRecovery]=useState<{path:string;original:string;record_hash:number[];current_hash:number[]|null;record:string}|null>(null);
   const [reason,setReason]=useState('');
   const [reviewer,setReviewer]=useState('');
   const [reviewMessage,setReviewMessage]=useState('');
@@ -42,8 +43,8 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
   const [assetReference,setAssetReference]=useState('');
   useEffect(()=>{const detach=()=>{setActive(null);setHistory([]);setComparison(null);setAssetReference('');};window.addEventListener('policyloop-detach',detach);return()=>window.removeEventListener('policyloop-detach',detach);},[]);
   async function run(action: () => Promise<void>) {
-    if(running.current)return;running.current=true;onBusy(true);setBusy(true); setError('');
-    try { await action(); } catch (e) { setError(String(e)); } finally { running.current=false;setBusy(false);onBusy(false); }
+    if(running.current)return;running.current=true;onBusy?.(true);setBusy(true); setError('');
+    try { await action(); } catch (e) { setError(String(e)); } finally { running.current=false;setBusy(false);onBusy?.(false); }
   }
   const refresh = async () => setEntries(await invoke<Entry[]>('list_documents',{force:true}));
   useEffect(()=>{if(!name || busy || disabled)return;let cancelled=false;let running=false;const timer=window.setInterval(()=>{if(running)return;running=true;void invoke<Entry[]>('list_documents',{force:false}).then(rows=>{if(!cancelled)setEntries(rows);}).catch(e=>{if(!cancelled)setError(String(e));}).finally(()=>{running=false;});},5000);return()=>{cancelled=true;window.clearInterval(timer);};},[name,busy,disabled]);
@@ -63,7 +64,7 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
   return <section><h2>Workspace library (experimental)</h2>
     {!name ? <><label>Private directory <input value={source} onChange={e=>setSource(e.target.value)}/></label>
       <label>Publication directory <input value={output} onChange={e=>setOutput(e.target.value)}/></label>
-      <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke<string>('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke<string>('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
+      <button disabled={busy || disabled || !source || !output} onClick={()=>void run(async()=>{setName(await invoke('open_workspace',{source,output})); await refresh();})}>Open workspace</button><label>New workspace name <input value={newName} onChange={e=>setNewName(e.target.value)}/></label><button disabled={busy || disabled || !source || !output || !newName} onClick={()=>void run(async()=>{if(!window.confirm('Initialise the empty private directory?'))return;setName(await invoke('initialise_workspace',{source,output,name:newName}));await refresh();})}>Create workspace</button></> :
       <><h3>{name}</h3><button disabled={busy || disabled} onClick={()=>void run(refresh)}>Refresh</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{if(dirty && !window.confirm('Close workspace with unsaved editor changes?')) return; await invoke('close_workspace');setName('');setMoves([]);setMoveId('');setMoveReport('');setDiagnostics(null);setEntries([]);setReports([]);setRegister('');setDashboard(null);setActive(null);setHistory([]);setComparison(null);})}>Close workspace</button>
       <button disabled={busy || disabled} onClick={()=>void run(async()=>{setRegister(await invoke<string>('document_register'));})}>Generate private CSV register</button>
@@ -77,13 +78,21 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
         <tbody>{dashboard.map(row=><tr key={row.path}><td>{row.title}</td><td>{row.review_date??'Not recorded'}</td><td>{row.status.replaceAll('_',' ')}</td></tr>)}</tbody></table>
         {dashboard.length===0&&<p>No documents.</p>}</section>}
       {register&&<details><summary>Register preview (private)</summary><textarea readOnly value={register} rows={8}/><button onClick={()=>{const url=URL.createObjectURL(new Blob([register],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='policyloop-register.csv';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download CSV</button></details>}
-      <button disabled={busy || disabled} onClick={()=>void run(async()=>{setReports(await invoke('inspect_recovery'));})}>Inspect recovery records</button>
-      {reports.length>0&&<ul>{reports.map(r=><li key={r.record}>{r.path}: {r.status} {r.status==='ReplacementPresent'&&r.replacement_hash&&<button disabled={busy||disabled||dirty} onClick={()=>void run(async()=>{
+      <button disabled={busy || disabled} onClick={()=>void run(async()=>{setRecovery(null);setReports(await invoke('inspect_recovery'));})}>Inspect recovery records</button>
+      {reports.length>0&&<ul>{reports.map(r=><li key={r.record}>{r.path}: {r.status} <button disabled={busy || disabled} onClick={()=>void run(async()=>{const preview=await invoke<{path:string;original:string;record_hash:number[];current_hash:number[]|null}>('read_recovery',{record:r.record});setRecovery({...preview,record:r.record});})}>Preview saved original</button> {r.status==='ReplacementPresent'&&r.replacement_hash&&<button disabled={busy||disabled||dirty} onClick={()=>void run(async()=>{
         if(!window.confirm('Restore the original document from this recovery record? Current saved bytes will be retained in a new recovery record.'))return;
         const saved=await invoke<Snapshot>('restore_recovery',{record:r.record,expected:r.replacement_hash});
         if(active?.path===r.path){setActive({path:r.path,hash:saved.hash});onRead(saved.text);setHistory([]);setComparison(null);}
         setReports(await invoke('inspect_recovery'));await refresh();
       })}>Restore original</button>}</li>)}</ul>}
+      {recovery&&<section aria-label="Recovery preview"><h3>Saved original — {recovery.path}</h3><pre>{recovery.original}</pre>
+        <button disabled={busy || disabled || !recovery.current_hash} onClick={()=>void run(async()=>{
+          if(!recovery.current_hash || !window.confirm('Restore this saved original? The current draft will be retained in recovery. Unsaved editor changes will be discarded.'))return;
+          const saved=await invoke<Snapshot>('restore_previewed_recovery',{record:recovery.record,expectedRecord:recovery.record_hash,expected:recovery.current_hash});
+          setActive({path:recovery.path,hash:saved.hash});onRead(saved.text);setHistory([]);setComparison(null);setRecovery(null);setReports(await invoke('inspect_recovery'));await refresh();
+        })}>Restore saved original</button>
+        {!recovery.current_hash&&<p>Current document unavailable. Automatic replacement is blocked.</p>}
+      </section>}
       <CollectionPanel disabled={busy || disabled} onDraft={text=>{if(dirty && !window.confirm('Discard unsaved editor changes?'))return;setActive(null);setHistory([]);setComparison(null);onRead(text);}}/>
       <PublicationPanel key={name} disabled={busy||disabled||dirty} run={run}/>
       <ImportPanel key={name} disabled={busy||disabled} dirty={dirty} run={run} refresh={refresh}/>

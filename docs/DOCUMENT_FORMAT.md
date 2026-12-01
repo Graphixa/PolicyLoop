@@ -38,6 +38,17 @@ Parse → editor → serialise → parse must preserve semantic tree, unknown me
 
 Expose parse, serialise, diagnostics, capability discovery and migration over a typed semantic tree; preserve raw source spans where needed. Keep editor adapter separate from renderer. No universal plugin framework in 1.0.
 
+## Phase 0 spike coverage
+
+- Visual editing and the native renderer share verified fixtures for paragraphs, headings and asterisk bold and italic, including nested emphasis, Unicode and CRLF input. The visual editor retains YAML frontmatter and unknown keys during body edits. Source mode keeps the original syntax available.
+- The native renderer and visual editor support bullet, numbered and task lists with paragraph-led items. Shared fixtures cover nested bullets, numbering from 9 to 10 with a nested bullet under item 10, and both task checkbox states. Empty list items remain outside the visual subset.
+- Double-tilde strikethrough round-trips in the editor and renders in PDF, including when combined with bold in a list item.
+- Single-line, single-backtick code spans and top-level triple-backtick code blocks round-trip in the editor and render as literal text in PDF. The block fixture preserves a language label, indentation, blank lines and markup-like text. The visual gate keeps unclosed fences, tilde fences, indented blocks and fence attributes in source mode.
+- Inline links with plain labels and relative `.md` destinations round-trip in the visual editor. The PDF spike writes the original relative URI. Mapping links to published outputs remains in P2-03 and P4. Styled link labels stay source-only because the editor codec can reorder their delimiters.
+- Top-level rectangular GFM tables with boundary pipes, column alignment and inline marks round-trip in the editor and render in PDF. The visual editor inserts a two-column table and edits cells. Ragged rows, merged cells and escaped pipes remain outside the spike profile.
+- Standalone PNG and JPEG references under `assets/` with plain alternative text round-trip through the editor. The editor shows the caption and path without loading the file, and the native PDF spike renders staged synthetic assets. Workspace asset import and previews remain open. HTML, unused reference definitions and reserved PolicyLoop directives remain unsupported in the native spike.
+- The spike blocks potential bare GFM autolinks. The native CLI rejects `www.` regardless of case, `://` and `@` in the body. This deliberately rejects some literal uses as well. The visual editor keeps these inputs in source mode. Publication requires conformance coverage for the full document profile.
+
 ## CrabMark
 
 Future independent format adapter once specification, parser and conformance suite are stable. Prefer compatible conventions now, but do not depend on CrabMark or promise lossless migration until tested. Migration must dry-run, backup, compare semantic trees and retain original archives. Existing workspace profile remains readable.

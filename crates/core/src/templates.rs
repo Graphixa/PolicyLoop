@@ -100,7 +100,7 @@ impl crate::locking::WriterGuard{
  }
  /// Replace an existing default only if the caller's expected value still matches.
  pub fn change_template_default(&self,collection:&str,expected:Template,next:Template)->io::Result<()>{
-  use std::{fs,io::Write};
+  use std::io::Write;
   if self.template_default(collection)?.map(Template::key)!=Some(expected.key()){return Err(io::Error::other("Template default changed"));}
   let dir=self.source.join("collections");let path=dir.join(format!("{collection}.template"));
   let mut temp=tempfile::NamedTempFile::new_in(&dir)?;temp.write_all(next.key().as_bytes())?;temp.as_file().sync_all()?;

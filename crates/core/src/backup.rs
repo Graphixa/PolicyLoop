@@ -55,38 +55,53 @@ mod tests{
 impl crate::locking::WriterGuard{
  /// Export into a new directory outside both workspace roots.
  /// On failure retain partial data for inspection; never overwrite an existing export.
- pub fn export_backup(&self,destination:&Path,staff_root:&Path)->io::Result<BackupManifest>{
+ pub fn export_backup(&self,destination:&Path,staff_root:&Path)->io::Result<BackupManifest>{self.export_backup_internal(destination,staff_root,false)}
+ pub fn resume_backup(&self,destination:&Path,staff_root:&Path)->io::Result<BackupManifest>{self.export_backup_internal(destination,staff_root,true)}
+ fn export_backup_internal(&self,destination:&Path,staff_root:&Path,resume:bool)->io::Result<BackupManifest>{
   use std::{fs,io::{Read,Write}};
   let parent=fs::canonicalize(destination.parent().ok_or_else(||io::Error::other("Missing export parent"))?)?;
   let name=destination.file_name().ok_or_else(||io::Error::other("Missing export name"))?;
   let target=parent.join(name);let staff=fs::canonicalize(staff_root)?;
   if target.starts_with(&self.source)||target.starts_with(&staff)||self.source.starts_with(&target)||staff.starts_with(&target){return Err(io::Error::other("Backup must be outside workspace roots"));}
-  fs::create_dir(&target)?;
   let marker=target.join(".backup-incomplete");
-  fs::OpenOptions::new().write(true).create_new(true).open(&marker)?.sync_all()?;
+  let expected=serde_json::to_vec(&self.source).map_err(io::Error::other)?;
+  if resume{
+   let m=fs::symlink_metadata(&target)?;if !m.is_dir()||m.file_type().is_symlink(){return Err(io::Error::other("Invalid export root"));}
+   let m=fs::symlink_metadata(&marker)?;if !m.is_file()||m.file_type().is_symlink()||m.len()!=expected.len() as u64||fs::read(&marker)?!=expected{return Err(io::Error::other("Export reservation mismatch"));}
+   if fs::symlink_metadata(target.join("backup-manifest.json")).is_ok(){return Err(io::Error::other("Use complete-export reconciliation"));}
+  }else{
+   fs::create_dir(&target)?;
+   let mut binding=fs::OpenOptions::new().write(true).create_new(true).open(&marker)?;
+   binding.write_all(&expected)?;binding.sync_all()?;
+  }
   let mut manifest=BackupManifest{schema_version:1,entries:Vec::new()};let mut total=0u64;
-  fn copy(source:&Path,target:&Path,relative:&str,m:&mut BackupManifest,total:&mut u64,depth:usize)->io::Result<()>{
+  fn copy(source:&Path,target:&Path,relative:&str,m:&mut BackupManifest,total:&mut u64,depth:usize,resume:bool)->io::Result<()>{
    if depth>32||!safe_path(relative){return Err(io::Error::other("Invalid backup path"));}
    let from=source.join(relative);let to=target.join(relative);let meta=fs::symlink_metadata(&from)?;
    if meta.file_type().is_symlink(){return Err(io::Error::other("Symlink in source"));}
    if meta.is_dir(){
-    fs::create_dir(&to)?;
-    for entry in fs::read_dir(from)?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(source,target,&format!("{relative}/{name}"),m,total,depth+1)?;}
+    ensure_export_dir(&to,resume)?;
+    for entry in fs::read_dir(from)?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(source,target,&format!("{relative}/{name}"),m,total,depth+1,resume)?;}
    }else if meta.is_file(){
     if m.entries.len()>=10000{return Err(io::Error::other("Backup count limit"));}
     let mut bytes=Vec::new();fs::File::open(from)?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
     *total+=bytes.len() as u64;if bytes.len()>64*1024*1024||*total>1024*1024*1024{return Err(io::Error::other("Backup size limit"));}
-    let mut file=fs::OpenOptions::new().write(true).create_new(true).open(to)?;file.write_all(&bytes)?;file.sync_all()?;
+    match fs::symlink_metadata(&to){
+     Ok(m) if resume&&m.is_file()&&!m.file_type().is_symlink()&&m.len()==bytes.len() as u64=>{if fs::read(&to)?!=bytes{return Err(io::Error::other("Existing export bytes conflict"));}},
+     Ok(_)=>return Err(io::Error::other("Existing export entry conflicts")),
+     Err(e) if e.kind()==io::ErrorKind::NotFound=>{let mut file=tempfile::NamedTempFile::new_in(to.parent().ok_or_else(||io::Error::other("Missing parent"))?)?;file.write_all(&bytes)?;file.as_file().sync_all()?;file.persist_noclobber(to).map_err(|e|e.error)?;},
+     Err(e)=>return Err(e)
+    }
     m.entries.push(BackupEntry{path:relative.into(),size:bytes.len() as u64,hash:Sha256::digest(&bytes).into()});
    }else{return Err(io::Error::other("Unsupported backup entry"));}
    Ok(())
   }
-  copy(&self.source,&target,"workspace.yaml",&mut manifest,&mut total,0)?;
+  copy(&self.source,&target,"workspace.yaml",&mut manifest,&mut total,0,resume)?;
   for dir in ["content","collections","themes","layouts","components","assets","automations","history","publications"]{
    let meta=fs::symlink_metadata(self.source.join(dir))?;
    if !meta.is_dir()||meta.file_type().is_symlink(){return Err(io::Error::other("Invalid workspace directory"));}
-   fs::create_dir(target.join(dir))?;
-   for entry in fs::read_dir(self.source.join(dir))?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(&self.source,&target,&format!("{dir}/{name}"),&mut manifest,&mut total,1)?;}
+   ensure_export_dir(&target.join(dir),resume)?;
+   for entry in fs::read_dir(self.source.join(dir))?{let entry=entry?;let name=entry.file_name();let name=name.to_str().ok_or_else(||io::Error::other("Invalid filename"))?;copy(&self.source,&target,&format!("{dir}/{name}"),&mut manifest,&mut total,1,resume)?;}
   }
   manifest.entries.sort_by(|a,b|a.path.cmp(&b.path));manifest.verify(&target)?;
   let mut file=tempfile::NamedTempFile::new_in(&target)?;
@@ -236,3 +251,11 @@ pub fn inspect_backup(root:&Path)->io::Result<BackupInspection>{
    }out.push((e.path.clone(),state.into()));
   }Ok(out)
  }
+
+fn ensure_export_dir(path:&Path,resume:bool)->io::Result<()>{
+ match std::fs::create_dir(path){
+  Ok(())=>Ok(()),
+  Err(e) if resume&&e.kind()==io::ErrorKind::AlreadyExists=>{let m=std::fs::symlink_metadata(path)?;if m.is_dir()&&!m.file_type().is_symlink(){Ok(())}else{Err(io::Error::other("Conflicting export directory"))}},
+  Err(e)=>Err(e)
+ }
+}

@@ -132,10 +132,15 @@ mod media_tests{
      let path=dest_url.strip_prefix("media/").ok_or_else(||io::Error::other("Invalid media reference"))?;
      let asset=review.assets.iter().find(|a|a.path==path).ok_or_else(||io::Error::other("Missing media"))?;
      let plain=format!("]({})",dest_url);let angled=format!("](<{}>)",dest_url);
-     let (marker,prefix)=if raw.ends_with(&plain){(plain,2)}else if raw.ends_with(&angled){(angled,3)}else{return Err(io::Error::other("Unsupported image syntax; manual review required"));};
-     if !raw.starts_with("![")||raw.matches(&marker).count()!=1{return Err(io::Error::other("Ambiguous image syntax"));}
-     let start=range.end-marker.len()+prefix;
-     edits.push((start,start+dest_url.len(),asset));
+     let (start,end)=if raw.ends_with(&plain){let start=range.end-plain.len()+2;(start,start+dest_url.len())}else if raw.ends_with(&angled){let start=range.end-angled.len()+3;(start,start+dest_url.len())}else{
+      // Canonical titled inline images: preserve the title and alt text.
+      let marker=format!("]({} ",dest_url);
+      let pos=raw.find(&marker).ok_or_else(||io::Error::other("Unsupported image syntax; manual review required"))?;
+      if raw.matches(&marker).count()!=1||!raw.ends_with(')'){return Err(io::Error::other("Ambiguous image syntax"));}
+      let start=range.start+pos+2;(start,start+dest_url.len())
+     };
+     if !raw.starts_with("!["){return Err(io::Error::other("Ambiguous image syntax"));}
+     edits.push((start,end,asset));
     }
    }
    let mut markdown=review.markdown.clone();

@@ -2,9 +2,9 @@
 
 Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until verified. No production workspace, approval or publication features.
 
-## Setup (candidate pins, not validated)
+## Setup (pinned; see docs/SETUP.md)
 
-Install Node 26.14.0, npm 12.2.3, Rust via rustup (repository toolchain 1.92.0), Windows MSVC C++ build tools and WebView2. Run npm install, npm test, npm run build, npm run tauri -- dev. Browser-only spike: npm run dev. Generate and commit npm/Cargo lockfiles after resolving dependencies and verifying licence compatibility. Candidate versions may require adjustment; no claim of compatibility yet.
+Install Node 26.14.0, npm 12.2.3, Rust via rustup (repository toolchain 1.92.0), Windows MSVC C++ build tools and WebView2. Run `npm ci`, `npm test`, `npm run build`, and crate-scoped `cargo test` as documented in SETUP.md. Browser-only: `npm run dev`. Lockfiles: `package-lock.json`, `crates/core/Cargo.lock`, `src-tauri/Cargo.lock`. Licence inventory: `node scripts/licence-inventory.mjs` → `docs/LICENCES.md`.
 
 ## Renderer spike
 
@@ -134,4 +134,15 @@ Commit 6f1bf15 adds native parser rejection of reference definitions, including 
 
 CI 46325633186 passed the multipage table, A4 geometry, repeated header and page-number checks. New increments centralise page furniture, add a synthetic local SVG logo, select Libertinus Serif, and exercise isolated local rendering with system fonts disabled. The theme rebuild now changes logo and theme while checking Markdown and semantic JSON hashes. This is not a network-isolated or clean Windows installation test. New checks await CI.
 
-The native adapter remains restricted to plain paragraphs and headings; reserved directive lines are rejected. Visual mode is more conservative than native parsing. Lists, marks, tables, links, images, code, footnotes and directives are not supported end to end. The direct Typst table fixture does not establish Markdown table support. No approval or publication is enabled. Lockfiles, licence audit, parser comparison, full conformance, visual PDF inspection and offline distribution remain open. No parent gate closed.
+## Gate status (reconciled 2026-12-01)
+
+Product code has advanced well beyond the original spike (rich format adapter, workspace, governance, publication, CLI). Phase 0 parents stay process-gated until local/CI acceptance is recorded on the current tree.
+
+- **P0-01:** pins documented in SETUP.md; `.nvmrc` aligned to 26.14.0; licence inventory script added. Still requires a fresh inventory run and human GPL review.
+- **P0-02:** superseded by production editor/IPC; baseline US-03/04 covered by unit tests — native window acceptance still open.
+- **P0-03:** ADR-009 accepted (`pulldown-cmark` + Typst CLI).
+- **P0-04:** CI 46261075641 / multipage table and furniture checks provide PDF evidence; visual maintainer inspection still open.
+- **P0-05:** theme rebuild leaf verified (CI 46261075641). Offline distribution = stage Typst via `scripts/build-windows-release.ps1` + `bundled_typst`; binary not committed.
+- **P0-06:** loss matrix recorded in DOCUMENT_FORMAT.md; remaining gaps are fixture breadth and visual/runtime acceptance.
+
+No parent checkbox is closed solely by this documentation reconcile.

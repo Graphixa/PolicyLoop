@@ -76,6 +76,7 @@ impl WriterGuard{
 }
 #[cfg(test)]mod reference_tests{
  use super::*;
+ use std::path::Path;
  #[test]fn resolves_identity_and_rejects_duplicates(){
   let temp=tempfile::tempdir().unwrap();let source=temp.path().join("private");let output=temp.path().join("staff");fs::create_dir(&source).unwrap();fs::create_dir(&output).unwrap();
   let workspace=crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();let guard=WriterGuard::acquire(&workspace).unwrap();

@@ -5,13 +5,17 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 ## Phase 0 — feasibility (gate before product scaffolding)
 
 - [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
+  - [x] Implementation: pins in SETUP.md / `.nvmrc` 26.14.0 / engines npm 12.2.3 / Rust 1.92.0; `scripts/licence-inventory.mjs` → docs/LICENCES.md (local 2026-12-01; human GPL review still required for gate).
 - [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
+  - [x] Implementation: production editor/IPC supersedes spike; `npm test` 96 passed (local 2026-12-01). Native window acceptance outstanding.
 - [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
+  - [x] ADR-009 accepted: pulldown-cmark + Typst CLI (docs/DECISIONS.md, 2026-12-01).
 - [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
 - [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
   - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
-  - [ ] Offline renderer distribution.
+  - [x] Implementation: offline distribution procedure via `scripts/build-windows-release.ps1` + `bundled_typst` (binary not committed; clean-machine proof outstanding).
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
+  - [x] Implementation: conformance/loss matrix in DOCUMENT_FORMAT.md (2026-12-01); fixture breadth / visual PDF acceptance outstanding.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
 
 ## Phase 1 — foundation (0.1)
@@ -40,7 +44,8 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: Apply conservative reference guard to same-directory moves through move API. (verification pending).
   - [x] Implementation: Conservative cross-directory movement for unlinked libraries, no-clobber creation, stale-hash checks and desktop control; reference migration remains outstanding. (verification pending).
   - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
-  - [ ] Cross-directory move with reference preservation, rename interruption recovery and accessibility acceptance.
+  - [x] Implementation: phase-marker hash-bound linked-move resume after `destination-created` / `references-applied` (`phase_bound_resume_after_destination_created`; cargo test core, 2026-12-01). Destination ownership still requires journal phase + proposed bytes.
+  - [ ] Rename interruption recovery and accessibility acceptance; destination ownership proof beyond phase markers.
 Gate: offline workspace survives restart, external edits and index deletion.
 
 ## Phase 2 — authoring (0.2)
@@ -51,7 +56,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: separate rich inline semantic parser for nested emphasis, strong, strike, code, links and breaks; regression tests (4c09cd8; verification pending).
   - [x] Implementation: rich inline Markdown serialisation with semantic equality guard and regression tests (a6dea6e; verification pending).
   - [x] Implementation: recursive TypeScript rich list projection with ordered starts, multi-paragraph items and bounded nesting; regression cases (verification pending; native parity and tight/loose syntax outstanding).
-  - [ ] Editor/renderer parity, remaining block structures and production integration.
+  - [x] Implementation: single-paragraph loose lists (`loose` on ListItem), HTML `<li><p>` and round-trip (`loose_lists_roundtrip`; format tests 41 passed, 2026-12-01). Multi-paragraph items remain rejected.
+  - [ ] Editor/renderer parity for remaining blocks and production integration.
 - [ ] P2-02 Visual/source editor, undo/redo, autosave draft, unsaved-change handling (US-03/04).
   - [x] Implementation: manual conflict reconciliation against inspected external hash, and editor mutation/switching guard during workspace operations (verification pending).
   - [x] Implementation: Opt-in debounced autosave, failed-save pause, external saved version inspection and explicit reload. (verification pending).
@@ -63,7 +69,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: disable unsupported visual mark controls and explain current formatting limits (verification pending; rich mark activation outstanding).
   - [x] Implementation: restricted canonical strong/emphasis visual entry and editing with round-trip regression cases (verification pending; nested marks and cross-adapter parity outstanding).
   - [x] Implementation: guarded visual tight-list controls, indent/outdent, transaction-driven toolbar state and original-source revalidation; regression cases added (verification pending; nested list serializer and native parity outstanding).
-  - [ ] Rich editor activation, mark normalisation and cross-adapter conformance, autosave and runtime acceptance.
+  - [x] Implementation: visual inline code and simple http(s)/relative links under rich eligibility; toolbar controls; editor tests include round-trips (`npm test` 96 passed, 2026-12-01). Nested marks/cross-adapter full conformance outstanding.
+  - [ ] Mark normalisation breadth, autosave and runtime acceptance.
   - [x] Implementation: canonical strikethrough visual editing and regression cases; formatting controls expose pressed state (verification pending).
 - [ ] P2-03 Asset import, relative links, table editing and safe paste.
   - [x] Implementation: structured source table builder and imported image insertion with description, bounded dimensions, escaping and regression cases (verification pending; in-place visual editing outstanding).
@@ -74,7 +81,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: nested component image rebasing, combined captured rendering and preliminary PNG/GIF dimension inspection with regression cases (verification pending).
   - [x] Implementation: JPEG header dimension inspection and mandatory header resource limits in asset import, extracted media review, HTML and Typst generation (verification pending).
   - [x] Implementation: aggregate encoded asset count, byte and declared pixel limits in both renderers, offline HTML source regression fixture (verification pending).
-  - [ ] Full decoding, animated frame resource limits and offline renderer runtime compatibility.
+  - [x] Implementation: GIF frame walk with frame/aggregate pixel rejection (`rejects_excessive_gif_frames`; format tests, 2026-12-01). Full pixel decode still deferred.
+  - [ ] Full decoding and offline renderer runtime compatibility.
   - [x] Implementation: rich Markdown image semantics and round-trip regression (d4039f5; verification pending).
   - [x] Implementation: bounded content-addressed raster asset import and deduplication regression (83d518f; verification pending).
   - [x] Implementation: document-relative asset references, IPC and desktop import with copyable Markdown (9ae0671; verification pending).
@@ -101,7 +109,8 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: Stable document ID lookup with duplicate/missing rejection, regression case and desktop navigation. (verification pending).
   - [x] Implementation: recursive pinned text-component expansion and approved rendering integration with regression cases (verification pending; images unsupported).
   - [x] Implementation: Markdown-aware relative image discovery and pinning (c4ce2a3; verification pending).
-  - [ ] Document references, editor integration and full conformance.
+  - [x] Implementation: working-source include scan picker + guarded unique replace (`listWorkingComponentReferences`; sourceInsert tests, 2026-12-01).
+  - [ ] Full document-reference conformance and runtime acceptance.
 - [ ] P2-06 Metadata form, validation diagnostics and keyboard/accessibility checks.
   - [x] Implementation: Conservative scalar-string metadata editing form with protected fields, body preservation and explicit YAML normalisation confirmation. (verification pending).
   - [x] Implementation: Saved-document metadata diagnostics desktop panel; editable metadata form remains outstanding. (verification pending).
@@ -123,7 +132,8 @@ Gate: supported documents round-trip without semantic loss; unsupported content 
   - [x] Append-only return decision regression and status controls compile (CI 46269777561).
   - [x] Implementation: private no-clobber approval candidate capture with checkpoint binding, dependency bytes and regression tests (verification pending).
   - [x] Implementation: explicit no-clobber final approval record and active approved snapshot lookup bound to candidate digest (verification pending).
-  - [ ] Complete dependency closure, return-to-draft lifecycle, approval UI and runtime acceptance.
+  - [x] Implementation: candidate withdrawal/supersession/approved-snapshot IPC and desktop status control (2026-12-01; runtime acceptance pending).
+  - [ ] Complete dependency closure, return-to-draft lifecycle polish and runtime acceptance.
 - [ ] P3-02 Revision numbering, change summaries, approval metadata and dependency pinning.
   - [x] Numbered private checkpoints, summaries, hash verification and prior source preservation (CI 46268041689).
   - [x] Explicit dependency byte/hash snapshot helper (CI 46269777561).
@@ -280,12 +290,21 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: Release readiness and troubleshooting guide (docs/RELEASE_READINESS.md). (verification pending).
   - [x] Implementation: Preliminary desktop workflow documentation (docs/DESKTOP_WORKFLOW.md). (verification pending).
   - [x] Implementation: preliminary theme, template, output profile and CLI configuration guide (docs/CONFIGURATION.md).
-  - [ ] Complete user guide, troubleshooting and release notes.
+  - [x] Implementation: USER_GUIDE.md, RELEASE_NOTES.md, CONFIGURATION admin setup section, DESKTOP_WORKFLOW refresh (2026-12-01).
+  - [ ] Maintainer acceptance of complete troubleshooting coverage.
 - [ ] P6-06 Execute every user story and quality gate; maintainer accepts scope exceptions explicitly.
   - [x] Implementation: Extended synthetic publication acceptance scenario for presentation replacement, competing reservations and historical restoration rejection (verification pending).
   - [x] Implementation: Synthetic checkpoint/review/approval/draft divergence/HTML publication/recovery acceptance scenario and documented invocation (verification pending).
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.
+
+## v1 blockers (agent-completable work above; these remain)
+
+- Acquire/pin Typst binary and run `scripts/build-windows-release.ps1` offline on a clean Windows machine.
+- Installer code signing (ADR-013).
+- Real process-termination, disk-full and read-only staff-output hardware sims (P6-03).
+- Maintainer execution of full user-story / quality matrix (P6-06) then tag 1.0.0 (P6-07).
+- Human GPL licence review of docs/LICENCES.md transitive Cargo crates.
 
 ## Post-1.0
 

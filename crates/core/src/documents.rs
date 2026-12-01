@@ -532,9 +532,9 @@ impl WriterGuard{
   for x in &r.plan.rewrites{if x.document!=r.plan.from{states.push((x.document.clone(),classify(&x.document,Some(&x.original),Some(&x.proposed)).into()));}}
   Ok(states)
  }
- /// Apply only a freshly reserved plan. Interrupted operations require inspection;
- /// never infer that an existing destination belongs to this transaction.
+ /// Apply only a freshly reserved plan. Interrupted operations use `resume_linked_move`.
  pub fn execute_linked_move(&self,id:&str)->io::Result<DocumentSnapshot>{
+  if !self.migration_progress(id)?.is_empty(){return Err(invalid("Use resume for interrupted migration"));}
   let r=self.read_migration(id)?;
   let current=self.linked_move_plan(&r.plan.from,&r.plan.to,r.source_hash)?;
   if serde_json::to_vec(&current).map_err(io::Error::other)?!=serde_json::to_vec(&r.plan).map_err(io::Error::other)?||!current.blockers.is_empty(){return Err(invalid("Migration changed or interrupted; inspect journal"));}
@@ -542,12 +542,26 @@ impl WriterGuard{
   let proposed=r.plan.rewrites.iter().find(|x|x.document==r.plan.from).map(|x|x.proposed.as_str()).unwrap_or(&r.source_text);
   let saved=self.create_document(&r.plan.to,proposed)?;
   self.record_migration_phase(id,"destination-created")?;
-  for x in &r.plan.rewrites{if x.document!=r.plan.from{self.replace_document(&x.document,x.expected,&x.proposed)?;}}
-  self.record_migration_phase(id,"references-applied")?;
+  self.continue_linked_move(id,saved.hash)
+ }
+ fn continue_linked_move(&self,id:&str,destination_hash:[u8;32])->io::Result<DocumentSnapshot>{
+  let r=self.read_migration(id)?;
+  let progress=self.migration_progress(id)?;
+  if !progress.iter().any(|p|p=="destination-created"){return Err(invalid("Missing destination phase"));}
+  if !progress.iter().any(|p|p=="references-applied"){
+   for x in &r.plan.rewrites{
+    if x.document==r.plan.from{continue;}
+    let current=self.read_document(&x.document)?;
+    if current.hash!=x.expected{return Err(invalid("Affected document changed"));}
+    self.replace_document(&x.document,x.expected,&x.proposed)?;
+   }
+   self.record_migration_phase(id,"references-applied")?;
+  }
   let old=document_path(self,&r.plan.from)?;
-  if read(&old)?.hash!=r.source_hash||self.read_document(&r.plan.to)?.hash!=saved.hash{return Err(invalid("Migration interrupted; inspect journal"));}
+  if read(&old)?.hash!=r.source_hash||self.read_document(&r.plan.to)?.hash!=destination_hash{return Err(invalid("Migration interrupted; inspect journal"));}
   for x in &r.plan.rewrites{if x.document!=r.plan.from&&self.read_document(&x.document)?.text!=x.proposed{return Err(invalid("Affected document changed; inspect journal"));}}
-  fs::remove_file(old)?;self.record_migration_phase(id,"forward-complete")?;Ok(saved)
+  fs::remove_file(old)?;self.record_migration_phase(id,"forward-complete")?;
+  self.read_document(&r.plan.to)
  }
 }
 
@@ -586,12 +600,24 @@ impl WriterGuard{
   // Deliberately retain the destination: matching bytes alone cannot prove ownership.
   self.record_migration_phase(id,"originals-restored")?;Ok(())
  }
- /// Resume only before any mutation. Partial migrations must be reconciled
- /// explicitly; identical destination bytes do not prove transaction ownership.
+ /// Resume a reserved or phase-marked migration. Destination ownership requires a
+ /// matching `destination-created` marker plus journal proposed bytes — matching
+ /// bytes alone never prove ownership.
  pub fn resume_linked_move(&self,id:&str)->io::Result<DocumentSnapshot>{
+  let progress=self.migration_progress(id)?;
   let states=self.inspect_linked_move(id)?;
-  if states[0].1!="Original"||states[1].1!="Absent"||states.iter().skip(2).any(|(_,s)|s!="Original"){return Err(invalid("Partial migration requires explicit reconciliation"));}
-  self.execute_linked_move(id)
+  if progress.iter().any(|p|p=="forward-complete"){return Err(invalid("Migration already complete"));}
+  if progress.is_empty(){
+   if states[0].1!="Original"||states[1].1!="Absent"||states.iter().skip(2).any(|(_,s)|s!="Original"){return Err(invalid("Partial migration requires explicit reconciliation"));}
+   return self.execute_linked_move(id);
+  }
+  if !progress.iter().any(|p|p=="destination-created"){return Err(invalid("Invalid migration progress"));}
+  if states[0].1!="Original"||states[1].1!="Migrated"{return Err(invalid("Phase-bound endpoints mismatch; inspect journal"));}
+  if !progress.iter().any(|p|p=="references-applied"){
+   if states.iter().skip(2).any(|(_,s)|s!="Original"){return Err(invalid("References changed before resume"));}
+  }else if states.iter().skip(2).any(|(_,s)|s!="Migrated"){return Err(invalid("References changed before resume"));}
+  let destination_hash=self.read_document(&self.read_migration(id)?.plan.to)?.hash;
+  self.continue_linked_move(id,destination_hash)
  }
 }
 #[cfg(test)]mod migration_recovery_tests{
@@ -605,6 +631,25 @@ impl WriterGuard{
   g.resume_linked_move("test").unwrap();g.rollback_linked_move("test").unwrap();
   assert_eq!(g.read_document(a).unwrap().text,"Original");assert_eq!(g.read_document(b).unwrap().text,"Original");
   assert!(g.resume_linked_move("test").is_err());
+ }
+ #[test]fn phase_bound_resume_after_destination_created(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let a=Path::new("a.md");let b=Path::new("b.md");let link=Path::new("link.md");
+  let snap=g.create_document(a,"# A\n").unwrap();
+  g.create_document(link,"See [A](a.md)\n").unwrap();
+  let (plan,digest)=g.linked_move_preview(a,b,snap.hash).unwrap();
+  assert!(plan.blockers.is_empty(),"{:?}",plan.blockers);
+  g.reserve_linked_move("partial",a,b,snap.hash,&digest).unwrap();
+  let r=g.read_migration("partial").unwrap();
+  let proposed=r.plan.rewrites.iter().find(|x|x.document==r.plan.from).map(|x|x.proposed.as_str()).unwrap_or(&r.source_text).to_owned();
+  g.create_document(b,&proposed).unwrap();
+  g.record_migration_phase("partial","destination-created").unwrap();
+  assert_eq!(g.migration_progress("partial").unwrap(),vec!["destination-created".to_string()]);
+  g.resume_linked_move("partial").unwrap();
+  assert!(g.read_document(a).is_err());
+  assert_eq!(g.read_document(b).unwrap().text,proposed);
+  assert!(g.migration_progress("partial").unwrap().contains(&"forward-complete".to_string()));
  }
 }
 

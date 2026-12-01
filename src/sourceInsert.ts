@@ -29,6 +29,25 @@ export function markdownComponent(path:string):string {
  return '{{include:'+path+'}}';
 }
 
+/** List standalone include paths in working source (outside fences), for replace pickers. */
+export function listWorkingComponentReferences(body:string):string[]{
+ const found=new Set<string>();
+ const lines=body.split(/\r?\n/);
+ let fence:{marker:string;length:number}|undefined;
+ for(const line of lines){
+  const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if(marker){
+   if(!fence)fence={marker:marker[1][0],length:marker[1].length};
+   else if(marker[1][0]===fence.marker&&marker[1].length>=fence.length&&!marker[2].trim())fence=undefined;
+   continue;
+  }
+  if(fence)continue;
+  const match=/^\{\{include:(components\/[A-Za-z0-9/_\-.]+\.md)\}\}$/.exec(line);
+  if(match){markdownComponent(match[1]);found.add(match[1]);}
+ }
+ return [...found].sort();
+}
+
 // Replace only a uniquely identified standalone directive. Never rewrite other source.
 export function replaceComponentReference(body:string,previous:string,next:string):string {
  const before=markdownComponent(previous),after=markdownComponent(next);

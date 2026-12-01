@@ -82,7 +82,14 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
     out.push_str("</tr>");}
    out.push_str(if t.rows.len()==1{"</thead></table>"}else{"</tbody></table>"});continue;
   }
-  if block.list.is_some(){out.push_str("<li>");inline(&block.children,&mut out,0,assets,&mut refs)?;if out.len()>16*1024*1024{return Err("HTML output size limit".into());}continue;}
+  if let Some(item)=&block.list{
+   out.push_str("<li>");
+   if item.loose{out.push_str("<p>");}
+   inline(&block.children,&mut out,0,assets,&mut refs)?;
+   if item.loose{out.push_str("</p>");}
+   if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
+   continue;
+  }
 
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
   if common!=containers.len()||common!=block.containers.len(){

@@ -24,8 +24,11 @@ it('appends blocks without changing original bytes or CRLF convention',()=>{
  expect(appendSourceBlock('Old\n\n','A')).toBe('Old\n\nA\n');
 });
 
-import { markdownComponent, replaceComponentReference } from './sourceInsert';
+import { markdownComponent, replaceComponentReference, listWorkingComponentReferences } from './sourceInsert';
 describe('component reference authoring',()=>{
+ it('lists standalone working references outside fences',()=>{
+  expect(listWorkingComponentReferences('{{include:components/a.md}}\n\n```\n{{include:components/b.md}}\n```\n{{include:components/c.md}}\n')).toEqual(['components/a.md','components/c.md']);
+ });
  it('creates a standalone canonical reference',()=>{expect(markdownComponent('components/clinical/example.md')).toBe('{{include:components/clinical/example.md}}');});
  it.each(['../components/a.md','components/../a.md','components//a.md','components/a.md\n','components/a.md}}','https://example.test/a.md','components/a.docx'])('rejects invalid path %s',path=>{expect(()=>markdownComponent(path)).toThrow();});
  it('replaces a unique reference while retaining CRLF and unrelated bytes',()=>{

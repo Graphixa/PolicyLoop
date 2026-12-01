@@ -68,7 +68,7 @@ describe('visual entry safety', () => {
     expect(() => assertVisualEntry(body)).not.toThrow();
   });
   it.each([
-    '***nested***', '+ List entry', '[label](https://example.test)', 'Hello &amp; world',
+    '***nested***', '+ List entry', '[label](javascript:alert(1))', 'Hello &amp; world',
     'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
   ])('blocks unsupported or normalising source before editing: %s', body => {
     expect(() => assertVisualEntry(body)).toThrow();
@@ -107,6 +107,20 @@ describe('restricted rich visual editing',()=>{
  });
  it('serialises a newly applied bold mark',()=>{
   const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleBold();expect(assertRoundTrip(editor)).toBe('**Example**');}finally{editor.destroy();}
+ });
+ it.each(['Use `code` here.','See [Example](https://example.com).'])('round trips canonical code and links: %s',body=>{
+  expect(()=>assertVisualEntry(body)).not.toThrow();
+  const editor=create(body);try{expect(applyVisualBody(editor,body)).toBe(body);}finally{editor.destroy();}
+ });
+ it('serialises newly applied code and link marks',()=>{
+  const editor=create('Example');
+  try{
+   editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleCode();
+   expect(assertRoundTrip(editor)).toBe('`Example`');
+   editor.commands.selectAll();editor.commands.toggleCode();
+   editor.commands.setTextSelection({from:1,to:8});editor.commands.setMark('link',{href:'https://example.com'});
+   expect(assertRoundTrip(editor)).toContain('https://example.com');
+  }finally{editor.destroy();}
  });
 });
 

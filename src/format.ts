@@ -32,9 +32,10 @@ export function visualEligibility(body: string): boolean {
 export function richVisualEligibility(body:string):boolean {
  const plain=body.replace(/(?<!\*)\*\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*\*(?!\*)/gu,'$1')
   .replace(/(?<!\*)\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*(?!\*)/gu,'$1');
- const unmarked=plain.replace(/(?<!~)~~([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)~~(?!~)/gu,'$1');
- // Permit only canonical tight list lines. Exact Markdown and model round-trip
- // checks still decide whether a particular list is editable.
+ const unmarked=plain.replace(/(?<!~)~~([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)~~(?!~)/gu,'$1')
+  .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
+  .replace(/\[([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\]\((https?:\/\/[^\s)"<>]+|[./][^\s)"<>]*)(?:\s+"[^"\n]*")?\)/gu,'$1');
+ // Visual mode stays tight-only (Tiptap normalises loose separators). Native loose lists remain source/render supported.
  return unmarked.split(/\r?\n/).every(line => {
    const item = /^( {0,24})(?:- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
    if (!item) return visualEligibility(line);

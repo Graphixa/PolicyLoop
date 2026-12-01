@@ -16,6 +16,7 @@ const initial = '---\nid: DEMO-001\ntitle: Example policy\n---\n## Purpose\n\nDe
 function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: string) => void; onCancel: () => void }) {
   const doc = splitSource(source);
   const [error, setError] = useState('');
+  const [linkUrl, setLinkUrl] = useState('https://');
   const editor = useEditor({ extensions: [StarterKit, Markdown], content: doc.body, contentType: 'markdown', shouldRerenderOnTransaction: true, editorProps:{handlePaste(view,event){
     event.preventDefault();
     const clipboard=event.clipboardData;
@@ -32,6 +33,14 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().toggleBold().run()} aria-pressed={editor.isActive("bold")}>Bold</button>
       <button onClick={() => editor.chain().focus().toggleItalic().run()} aria-pressed={editor.isActive("italic")}>Italic</button>
       <button onClick={() => editor.chain().focus().toggleStrike().run()} aria-pressed={editor.isActive("strike")}>Strikethrough</button>
+      <button onClick={() => editor.chain().focus().toggleCode().run()} aria-pressed={editor.isActive('code')}>Code</button>
+      <label>Link URL <input value={linkUrl} onChange={e=>setLinkUrl(e.target.value)} aria-label="Link URL"/></label>
+      <button onClick={() => {
+        const href=linkUrl.trim();
+        if(!/^(https?:\/\/[^\s)"<>]+|[./][^\s)"<>]+)$/.test(href)){setError('Link URL must be http(s) or a relative path.');return;}
+        editor.chain().focus().extendMarkRange('link').setMark('link',{href}).run();setError('');
+      }} aria-pressed={editor.isActive('link')}>Apply link</button>
+      <button disabled={!editor.isActive('link')} onClick={() => editor.chain().focus().unsetMark('link').run()}>Remove link</button>
       <button onClick={() => editor.chain().focus().toggleBulletList().run()} aria-pressed={editor.isActive('bulletList')}>Bullet list</button>
       <button onClick={() => editor.chain().focus().toggleOrderedList().run()} aria-pressed={editor.isActive('orderedList')}>Numbered list</button>
       <button disabled={!editor.can().sinkListItem('listItem')} onClick={() => editor.chain().focus().sinkListItem('listItem').run()}>Indent list item</button>
@@ -39,7 +48,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
-    <p>Visual mode supports paragraphs, headings, simple bold, italic and strikethrough spans, and canonical tight lists when round-trip checks succeed. Other formatting requires source mode.</p>
+    <p>Visual mode supports paragraphs, headings, bold, italic, strikethrough, inline code, simple links, and canonical lists when round-trip checks succeed. Other formatting requires source mode.</p>
     <EditorContent editor={editor} aria-label="Visual document editor"/>
     <div className="toolbar"><button onClick={() => {
       let body: string;
@@ -65,7 +74,7 @@ function App() {
     <p>Experimental authoring, governance and publication controls. Use synthetic documents only; runtime acceptance is pending.</p>
     <WorkspacePanel onBusy={setWorkspaceBusy} disabled={visual} buffer={source} dirty={dirty} onRead={s=>{setSource(s);setBaseline(s);}} onSaved={setBaseline}/>
     <MetadataPanel source={source} disabled={visual||workspaceBusy} onChange={setSource}/>
-    <SourceInsertPanel onReplaceBlock={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceUniqueSourceBlock(doc.body,previous,next)}));}} onReplace={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceComponentReference(doc.body,previous,next)}));}} disabled={visual||workspaceBusy} onInsert={body=>setSource(previous=>{const doc=splitSource(previous);return joinSource({...doc,body:appendSourceBlock(doc.body,body)});})}/>
+    <SourceInsertPanel source={source} onReplaceBlock={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceUniqueSourceBlock(doc.body,previous,next)}));}} onReplace={(previous,next)=>{const doc=splitSource(source);setSource(joinSource({...doc,body:replaceComponentReference(doc.body,previous,next)}));}} disabled={visual||workspaceBusy} onInsert={body=>setSource(previous=>{const doc=splitSource(previous);return joinSource({...doc,body:appendSourceBlock(doc.body,body)});})}/>
     <nav className="toolbar">
       <label>Open Markdown <input type="file" accept=".md,.markdown,text/plain" disabled={visual||workspaceBusy} onChange={async e => {
         const file = e.target.files?.[0]; if (!file) return;

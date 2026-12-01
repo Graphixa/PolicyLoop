@@ -1,7 +1,8 @@
 import {invoke} from '@tauri-apps/api/core';
 import {useState} from 'react';
-import {markdownTable,markdownAttributedImage,markdownComponent,readPlainTable,type ImageAttributes,type TableAlignment} from './sourceInsert';
-export function SourceInsertPanel({disabled,onInsert,onReplace,onReplaceBlock}:{disabled:boolean;onInsert:(body:string)=>void;onReplace:(previous:string,next:string)=>void;onReplaceBlock:(previous:string,next:string)=>void}){
+import {splitSource} from './format';
+import {markdownTable,markdownAttributedImage,markdownComponent,listWorkingComponentReferences,readPlainTable,type ImageAttributes,type TableAlignment} from './sourceInsert';
+export function SourceInsertPanel({disabled,source,onInsert,onReplace,onReplaceBlock}:{disabled:boolean;source:string;onInsert:(body:string)=>void;onReplace:(previous:string,next:string)=>void;onReplaceBlock:(previous:string,next:string)=>void}){
  const [tableOriginal,setTableOriginal]=useState('');
  const [imageOriginal,setImageOriginal]=useState('');
  const [width,setWidth]=useState('');
@@ -17,6 +18,7 @@ export function SourceInsertPanel({disabled,onInsert,onReplace,onReplaceBlock}:{
  const [targets,setTargets]=useState<string[]>([]);
  const [query,setQuery]=useState('');
  const [previous,setPrevious]=useState('');
+ const [workingRefs,setWorkingRefs]=useState<string[]>([]);
  const [report,setReport]=useState('');
  const [pending,setPending]=useState(false);
  async function inspect(fn:()=>Promise<void>){setPending(true);setReport('');setError('');try{await fn();}catch(e){setError(String(e));}finally{setPending(false);}}
@@ -51,6 +53,8 @@ export function SourceInsertPanel({disabled,onInsert,onReplace,onReplaceBlock}:{
  <button onClick={()=>perform(()=>markdownComponent(component))}>Append component reference</button>
  <button onClick={()=>void inspect(async()=>{markdownComponent(component);const count=await invoke<number>('validate_component_reference',{path:component});setReport('Resolved '+count+' component dependencies for '+component);})}>Validate target</button>
  <button onClick={()=>void inspect(async()=>{markdownComponent(component);setReport(JSON.stringify(await invoke('component_impact',{path:component}),null,2));})}>Inspect saved-document impact</button>
+ <button onClick={()=>{try{const refs=listWorkingComponentReferences(splitSource(source).body);setWorkingRefs(refs);if(refs.length===1)setPrevious(refs[0]);setError('');}catch(e){setError(String(e));}}}>Scan working source references</button>
+ <label>Working reference <select value={workingRefs.includes(previous)?previous:''} onChange={e=>setPrevious(e.target.value)}><option value="">Select existing reference</option>{workingRefs.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
  <label>Existing reference path <input value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
  <button onClick={()=>{try{onReplace(previous,component);setError('');}catch(e){setError(String(e));}}}>Replace unique reference in working source</button>
  {report&&<pre>{report}</pre>}

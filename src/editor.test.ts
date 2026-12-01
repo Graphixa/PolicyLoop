@@ -68,7 +68,7 @@ describe('visual entry safety', () => {
     expect(() => assertVisualEntry(body)).not.toThrow();
   });
   it.each([
-    '***nested***', '+ List entry', '[label](javascript:alert(1))', 'Hello &amp; world',
+    '+ List entry', '[label](javascript:alert(1))', 'Hello &amp; world',
     'Text  \nNext', '> quoted', 'Paragraph\n---\n', 'A \\*literal\\* example',
   ])('blocks unsupported or normalising source before editing: %s', body => {
     expect(() => assertVisualEntry(body)).toThrow();
@@ -129,6 +129,13 @@ describe('restricted rich visual editing',()=>{
  it('serialises a newly applied strike mark',()=>{const editor=create('Example');try{editor.commands.setTextSelection({from:1,to:8});editor.commands.toggleStrike();expect(assertRoundTrip(editor)).toBe('~~Example~~');}finally{editor.destroy();}});
  it.each(['~~~','~~ spaced ~~','~~**nested**~~','~~unclosed'])('rejects unsupported strike syntax: %s',body=>{expect(()=>assertVisualEntry(body)).toThrow();});
  });
+
+describe('nested strong and emphasis visual editing',()=>{
+ it.each(['***nested***','**bold *italic* still**','*italic **bold** italic*'])('round trips nested marks: %s',body=>{
+  expect(()=>assertVisualEntry(body)).not.toThrow();
+  const editor=create(body);try{expect(applyVisualBody(editor,body)).toBe(body);}finally{editor.destroy();}
+ });
+});
 
 describe('guarded visual lists', () => {
   it.each(['- First\n- Second', '1. First\n2. Second'])('admits canonical tight lists: %s', body => {

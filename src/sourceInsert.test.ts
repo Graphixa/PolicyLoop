@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {markdownTable,markdownImage,appendSourceBlock} from './sourceInsert';
+import {markdownTable,markdownImage,appendSourceBlock,markdownAlert} from './sourceInsert';
 describe('structured source insertion',()=>{
  it('escapes table delimiters and preserves shape',()=>{
   expect(markdownTable(['A','B'],[['x|y','**literal**']])).toBe('| A | B |\n| --- | --- |\n| x\\|y | \\*\\*literal\\*\\* |');
@@ -22,6 +22,17 @@ it('appends blocks without changing original bytes or CRLF convention',()=>{
  expect(appendSourceBlock('','A')).toBe('A\n');
  expect(appendSourceBlock('Old\r\n','A\nB')).toBe('Old\r\n\r\nA\r\nB\r\n');
  expect(appendSourceBlock('Old\n\n','A')).toBe('Old\n\nA\n');
+});
+
+describe('source alert authoring',()=>{
+ it('serialises single and multi-paragraph alerts',()=>{
+  expect(markdownAlert('WARNING',['Check equipment'])).toBe('> [!WARNING]\n> Check equipment');
+  expect(markdownAlert('NOTE',['First','Second'])).toBe('> [!NOTE]\n> First\n>\n> Second');
+ });
+ it('rejects empty or multiline paragraphs',()=>{
+  expect(()=>markdownAlert('NOTE',[])).toThrow();
+  expect(()=>markdownAlert('NOTE',['line\nbreak'])).toThrow();
+ });
 });
 
 import { markdownComponent, replaceComponentReference, listWorkingComponentReferences } from './sourceInsert';

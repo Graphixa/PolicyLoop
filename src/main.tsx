@@ -48,7 +48,7 @@ function Visual({ source, onApply, onCancel }: { source: string; onApply: (s: st
       <button onClick={() => editor.chain().focus().undo().run()}>Undo</button>
       <button onClick={() => editor.chain().focus().redo().run()}>Redo</button>
     </div>
-    <p>Visual mode supports paragraphs, headings, bold, italic, strikethrough, inline code, simple links, and canonical lists when round-trip checks succeed. Other formatting requires source mode.</p>
+    <p>Visual mode supports paragraphs, headings, bold, italic, nested strong/emphasis, strikethrough, inline code, simple links, and canonical lists when round-trip checks succeed. Other formatting requires source mode.</p>
     <EditorContent editor={editor} aria-label="Visual document editor"/>
     <div className="toolbar"><button onClick={() => {
       let body: string;

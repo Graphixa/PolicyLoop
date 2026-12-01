@@ -1,5 +1,5 @@
 import {parseDocument} from 'yaml';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 type Profile={schema_version:number;name:string;pdf:boolean;html:boolean};
 export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{path:string;hash:number[]}|null;disabled:boolean;dirty:boolean;run:(action:()=>Promise<void>)=>Promise<void>;refresh:()=>Promise<void>}){
@@ -29,6 +29,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [profiles,setProfiles]=useState<Profile[]>([]);
  const [successor,setSuccessor]=useState('');
  const [message,setMessage]=useState('');
+ useEffect(()=>{void invoke<string>('bundled_typst').then(path=>{setRenderer(path);setMessage('Using built-in Typst.');}).catch(()=>{});},[]);
  return <details><summary>Private configuration</summary>
  <fieldset disabled={disabled}><legend>Themes and saved-draft previews</legend>
  <label>Theme ID <input value={theme} onChange={e=>{setTheme(e.target.value);setDigest(null);setPreview(null);}}/></label>
@@ -48,6 +49,7 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button disabled={digest?.id!==theme} onClick={()=>void run(async()=>{if(!digest||!window.confirm('Replace the private theme configuration?'))return;await invoke('replace_theme',{id:theme,expected:digest.hash,yaml});setDigest(null);setMessage('Theme replaced.');})}>Replace theme</button>
  <button disabled={!active||dirty} onClick={()=>void run(async()=>{if(active)setPreview(await invoke('draft_preview',{path:active.path,theme}));})}>Generate saved draft preview source</button>
  <label>Trusted Typst executable (absolute path) <input value={renderer} onChange={e=>setRenderer(e.target.value)}/></label>
+ <button onClick={()=>void run(async()=>{setRenderer(await invoke<string>('bundled_typst'));setMessage('Using built-in Typst.');})}>Use bundled Typst</button>
  <button disabled={!active||dirty||!renderer.trim()} onClick={()=>void run(async()=>{if(!active)return;const bytes=await invoke<number[]>('draft_pdf',{path:active.path,theme,executable:renderer});const url=URL.createObjectURL(new Blob([Uint8Array.from(bytes)],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='private-draft-preview.pdf';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage('Private PDF preview generated.');})}>Generate private PDF preview file</button>
  {preview&&<><label>HTML source <textarea readOnly rows={8} value={preview.html}/></label><label>Typst source <textarea readOnly rows={8} value={preview.typst}/></label></>}
  </fieldset>

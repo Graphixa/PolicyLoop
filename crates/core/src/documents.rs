@@ -200,6 +200,26 @@ impl WriterGuard {
         fs::remove_file(&old)?;
         Ok(snapshot)
     }
+    /// Complete a same-directory rename left with both paths after interruption.
+    /// Requires identical expected bytes at source and destination — matching
+    /// destination alone never authorises deleting a different source.
+    pub fn resume_rename_document(&self, from: &Path, to: &Path, expected: [u8;32]) -> io::Result<DocumentSnapshot> {
+        if from == to || from.parent() != to.parent() {
+            return Err(invalid("Rename resume requires both names in the same directory"));
+        }
+        let old = document_path(self, from)?;
+        let new = document_path(self, to)?;
+        let source = read(&old)?;
+        let dest = read(&new)?;
+        if source.hash != expected || dest.hash != expected || source.text != dest.text {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock,"Rename conflict; inspect both document paths"));
+        }
+        fs::remove_file(&old)?;
+        if read(&new)?.hash != expected {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock,"Destination changed during rename resume"));
+        }
+        Ok(dest)
+    }
 }
 #[cfg(test)]
 mod rename_tests {
@@ -225,6 +245,27 @@ mod rename_tests {
         assert!(guard.read_document(a).is_err());
         assert_eq!(guard.read_document(c).unwrap().text,"Original");
         assert_eq!(guard.read_document(b).unwrap().text,"Existing");
+    }
+    #[test]
+    fn resume_completes_interrupted_same_directory_rename() {
+        let temp=tempfile::tempdir().unwrap();
+        let source=temp.path().join("private");
+        let output=temp.path().join("staff");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&output).unwrap();
+        let workspace=crate::workspace::Workspace::initialise(&source,&output,"Test").unwrap();
+        let guard=WriterGuard::acquire(&workspace).unwrap();
+        let a=Path::new("a.md");
+        let b=Path::new("b.md");
+        let snap=guard.create_document(a,"Original").unwrap();
+        let old=document_path(&guard,a).unwrap();
+        let new=old.with_file_name("b.md");
+        fs::hard_link(&old,&new).unwrap();
+        assert!(guard.resume_rename_document(a,b,[0;32]).is_err());
+        assert_eq!(guard.resume_rename_document(a,b,snap.hash).unwrap().text,"Original");
+        assert!(guard.read_document(a).is_err());
+        assert_eq!(guard.read_document(b).unwrap().text,"Original");
+        assert!(guard.resume_rename_document(a,b,snap.hash).is_err());
     }
 }
 

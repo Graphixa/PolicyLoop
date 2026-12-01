@@ -135,6 +135,11 @@ export function WorkspacePanel({ onRead, onSaved, onBusy, disabled, buffer, dirt
         const saved=await invoke<Snapshot>('move_unlinked_document',{id,from:active.path,to:renamePath,expected:active.hash});
         setActive({path:renamePath,hash:saved.hash});setAssetReference('');setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
       })}>Rename or move saved document</button>
+      <button disabled={busy||disabled||dirty||!active||!renamePath.trim()} onClick={()=>void run(async()=>{
+        if(!active||!window.confirm('Complete an interrupted same-directory rename? Both paths must still hold identical expected bytes.'))return;
+        const saved=await invoke<Snapshot>('resume_rename_document',{from:active.path,to:renamePath,expected:active.hash});
+        setActive({path:renamePath,hash:saved.hash});setAssetReference('');setRenamePath('');setHistory([]);setComparison(null);setReports([]);setDashboard(null);setRegister('');await refresh();
+      })}>Resume interrupted rename</button>
       <label>Move transaction ID <input value={moveId} onChange={e=>{setMoveId(e.target.value);setMoveReport('');}}/></label>
       <button disabled={busy||disabled||!moveId} onClick={()=>void run(async()=>setMoveReport(JSON.stringify(await invoke('inspect_move',{id:moveId}),null,2)))}>Inspect move recovery</button>
       {moveReport&&<pre>{moveReport}</pre>}

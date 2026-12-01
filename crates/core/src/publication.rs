@@ -216,6 +216,30 @@ mod staging_tests{
   assert!(g.seal_publication_stage("test").is_err());
   assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
  }
+ #[test]fn tampered_stage_stays_private_and_fails_seal(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  let bytes=b"approved bytes";
+  let j=PublicationJournal{schema_version:1,transaction_id:"fault".into(),stage:PublicationStage::Prepared,manifest:PublicationManifest{schema_version:1,profile:"staff".into(),entries:vec![PublicationEntry{id:"A".into(),revision:1,source_hash:[2;32],output_name:"a.html".into(),output_hash:Sha256::digest(bytes).into()}]}};
+  g.prepare_publication(&j).unwrap();
+  g.stage_publication_artifact("fault","a.html",bytes).unwrap();
+  std::fs::write(s.join("publications/fault.stage/a.html"),b"tampered").unwrap();
+  assert_eq!(g.inspect_publication_stage("fault").unwrap(),StageInspection::Invalid);
+  assert!(g.seal_publication_stage("fault").is_err());
+  assert_eq!(std::fs::read_dir(&o).unwrap().count(),0);
+ }
+ #[test]fn executable_digest_is_deterministic_for_identical_bytes(){
+  let dir=tempfile::tempdir().unwrap();
+  let path=dir.path().join("renderer.bin");
+  std::fs::write(&path,b"typst-stub").unwrap();
+  let absolute=std::fs::canonicalize(&path).unwrap();
+  let first=executable_digest(&absolute).unwrap();
+  let second=executable_digest(&absolute).unwrap();
+  assert_eq!(first,second);
+  assert_ne!(first,[0;32]);
+  assert!(executable_digest(std::path::Path::new("relative.bin")).is_err());
+ }
 }
 
 impl OutputProfile{

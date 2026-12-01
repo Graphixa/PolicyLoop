@@ -27,14 +27,26 @@ export function visualEligibility(body: string): boolean {
     && !/ {2,}$/.test(line));
 }
 
-// Narrow rich subset: canonical emphasis, strong and strikethrough spans.
+// Narrow rich subset: canonical emphasis, strong, nested strong/emphasis, strike, code and simple links.
 // Plain-text paste continues to use visualEligibility, not this gate.
+const richAtom=String.raw`[\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?`;
+function stripRichMarks(body:string):string{
+ let previous='';
+ let current=body;
+ while(current!==previous){
+  previous=current;
+  current=current
+   .replace(new RegExp(String.raw`(?<!\*)\*\*\*(${richAtom})\*\*\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!\*)\*\*((?:${richAtom}|(?<!\*)\*(${richAtom})\*(?!\*))+)\*\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!\*)\*((?:${richAtom}|(?<!\*)\*\*(${richAtom})\*\*(?!\*))+)\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!~)~~(${richAtom})~~(?!~)`,'gu'),'$1')
+   .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
+   .replace(new RegExp(String.raw`\[(${richAtom})\]\((https?:\/\/[^\s)"<>]+|[./][^\s)"<>]*)(?:\s+"[^"\n]*")?\)`,'gu'),'$1');
+ }
+ return current;
+}
 export function richVisualEligibility(body:string):boolean {
- const plain=body.replace(/(?<!\*)\*\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*\*(?!\*)/gu,'$1')
-  .replace(/(?<!\*)\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*(?!\*)/gu,'$1');
- const unmarked=plain.replace(/(?<!~)~~([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)~~(?!~)/gu,'$1')
-  .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
-  .replace(/\[([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\]\((https?:\/\/[^\s)"<>]+|[./][^\s)"<>]*)(?:\s+"[^"\n]*")?\)/gu,'$1');
+ const unmarked=stripRichMarks(body);
  // Visual mode stays tight-only (Tiptap normalises loose separators). Native loose lists remain source/render supported.
  return unmarked.split(/\r?\n/).every(line => {
    const item = /^( {0,24})(?:- |[1-9]\d{0,5}\. )(.+)$/.exec(line);

@@ -29,6 +29,20 @@ export function markdownComponent(path:string):string {
  return '{{include:'+path+'}}';
 }
 
+export type AlertKind='NOTE'|'TIP'|'IMPORTANT'|'WARNING'|'CAUTION';
+/** Canonical GitHub-style alert for source mode; keeps visual entry gated. */
+export function markdownAlert(kind:AlertKind,paragraphs:string[]):string{
+ if(!['NOTE','TIP','IMPORTANT','WARNING','CAUTION'].includes(kind))throw new Error('Unsupported alert kind');
+ if(!paragraphs.length||paragraphs.length>32)throw new Error('Invalid alert paragraph count');
+ const lines=[`> [!${kind}]`];
+ for(const [i,paragraph] of paragraphs.entries()){
+  if(!paragraph.trim()||paragraph.length>4096||/[\r\n\u0000]/.test(paragraph))throw new Error('Invalid alert paragraph');
+  if(i>0)lines.push('>');
+  lines.push('> '+paragraph);
+ }
+ return lines.join('\n');
+}
+
 /** List standalone include paths in working source (outside fences), for replace pickers. */
 export function listWorkingComponentReferences(body:string):string[]{
  const found=new Set<string>();

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 type Plan={transaction_id:string;manifest:{profile:string;entries:{id:string;revision:number;output_name:string}[]}};
 export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()=>Promise<void>)=>Promise<void>}){
@@ -12,6 +12,7 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  const [result,setResult]=useState('');
  const [artifact,setArtifact]=useState('');
  const [allowRemoval,setAllowRemoval]=useState(false);
+ useEffect(()=>{void invoke<string>('bundled_typst').then(path=>{setRenderer(path);setResult('Using built-in Typst.');}).catch(()=>{});},[]);
  const args={id,renderer:renderer.trim()||null};
  const action=(command:string,params:Record<string,unknown>,confirmation?:string)=>void run(async()=>{if(confirmation&&!window.confirm(confirmation))return;const response=await invoke(command,params);setResult(response==null?'Operation completed: '+command:JSON.stringify(response,null,2));});
  const loaded=plan?.transaction_id===id?plan:null;

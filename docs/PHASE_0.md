@@ -142,7 +142,7 @@ Product code has advanced well beyond the original spike (rich format adapter, w
 - **P0-02:** superseded by production editor/IPC; baseline US-03/04 covered by unit tests — native window acceptance still open.
 - **P0-03:** ADR-009 accepted (`pulldown-cmark` + Typst CLI).
 - **P0-04:** CI 46261075641 / multipage table and furniture checks provide PDF evidence; visual maintainer inspection still open.
-- **P0-05:** theme rebuild leaf verified (CI 46261075641). Offline distribution = stage Typst via `scripts/build-windows-release.ps1` + `bundled_typst`; binary not committed.
+- **P0-05:** theme rebuild leaf verified (CI 46261075641). Offline distribution path exercised 2026-12-01: Typst 0.13.1 packaged into MSI; post-install `Program Files\PolicyLoop\renderer\typst.exe` runs; GUI opens. Clean-machine network-off install still open.
 - **P0-06:** loss matrix recorded in DOCUMENT_FORMAT.md; remaining gaps are fixture breadth and visual/runtime acceptance.
 
 No parent checkbox is closed solely by this documentation reconcile.

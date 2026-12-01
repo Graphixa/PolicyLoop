@@ -28,7 +28,10 @@ try {
     Copy-Item -LiteralPath $notice -Destination (Join-Path $resource 'LICENSE')
     npm ci
     if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
-    npm run tauri -- build --config src-tauri/tauri.windows-release.conf.json -- --locked
+    # Call the local CLI shim: npm 12 treats bare --config as its own flag.
+    $tauri = Join-Path $root 'node_modules\.bin\tauri.cmd'
+    if (-not (Test-Path -LiteralPath $tauri -PathType Leaf)) { throw 'Tauri CLI missing after npm ci.' }
+    & $tauri build --config src-tauri/tauri.windows-release.conf.json -- --locked
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
     $installers = @(Get-ChildItem -Path @('target','src-tauri/target') -Filter '*.msi' -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -eq 'msi' })
     if ($installers.Count -ne 1) { throw 'Expected exactly one MSI; clean build output before retrying.' }

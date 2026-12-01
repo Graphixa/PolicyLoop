@@ -4,7 +4,7 @@ Australian English. Use synthetic documents until release acceptance is complete
 
 ## Start here
 
-1. Install using the pinned setup in [SETUP.md](SETUP.md) (developers) or a verified Windows installer when available ([RELEASE_READINESS.md](RELEASE_READINESS.md)).
+1. Install using the pinned setup in [SETUP.md](SETUP.md) (developers) or a verified Windows MSI ([RELEASE_READINESS.md](RELEASE_READINESS.md)). The MSI may bundle Typst under `renderer\`; publication can select **Use bundled Typst**. Online install has been smoke-tested; treat unsigned builds as experimental.
 2. Keep **private source** and **staff output** in separate folders. Staff need read-only access to output only.
 3. Open or create a workspace in the desktop app, then author Markdown with the library, metadata, visual editor and source insert panels.
 

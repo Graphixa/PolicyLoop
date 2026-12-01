@@ -28,7 +28,7 @@ cargo test --manifest-path crates/core/Cargo.toml
 npm run tauri -- dev
 ```
 
-Release packaging (Windows): supply a verified Typst directory to `scripts/build-windows-release.ps1` with matching SHA-256 and version. See [RELEASE_READINESS.md](RELEASE_READINESS.md). Do not download renderers at application runtime.
+Release packaging (Windows): supply a verified Typst directory to `scripts/build-windows-release.ps1` with matching SHA-256 and version (example Typst 0.13.1). After install, bundled renderer is typically `C:\Program Files\PolicyLoop\renderer\typst.exe`. See [RELEASE_READINESS.md](RELEASE_READINESS.md). Do not download renderers at application runtime.
 
 ## Licence inventory
 

@@ -13,7 +13,8 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 - [ ] P0-04 Render semantic tree through Typst; prove A4 pagination, repeating headers/footers, tables, fonts, logo and page numbering; compare direct JSON vs generated Typst.
 - [ ] P0-05 Prove theme change rebuilds two documents without changing source; test offline renderer distribution.
   - [x] Two PDF builds change after theme edit while Markdown hashes remain unchanged (CI 46261075641).
-  - [x] Implementation: offline distribution procedure via `scripts/build-windows-release.ps1` + `bundled_typst` (binary not committed; clean-machine proof outstanding).
+  - [x] Implementation: offline distribution procedure via `scripts/build-windows-release.ps1` + `bundled_typst` (binary not committed).
+  - [x] Evidence (2026-12-01): Typst 0.13.1 staged into MSI; after online install, `C:\Program Files\PolicyLoop\renderer\typst.exe` runs (`typst 0.13.1`) with upstream `LICENSE` present; desktop GUI launched. Clean-machine **offline** install still outstanding.
 - [ ] P0-06 Document supported nodes, known losses and mitigation; fail gate if silent loss or paid dependency required.
   - [x] Implementation: conformance/loss matrix in DOCUMENT_FORMAT.md (2026-12-01); fixture breadth / visual PDF acceptance outstanding.
 Gate: executable spike, fixture results, actual PDFs, decision records and reproducible setup.
@@ -274,7 +275,9 @@ Gate: end-to-end migration and automation using synthetic documents.
 ## Phase 6 — release candidate to 1.0
 
 - [ ] P6-01 Windows installer, bundled renderer, clean-machine offline test (US-18).
-  - [x] Implementation: opt-in Windows MSI configuration with offline WebView2 installer, pinned-toolchain/lockfile preflight and SHA-256 sidecar script (verification pending; renderer bundling and signing outstanding).
+  - [x] Implementation: opt-in Windows MSI configuration with offline WebView2 installer, pinned-toolchain/lockfile preflight and SHA-256 sidecar script; `build-windows-release.ps1` invokes local `tauri.cmd` (npm 12 `--config` workaround).
+  - [x] Evidence (2026-12-01): MSI `PolicyLoop_0.0.1_x64_en-US.msi` built with sidecar SHA-256 `d76ff4326cc718679a016d405c015e5b0e08411f23393bf5131563dabe1cd2ad`; maintainer online install succeeded and GUI opened; bundled Typst at install `renderer\typst.exe` executes 0.13.1.
+  - [ ] Clean-machine offline install acceptance and installer signing (ADR-013).
 - [ ] P6-02 Security/path traversal, malformed input, resource limits and dependency licence audit.
   - [x] Implementation: converter canonical directory and absent-output preflight, unsafe output type rejection during execution, preservation regression cases (verification pending).
   - [x] Implementation: Portable document path component validation including Windows reserved device names and regression cases. (verification pending).
@@ -298,9 +301,10 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.
 
-## v1 blockers (agent-completable work above; these remain)
+## v1 blockers (remaining)
 
-- Acquire/pin Typst binary and run `scripts/build-windows-release.ps1` offline on a clean Windows machine.
+- Clean-machine **offline** MSI install (network off); online install + bundled Typst identity already evidenced 2026-12-01.
+- In-app draft/publication PDF using **Use bundled Typst** (filesystem identity verified; full UI click-through not yet recorded).
 - Installer code signing (ADR-013).
 - Real process-termination, disk-full and read-only staff-output hardware sims (P6-03).
 - Maintainer execution of full user-story / quality matrix (P6-06) then tag 1.0.0 (P6-07).
@@ -330,7 +334,7 @@ CrabMark adapter and migration, advanced tables/diagrams if deferred, additional
 
 - [x] Implementation: synced immutable migration phase markers bound to journal digest, progress inspection, reconciliation acknowledgement requiring consistent current endpoints, desktop controls and synthetic fixture. Markers are historical evidence, not ownership proof; partial forward resume and safe duplicate deletion remain outstanding. Directory durability and fault injection pending.
 
-- [x] Implementation: Windows renderer resource staging with explicit checksum/version inputs, bundled executable discovery and selection, bounded converter diagnostics and PDF envelope validation. Actual binary acquisition, pinned release manifest, offline enforcement, cancellation and installer acceptance remain outstanding.
+- [x] Implementation: Windows renderer resource staging with explicit checksum/version inputs, bundled executable discovery and selection, bounded converter diagnostics and PDF envelope validation. MSI bundling and post-install Typst identity evidenced 2026-12-01; offline enforcement, signing and cancellation acceptance remain outstanding.
 
 - [x] Implementation: guarded rollback of uncommitted publication replacements from verified previous archives, expected next-generation hash checks, final previous-generation verification and abort protection against partially changed staff output. Missing replacement artifacts, obsolete output reconciliation, per-artifact durable progress and fault-injection acceptance remain outstanding.
 

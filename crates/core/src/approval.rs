@@ -49,7 +49,7 @@ impl WriterGuard{
 
 /// Reject candidates that cannot be rendered to HTML and Typst. Approval must
 /// not finalise source that only fails later at publish time.
-fn ensure_approvable_source(source:&str)->io::Result<()>{
+pub(crate) fn ensure_approvable_source(source:&str)->io::Result<()>{
  let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
  let mut lines=source.split_inclusive('\n');
  if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}

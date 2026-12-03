@@ -601,7 +601,7 @@ impl crate::locking::WriterGuard{
  }
 }
 
-#[derive(Debug,Serialize,PartialEq,Eq)]
+#[derive(Debug,Serialize,PartialEq,Eq,Clone,Copy)]
 #[serde(rename_all="snake_case")]
 pub enum StaffArtifactState{Missing,Matching,Conflicting}
 #[derive(Debug,Serialize)]

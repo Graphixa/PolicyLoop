@@ -3,8 +3,8 @@ use crate::{locking::WriterGuard, library::metadata_field};
 use std::io;
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-struct Date(u32, u32, u32);
-fn date(s: &str) -> Option<Date> {
+pub(crate) struct Date(u32, u32, u32);
+pub(crate) fn date(s: &str) -> Option<Date> {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' ||
         !b.iter().enumerate().all(|(i,c)| i == 4 || i == 7 || c.is_ascii_digit()) { return None; }
@@ -23,7 +23,7 @@ fn date(s: &str) -> Option<Date> {
 #[derive(Debug, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewStatus { Missing, Invalid, Overdue, DueToday, Upcoming }
-fn classify(value: Option<&str>, today: Date) -> ReviewStatus {
+pub(crate) fn classify(value: Option<&str>, today: Date) -> ReviewStatus {
     match value {
         None => ReviewStatus::Missing,
         Some(s) => match date(s) {

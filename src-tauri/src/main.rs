@@ -4,7 +4,7 @@ use std::{path::Path, sync::Mutex};
 use tauri::Manager;
 #[derive(Default)]
 struct Session(Mutex<Option<ActiveWorkspace>>);
-struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf, conversion:Option<policyloop_core::import::ConversionReview> }
+struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf, source:std::path::PathBuf, name:String, conversion:Option<policyloop_core::import::ConversionReview> }
 impl std::ops::Deref for ActiveWorkspace {
  type Target=WriterGuard;
  fn deref(&self)->&WriterGuard { &self.guard }
@@ -13,7 +13,7 @@ impl ActiveWorkspace {
  fn open(workspace:&Workspace)->Result<Self,String>{
   let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
   let cache=policyloop_core::index::LibraryCache::persistent(&workspace.roots.source).map_err(|e|e.to_string())?;
-  Ok(Self{guard,cache,output:workspace.roots.output.clone(),conversion:None})
+  Ok(Self{guard,cache,output:workspace.roots.output.clone(),source:workspace.roots.source.clone(),name:workspace.manifest.name.clone(),conversion:None})
  }
 }
 #[tauri::command]
@@ -619,9 +619,116 @@ fn resume_backup_export(destination:String,state:tauri::State<'_,Session>)->Resu
 fn inspect_restore_target(backup:String,destination:String)->Result<Vec<(String,String)>,String>{
  policyloop_core::backup::inspect_restore(std::path::Path::new(&backup),std::path::Path::new(&destination)).map_err(|e|e.to_string())
 }
+// ---- Desktop workflow (ADR-015) -------------------------------------------------
+fn with_workspace<T>(state:&tauri::State<'_,Session>,action:impl FnOnce(&ActiveWorkspace)->std::io::Result<T>)->Result<T,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ let workspace=session.as_ref().ok_or("No open workspace".to_string())?;
+ action(workspace).map_err(|e|e.to_string())
+}
+#[derive(serde::Serialize)]
+struct WorkspaceStatus{name:String,source:String,output:String}
+fn display_path(path:&Path)->String{
+ let text=path.to_string_lossy().into_owned();
+ text.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(text)
+}
+#[tauri::command]
+fn workspace_status(state:tauri::State<'_,Session>)->Result<Option<WorkspaceStatus>,String>{
+ let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
+ Ok(session.as_ref().map(|w|WorkspaceStatus{name:w.name.clone(),source:display_path(&w.source),output:display_path(&w.output)}))
+}
+#[tauri::command]
+fn document_summaries(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::workflow::DocumentSummary>,String>{
+ with_workspace(&state,|w|w.guard.document_summaries(&today))
+}
+#[tauri::command]
+fn send_for_approval(path:String,expected:[u8;32],reviewer:String,state:tauri::State<'_,Session>)->Result<u64,String>{
+ with_workspace(&state,|w|w.guard.send_for_approval(Path::new(&path),expected,&reviewer))
+}
+#[tauri::command]
+fn approve_document(path:String,expected:[u8;32],actor:String,state:tauri::State<'_,Session>)->Result<u64,String>{
+ with_workspace(&state,|w|w.guard.approve_document(Path::new(&path),expected,&actor))
+}
+#[tauri::command]
+fn return_document_to_draft(path:String,expected:[u8;32],reason:String,state:tauri::State<'_,Session>)->Result<(),String>{
+ with_workspace(&state,|w|w.guard.return_document_to_draft(Path::new(&path),expected,&reason))
+}
+#[tauri::command]
+fn publish_document(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishResult,String>{
+ with_workspace(&state,|w|w.guard.publish_document(Path::new(&path),expected,&options))
+}
+#[tauri::command]
+fn create_policy(path:String,id:String,title:String,collection:String,fields:std::collections::BTreeMap<String,String>,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
+ with_workspace(&state,|w|w.guard.create_policy(Path::new(&path),&id,&title,&collection,&fields).map(Snapshot::from))
+}
+#[tauri::command]
+fn publish_plan(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishPlan,String>{
+ with_workspace(&state,|w|w.guard.publish_plan(Path::new(&path),expected,&options))
+}
+#[tauri::command]
+fn published_documents(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::workflow::PublishedDocument>,String>{
+ with_workspace(&state,|w|w.guard.published_documents(&today))
+}
+/// Show a file or folder inside the private or staff root in Windows Explorer, or open a staff file.
+#[tauri::command]
+fn open_in_shell(path:String,reveal:bool,state:tauri::State<'_,Session>)->Result<(),String>{
+ with_workspace(&state,|w|{
+  let target=std::fs::canonicalize(&path)?;
+  let inside_staff=target.starts_with(&w.output);
+  if !inside_staff&&!target.starts_with(&w.source){return Err(std::io::Error::other("Path is outside the workspace folders"));}
+  if !reveal&&(!inside_staff||!target.is_file()){return Err(std::io::Error::other("Only published files can be opened"));}
+  open_with_shell(&target,reveal)
+ })
+}
+#[cfg(windows)]
+fn open_with_shell(target:&Path,reveal:bool)->std::io::Result<()>{
+ let shown=display_path(target);
+ let mut command=std::process::Command::new("explorer.exe");
+ if reveal&&target.is_file(){command.arg(format!("/select,{shown}"));}else{command.arg(&shown);}
+ // Explorer reports success with a non-zero exit code, so only spawn failures are errors.
+ command.spawn().map(|_|())
+}
+#[cfg(not(windows))]
+fn open_with_shell(_target:&Path,_reveal:bool)->std::io::Result<()>{Err(std::io::Error::other("Opening files is supported on Windows only"))}
+
+#[derive(serde::Serialize,serde::Deserialize,Clone)]
+struct RecentWorkspace{name:String,source:String,output:String}
+fn recent_file(app:&tauri::AppHandle)->Result<std::path::PathBuf,String>{
+ let dir=app.path().app_config_dir().map_err(|e|e.to_string())?;
+ std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+ Ok(dir.join("recent-workspaces.json"))
+}
+fn read_recent(path:&Path)->Vec<RecentWorkspace>{
+ use std::io::Read;
+ let mut bytes=Vec::new();
+ if std::fs::File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).is_err()||bytes.len()>65536{return Vec::new();}
+ serde_json::from_slice(&bytes).unwrap_or_default()
+}
+fn valid_recent(text:&str)->bool{!text.trim().is_empty()&&text.len()<=1024&&!text.chars().any(char::is_control)}
+#[tauri::command]
+fn recent_workspaces(app:tauri::AppHandle)->Result<Vec<RecentWorkspace>,String>{Ok(read_recent(&recent_file(&app)?))}
+#[tauri::command]
+fn remember_workspace(name:String,source:String,output:String,app:tauri::AppHandle)->Result<(),String>{
+ if !valid_recent(&name)||!valid_recent(&source)||!valid_recent(&output){return Err("Invalid workspace record".into());}
+ let file=recent_file(&app)?;
+ let mut list=read_recent(&file);
+ list.retain(|r|!r.source.eq_ignore_ascii_case(&source));
+ list.insert(0,RecentWorkspace{name,source,output});list.truncate(8);
+ let temp=file.with_extension("json.tmp");
+ std::fs::write(&temp,serde_json::to_vec(&list).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+ std::fs::rename(&temp,&file).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn forget_workspace(source:String,app:tauri::AppHandle)->Result<(),String>{
+ let file=recent_file(&app)?;
+ let mut list=read_recent(&file);
+ list.retain(|r|!r.source.eq_ignore_ascii_case(&source));
+ let temp=file.with_extension("json.tmp");
+ std::fs::write(&temp,serde_json::to_vec(&list).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+ std::fs::rename(&temp,&file).map_err(|e|e.to_string())
+}
 fn main() {
-    tauri::Builder::default().manage(Session::default())
-        .invoke_handler(tauri::generate_handler![resume_backup_export,inspect_restore_target,prepare_profile_migration,list_profiles,fork_profile,inspect_builtin_attempts,backup_inspection,backup_reconcile,lifecycle_apply,lifecycle_reserve,lifecycle_inspect,lifecycle_cancel,publication_manifest_changes,publication_replacement_events, publication_replacement_restore,publication_replacement_rollback,bundled_typst,migration_progress, acknowledge_migration, linked_move_preview, list_linked_migrations, rollback_linked_move, resume_linked_move, linked_move_digest, reserve_linked_move, execute_linked_move, inspect_linked_move, linked_move_plan, move_preflight,list_component_paths, validate_component_reference, component_impact, open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, resume_rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, candidate_withdrawal, candidate_supersession, approved_snapshot, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default, custom_template_snapshot, replace_custom_template, list_move_records, retry_move])
+    tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(Session::default())
+        .invoke_handler(tauri::generate_handler![workspace_status,document_summaries,send_for_approval,approve_document,return_document_to_draft,publish_document,publish_plan,create_policy,published_documents,open_in_shell,recent_workspaces,remember_workspace,forget_workspace,resume_backup_export,inspect_restore_target,prepare_profile_migration,list_profiles,fork_profile,inspect_builtin_attempts,backup_inspection,backup_reconcile,lifecycle_apply,lifecycle_reserve,lifecycle_inspect,lifecycle_cancel,publication_manifest_changes,publication_replacement_events, publication_replacement_restore,publication_replacement_rollback,bundled_typst,migration_progress, acknowledge_migration, linked_move_preview, list_linked_migrations, rollback_linked_move, resume_linked_move, linked_move_digest, reserve_linked_move, execute_linked_move, inspect_linked_move, linked_move_plan, move_preflight,list_component_paths, validate_component_reference, component_impact, open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, rename_document, resume_rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, candidate_withdrawal, candidate_supersession, approved_snapshot, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, automation_inspect, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default, custom_template_snapshot, replace_custom_template, list_move_records, retry_move])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

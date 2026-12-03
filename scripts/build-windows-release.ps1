@@ -13,7 +13,7 @@ try {
     if (-not (Test-Path -LiteralPath 'src-tauri/Cargo.lock' -PathType Leaf) -and -not (Test-Path -LiteralPath 'Cargo.lock' -PathType Leaf)) { throw 'Committed Cargo lockfile required.' }
     if ((node --version) -ne 'v26.14.0') { throw 'Expected Node 26.14.0.' }
     if ((npm --version) -ne '12.2.3') { throw 'Expected npm 12.2.3.' }
-    if ((rustc --version) -notmatch '^rustc 1\.92\.0 ') { throw 'Expected Rust 1.92.0.' }
+    if ((rustc --version) -notmatch '^rustc 1\.94\.0 ') { throw 'Expected Rust 1.94.0.' }
     $renderer = Join-Path $TypstDirectory 'typst.exe'
     $notice = Join-Path $TypstDirectory 'LICENSE'
     if (-not (Test-Path -LiteralPath $renderer -PathType Leaf) -or -not (Test-Path -LiteralPath $notice -PathType Leaf)) { throw 'Typst executable and upstream licence required.' }

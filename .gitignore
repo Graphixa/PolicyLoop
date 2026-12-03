@@ -28,3 +28,5 @@ rustc-ice-*.txt
 /dist/
 /src-tauri/icons/icon.ico
 /src-tauri/gen/schemas/
+
+.github

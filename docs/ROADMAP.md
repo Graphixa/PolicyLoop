@@ -5,7 +5,7 @@ Parent tasks remain unchecked until every acceptance criterion is verified. Veri
 ## Phase 0 — feasibility (gate before product scaffolding)
 
 - [ ] P0-01 Pin Rust/Node/package manager and inspect licence compatibility; document exact setup.
-  - [x] Implementation: pins in SETUP.md / `.nvmrc` 26.14.0 / engines npm 12.2.3 / Rust 1.92.0; `scripts/licence-inventory.mjs` → docs/LICENCES.md (local 2026-12-01; human GPL review still required for gate).
+  - [x] Implementation: pins in SETUP.md / `.nvmrc` 26.14.0 / engines npm 12.2.3 / Rust 1.94.0 (upgraded from 1.92.0 for `tauri-plugin-dialog` 2.9.0, 2026-12-02); `scripts/licence-inventory.mjs` → docs/LICENCES.md (local 2026-12-01; human GPL review still required for gate).
 - [ ] P0-02 Build minimal Tauri/React/Tiptap spike; load/save Markdown; test US-03/04 baseline.
   - [x] Implementation: production editor/IPC supersedes spike; `npm test` 96 passed (local 2026-12-01). Native window acceptance outstanding.
 - [ ] P0-03 Compare Rust parser candidates against editor fixtures; select adapter and headless path; record ADR.
@@ -47,6 +47,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [x] Implementation: library search by title, path and ID, creation and guarded same-directory rename with IPC and desktop controls (2802b24; verification pending).
   - [x] Implementation: phase-marker hash-bound linked-move resume after `destination-created` / `references-applied` (`phase_bound_resume_after_destination_created`; cargo test core, 2026-12-01). Destination ownership still requires journal phase + proposed bytes.
   - [x] Implementation: same-directory rename resume when both paths retain identical expected bytes (`resume_rename_document`; IPC + desktop control; `resume_completes_interrupted_same_directory_rename` passed, 2026-12-01).
+  - [x] Implementation: DESIGN.md app-shell IA replaces stacked engineering fieldsets — Welcome/Library/Document (Edit·Metadata·Approve·History)/Reviews/Publish/Brand/Workspace/Tools; Australian English chrome; skip link + focus + reduced-motion retained; recovery/ops demoted under Tools (`npm test` 116; `npm run build`; `cargo check`, 2026-12-01). Browser DOM check of the welcome screen passed (2026-12-02). Folder picker added via `tauri-plugin-dialog` 2.9.0 (MIT OR Apache-2.0; Rust 1.94.0 pin) with `Choose folder…` plus typed fallback and resolved-path text (`FolderField.test.tsx`; `npm test` 118 passed; `npm run build`; `cargo check` on 1.94.0). Native dialog interaction inside the Tauri window is not yet demonstrated; the dev browser has no IPC, so Library→Edit→Approve→Publish click-through is still outstanding.
   - [ ] Accessibility acceptance; destination ownership proof beyond phase markers.
 Gate: offline workspace survives restart, external edits and index deletion.
 
@@ -294,6 +295,8 @@ Gate: end-to-end migration and automation using synthetic documents.
   - [x] Implementation: Regression cases for destination collision and oversized replacement preserving original bytes. (verification pending).
 - [ ] P6-04 Accessibility, performance baseline with 250 synthetic documents, fix critical regressions.
   - [x] Implementation: 250-document synthetic scan/lookup measurement harness, keyboard skip navigation, visible focus and reduced-motion styling. (verification pending).
+  - [x] Implementation: shell primary-nav landmarks, document pane tabs, skip-to-main/document targets and AppShell regression tests (`AppShell.test.tsx`, 2026-12-01). Maintainer keyboard acceptance still outstanding.
+  - [x] Implementation (2026-12-02): final UI colour tokens in `docs/DESIGN.md` and `src/style.css` with a drift guard and WCAG contrast floors (`designTokens.test.ts`: amber text now uses `accent-ink`, control borders use `border-strong` at 3:1 or better); self-hosted Figtree and Source Serif 4 (ADR-014); icon navigation; Welcome folder separation and Library reorder (`WorkspacePanel.welcome.test.tsx`, `WorkspacePanel.library.test.tsx`). Evidence: `tsc --noEmit`, `vitest run` (12 files, 170 tests) and `vite build` passed locally; desktop and 390px browser screenshots reviewed against a mocked backend with synthetic documents (verification pending). Outstanding: Tauri-window run, contrast of the Tiptap selection and source editor in the installed app, keyboard-only pass, and restyling of the Governance, Publication, Configuration, Import and Operations panels.
 - [ ] P6-05 User guide, admin setup, backup/restore, format reference, troubleshooting and release notes.
   - [x] Implementation: Quality guide instructions for synthetic performance, resilience and accessibility acceptance. (verification pending).
   - [x] Implementation: Release readiness and troubleshooting guide (docs/RELEASE_READINESS.md). (verification pending).
@@ -307,6 +310,24 @@ Gate: end-to-end migration and automation using synthetic documents.
 - [ ] P6-07 Tag 1.0.0, publish verified installer/checksum and migration notes.
 Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/security defects.
 
+## UX rebuild (ADR-015; plan in `docs/design-build-plan.md`)
+
+Parent tasks stay unchecked until all acceptance criteria are demonstrated. Stories US-19 to US-23.
+
+- [ ] UX-01 Workflow backend: derived document state and version, send for approval, approve, return, single-document publish, published listing, recent workspaces, reveal in folder.
+  Evidence 2026-12-02: 4 `workflow.rs` tests pass (state/version/publish, second document unchanged, unrenderable refused, new policy); Tauri commands compile. Blockers: recent workspaces and `open_in_shell` have no automated test; commands not exercised in a running Tauri window.
+- [ ] UX-02 Application frame: Welcome, Home, Library, Published, Review dates, tab strip, status bar, keyboard shortcuts.
+  Evidence 2026-12-02: 19 `App.test.tsx` and 12 `labels.test.ts` tests pass; browser check against the fake backend. Blockers: no skip link, Ctrl+W/Ctrl+Tab untested, no global status bar.
+- [ ] UX-03 Editor: Tiptap rich editing with protected unsupported content, real Source view, autosave, inspector.
+  Evidence 2026-12-02: round-trip gated visual editor, Source fallback, autosave, conflict handling tested. Blockers: no slash menu, quote or rule, in-place protected blocks, "Used in" tab or restore point compare; "Keep both" conflict copy not built.
+- [ ] UX-04 Workflow UI: contextual primary action, read-only enforcement, publish wizard with persistent result.
+  Evidence 2026-12-02: end-to-end draft to published UI test against the fake backend. Blocker: no integration test through the real Tauri command layer; PDF path not exercised.
+- [ ] UX-05 Published, recovery prompts and Settings (branding, templates, workspace, backup, import, automation, maintenance).
+  Evidence 2026-12-02: Published list and interrupted-save banner tested; Settings has You, Workspace, Publishing and Maintenance (legacy tools). Blockers: interrupted-publishing prompt, and first-class Branding, Templates, Backup, Import and Automation pages.
+- [ ] UX-06 Accessibility acceptance (roles, focus, contrast, 200% zoom, maintainer keyboard pass).
+- [ ] UX-07 Performance with 250 synthetic documents and PDF publishing time measurement.
+- [ ] UX-08 Documentation refresh (USER_GUIDE, DESKTOP_WORKFLOW, QUALITY, RELEASE_NOTES) and Tauri-window acceptance.
+
 ## v1 blockers (remaining)
 
 - Clean-machine **offline** MSI install (network off); online install + bundled Typst identity already evidenced 2026-12-01.
@@ -314,7 +335,7 @@ Gate: all mandatory acceptance tests pass; no unresolved critical data-loss/secu
 - Installer code signing (ADR-013).
 - Real process-termination, disk-full and read-only staff-output hardware sims (P6-03).
 - Maintainer execution of full user-story / quality matrix (P6-06) then tag 1.0.0 (P6-07).
-- Human GPL licence review of docs/LICENCES.md transitive Cargo crates.
+- Human GPL licence review of docs/LICENCES.md transitive Cargo crates, and of the bundled OFL-1.1 UI fonts (ADR-014).
 
 ## Post-1.0
 

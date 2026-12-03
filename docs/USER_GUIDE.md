@@ -6,24 +6,26 @@ Australian English. Use synthetic documents until release acceptance is complete
 
 1. Install using the pinned setup in [SETUP.md](SETUP.md) (developers) or a verified Windows MSI ([RELEASE_READINESS.md](RELEASE_READINESS.md)). The MSI may bundle Typst under `renderer\`; publication can select **Use bundled Typst**. Online install has been smoke-tested; treat unsigned builds as experimental.
 2. Keep **private source** and **staff output** in separate folders. Staff need read-only access to output only.
-3. Open or create a workspace in the desktop app, then author Markdown with the library, metadata, visual editor and source insert panels.
+3. Open or create a workspace in the desktop app. The **Home** screen lists what needs attention and recent documents; **Library**, **Published** and **Review dates** are in the left navigation. Documents open in tabs.
 
 ## Everyday authoring
 
-- Create collections and managed drafts; required metadata is validated before save.
-- Prefer source mode for unsupported syntax. Visual mode admits a guarded subset (marks, links, code, tight lists).
-- Insert tables, imported assets and `{{include:…}}` component references from the source insert panel. Scan working references before replacing a unique include.
-- Autosave is optional; external edits are detected by hash and require explicit reconciliation.
+- **New policy** creates a draft in a collection (the first collection is created if there are none). Required details are checked before saving.
+- The editor offers headings, bold, italic, strikethrough, code, links and lists. Documents that use anything it cannot hold without loss (for example tables) open in **Source** view and are never altered by opening them.
+- Changes save automatically about a second after you stop typing, and **Ctrl+S** saves immediately. If saving fails, autosave pauses, your text stays on screen and you can try again.
+- If another program changes the file, the document updates by itself when you have no unsaved changes. Otherwise you choose **Keep my changes**, **Use the version on disk** or **Compare**.
+- **Set review date** changes the document, so a published document becomes a new draft until it is approved and published again.
+- Insert tables, imported assets and `{{include:…}}` component references from the Source view tools. Scan working references before replacing a unique include.
 
-## Governance
+## Approval and publishing
 
-- Checkpoint → request review → return for changes or capture/approve a candidate.
-- Withdraw or supersede candidates from the governance panel; use **Check candidate status** for withdrawal, supersession and approval read-back. Approval does **not** publish staff files.
-
-## Publishing
-
-- Stage approved revisions only, seal, archive, mark ready, then commit or resume. See [DESKTOP_WORKFLOW.md](DESKTOP_WORKFLOW.md).
-- Theme-only rebuilds use approved content and pinned dependencies.
+- A document is **Draft**, **Awaiting approval**, **Approved** or **Published**. The state is worked out from the document's history, never typed in; any edit after approval makes it a Draft again.
+- The main button changes with the state: **Send for approval**, **Approve**, **Publish**, or **Create new draft** for a published document. **Return to draft** is available while awaiting approval or approved.
+- Only drafts can be edited. A published document stays live while you edit its new draft.
+- The version number changes only when you publish. It counts the distinct revisions published for that document ("v3 is live · next is v4"). Nothing about a draft is visible to staff.
+- **Publish** checks the document, shows a preview of exactly what staff will see, then publishes. The result stays on screen with **Show in folder**. An approved document is never changed by publishing, and an earlier published file is kept if publishing fails.
+- Approvals are recorded under the name set in **Settings > You**.
+- Branding, templates, backup, import and automation currently remain under **Settings > Maintenance** (Show advanced tools). These include the original governance panel (withdraw or supersede candidates and check candidate status) and theme-only rebuilds, which use approved content and pinned dependencies. See [DESKTOP_WORKFLOW.md](DESKTOP_WORKFLOW.md).
 
 ## Further reading
 

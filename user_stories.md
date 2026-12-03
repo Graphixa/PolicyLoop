@@ -22,3 +22,8 @@ Each story is a release acceptance scenario. IDs map to roadmap tasks. Use synth
 | US-16 | Developer, publish headlessly so I can schedule jobs | CLI validates/builds approved snapshot without GUI; nonzero exit on error; no secrets in logs |
 | US-17 | Administrator, export portable content so I can leave the app | Markdown and assets readable externally; static HTML export; no proprietary container |
 | US-18 | Administrator, install/update offline so I can operate locally | Clean Windows install; bundled core renderer; reopen existing workspace after migration; uninstall leaves user data |
+| US-19 | Administrator, open the app to a Home dashboard so I see what needs me | Recent documents with state and version; needs-attention list (awaiting approval, review dates due, interrupted publishing, external changes); New policy and Open actions; no workspace shows Welcome with recent workspaces |
+| US-20 | Author, work in tabs so I can move between policies | Several documents open as tabs; unsaved marker; close prompts on unsaved; Home pinned; keyboard shortcuts documented |
+| US-21 | Administrator, see one clear next step per document so I cannot publish by accident | Primary action follows state (Send for approval, Approve, Publish, Create new draft); read-only states enforced; version increases only on publish; publish confirms version and staff folder |
+| US-22 | Administrator, set and track review dates so policies stay current | Set review date from document or review list; overdue and due-soon groups with days; CSV register |
+| US-23 | Administrator, see what staff see so I can verify publication | Published list from committed records; open file and show in folder; check staff folder reports differences without changing files |

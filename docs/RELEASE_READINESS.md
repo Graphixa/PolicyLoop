@@ -25,7 +25,7 @@ Record actual results for Windows offline installation, dependency licence revie
 
 ### Opt-in MSI build
 
-Run `powershell -File scripts/build-windows-release.ps1 -TypstDirectory <dir> -TypstSha256 <64-hex> -TypstVersion 0.13.1` on a Windows build machine with Node 26.14.0, npm 12.2.3 and Rust 1.92.0. The override enables MSI bundling and embeds the WebView2 offline installer. The build machine itself may require network access. The script requires lockfiles, invokes the local Tauri CLI shim (not `npm run … --config`, which npm 12 misparses), and emits a SHA-256 sidecar for a single MSI. This is an experimental packaging path, not a signed release.
+Run `powershell -File scripts/build-windows-release.ps1 -TypstDirectory <dir> -TypstSha256 <64-hex> -TypstVersion 0.13.1` on a Windows build machine with Node 26.14.0, npm 12.2.3 and Rust 1.94.0. The override enables MSI bundling and embeds the WebView2 offline installer. The build machine itself may require network access. The script requires lockfiles, invokes the local Tauri CLI shim (not `npm run … --config`, which npm 12 misparses), and emits a SHA-256 sidecar for a single MSI. This is an experimental packaging path, not a signed release.
 
 **Recorded build (2026-12-01):** `PolicyLoop_0.0.1_x64_en-US.msi` with sidecar SHA-256 `d76ff4326cc718679a016d405c015e5b0e08411f23393bf5131563dabe1cd2ad`. Maintainer **online** install succeeded and the desktop GUI opened. Clean-machine **offline** install, signing, font packaging review and icon verification remain outstanding.
 

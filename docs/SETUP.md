@@ -4,7 +4,7 @@ Pinned toolchains (P0-01). Use these exact versions for reproducible builds.
 
 | Tool | Version |
 |------|---------|
-| Rust | 1.92.0 (`rust-toolchain.toml`) |
+| Rust | 1.94.0 (`rust-toolchain.toml`) |
 | Node | 26.14.0 (`.nvmrc`, `package.json` engines) |
 | npm | 12.2.3 (`packageManager`) |
 | Typst CLI | 0.13.1 candidate (release packaging; not committed) |

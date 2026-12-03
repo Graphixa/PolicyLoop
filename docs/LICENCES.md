@@ -46,6 +46,8 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | @floating-ui/core | MIT |
 | @floating-ui/dom | MIT |
 | @floating-ui/utils | MIT |
+| @fontsource-variable/figtree | OFL-1.1 |
+| @fontsource-variable/source-serif-4 | OFL-1.1 |
 | @jridgewell/sourcemap-codec | MIT |
 | @remirror/core-constants | MIT |
 | @rollup/rollup-android-arm-eabi | MIT |
@@ -87,6 +89,7 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | @tauri-apps/cli-win32-arm64-msvc | Apache-2.0 OR MIT |
 | @tauri-apps/cli-win32-ia32-msvc | Apache-2.0 OR MIT |
 | @tauri-apps/cli-win32-x64-msvc | Apache-2.0 OR MIT |
+| @tauri-apps/plugin-dialog | MIT OR Apache-2.0 |
 | @tiptap/core | MIT |
 | @tiptap/extension-blockquote | MIT |
 | @tiptap/extension-bold | MIT |
@@ -331,6 +334,24 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | zerocopy@0.8.66 | (see crates.io / LICENSE in crate) |
 | zerocopy-derive@0.8.66 | (see crates.io / LICENSE in crate) |
 | zmij@1.0.23 | (see crates.io / LICENSE in crate) |
+| bitflags@2.13.2 | (see crates.io / LICENSE in crate) |
+| getopts@0.2.24 | (see crates.io / LICENSE in crate) |
+| itoa@1.0.19 | (see crates.io / LICENSE in crate) |
+| memchr@2.8.3 | (see crates.io / LICENSE in crate) |
+| policyloop-format@0.0.1 | (see crates.io / LICENSE in crate) |
+| proc-macro2@1.0.107 | (see crates.io / LICENSE in crate) |
+| pulldown-cmark@0.13.6 | (see crates.io / LICENSE in crate) |
+| pulldown-cmark-escape@0.11.0 | (see crates.io / LICENSE in crate) |
+| quote@1.0.47 | (see crates.io / LICENSE in crate) |
+| serde@1.0.229 | (see crates.io / LICENSE in crate) |
+| serde_core@1.0.229 | (see crates.io / LICENSE in crate) |
+| serde_derive@1.0.229 | (see crates.io / LICENSE in crate) |
+| serde_json@1.0.154 | (see crates.io / LICENSE in crate) |
+| syn@3.0.10 | (see crates.io / LICENSE in crate) |
+| unicase@2.10.0 | (see crates.io / LICENSE in crate) |
+| unicode-ident@1.0.27 | (see crates.io / LICENSE in crate) |
+| unicode-width@0.2.3 | (see crates.io / LICENSE in crate) |
+| zmij@1.0.23 | (see crates.io / LICENSE in crate) |
 | adler2@2.0.1 | (see crates.io / LICENSE in crate) |
 | ahash@0.8.15 | (see crates.io / LICENSE in crate) |
 | aho-corasick@1.1.5 | (see crates.io / LICENSE in crate) |
@@ -561,6 +582,7 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | objc2-io-surface@0.3.2 | (see crates.io / LICENSE in crate) |
 | objc2-quartz-core@0.3.2 | (see crates.io / LICENSE in crate) |
 | objc2-ui-kit@0.3.2 | (see crates.io / LICENSE in crate) |
+| objc2-uniform-type-identifiers@0.3.2 | (see crates.io / LICENSE in crate) |
 | objc2-user-notifications@0.3.2 | (see crates.io / LICENSE in crate) |
 | objc2-web-kit@0.3.2 | (see crates.io / LICENSE in crate) |
 | once_cell@1.21.4 | (see crates.io / LICENSE in crate) |
@@ -605,6 +627,7 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | regex-automata@0.4.19 | (see crates.io / LICENSE in crate) |
 | regex-syntax@0.8.12 | (see crates.io / LICENSE in crate) |
 | reqwest@0.13.5 | (see crates.io / LICENSE in crate) |
+| rfd@0.18.0 | (see crates.io / LICENSE in crate) |
 | rusqlite@0.32.1 | (see crates.io / LICENSE in crate) |
 | rustc-hash@2.1.3 | (see crates.io / LICENSE in crate) |
 | rustc_version@0.4.1 | (see crates.io / LICENSE in crate) |
@@ -663,6 +686,9 @@ Cargo rows list package identity only; confirm each crate licence on crates.io b
 | tauri-build@2.8.0 | (see crates.io / LICENSE in crate) |
 | tauri-codegen@2.8.0 | (see crates.io / LICENSE in crate) |
 | tauri-macros@2.8.0 | (see crates.io / LICENSE in crate) |
+| tauri-plugin@2.8.0 | (see crates.io / LICENSE in crate) |
+| tauri-plugin-dialog@2.9.0 | (see crates.io / LICENSE in crate) |
+| tauri-plugin-fs@2.8.0 | (see crates.io / LICENSE in crate) |
 | tauri-runtime@2.13.0 | (see crates.io / LICENSE in crate) |
 | tauri-runtime-wry@2.13.0 | (see crates.io / LICENSE in crate) |
 | tauri-utils@2.11.0 | (see crates.io / LICENSE in crate) |

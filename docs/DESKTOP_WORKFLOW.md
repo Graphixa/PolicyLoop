@@ -2,6 +2,8 @@
 
 Use synthetic documents only until runtime acceptance is complete. Open separate private and staff roots. Only one cooperating writer may use the workspace; prevent external edits during publication. Local actor names are recorded assertions, not authentication.
 
+**Current interface (2026-12-02).** The main screens (Home, Library, Published, Review dates, document tabs and the publish dialog) run the same steps described below through one call each: Send for approval = checkpoint + request review; Approve = capture and finalise the approval candidate; Publish = stage, seal, archive, mark ready and commit or apply the replacement for that document. The sections below describe the underlying steps and the tools under **Settings > Maintenance > Show advanced tools**. See [USER_GUIDE.md](USER_GUIDE.md) and [UX_BRIEF.md](UX_BRIEF.md). It has been verified with automated tests and the in-app browser against synthetic data, not yet in a running Tauri window.
+
 ## Author and review
 
 Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. Visual controls cover marks, inline code, simple links, bullet/numbered lists and indent/outdent. Only canonical tight-list source that passes exact-source and editor-model checks is admitted; loose lists and unsupported syntax remain in source mode. The metadata form supports scalar string mappings; applying changes normalises YAML formatting but preserves body bytes. Save explicitly, validate metadata, create a checkpoint and request review (or return for changes). Capture a candidate for that checkpoint, inspect digests, finalise approval, or withdraw/supersede with status read-back. Approval does not write staff files.

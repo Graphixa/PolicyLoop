@@ -1,5 +1,11 @@
 # Product requirements
 
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
 ## Purpose
 
 PolicyLoop is Astro-inspired file-first publishing with rich semantic authoring and controlled document governance. Target users are small organisations, initially allied health clinics, with one administrator and many read-only consumers. It is not a clinical records system.
@@ -7,6 +13,10 @@ PolicyLoop is Astro-inspired file-first publishing with rich semantic authoring 
 ## Personas
 
 Administrator: imports, authors, approves, publishes and maintains policies. Staff reader: accesses current approved outputs without installing PolicyLoop. Developer: extends templates, formats and automation using documented files and CLI.
+
+## Positioning
+
+PolicyLoop keeps policies as readable Markdown in an ordinary folder on one administrator's PC. It publishes only approved snapshots as read-only PDF or HTML to a separate staff folder, with no server, login or cloud API.
 
 ## 1.0 scope
 
@@ -27,3 +37,27 @@ Multi-user editing, server hosting, authentication/SSO, staff acknowledgements, 
 ## Success
 
 A nontechnical administrator can create, revise and publish a policy without editing code; change a logo once and rebuild affected approved documents; restore history and recover from interrupted writes; staff see only the designated current outputs. All source remains readable without PolicyLoop.
+
+## Operating Context
+
+One administrator works on a Windows PC, offline, with a private source folder and a separate staff output folder. Users of the output are staff who read files in an existing cloud folder; PolicyLoop does not sync it, so local publication is not proof of remote delivery. The headless CLI and documented files are the developer surface. macOS and Linux are future targets unless separately validated.
+
+## Brand Commitments
+
+The name PolicyLoop is fixed. The deep teal around `#245b59` is provisional and open to refinement. No logo or other brand asset is binding yet.
+
+## Evidence on Hand
+
+No logo or brand asset has been supplied. Repository fixtures must stay synthetic; real clinic policies and patient data are never used (AGENTS.md).
+
+## Product Principles
+
+- Markdown is the source of truth; the visual editor is a lens, not a parallel format.
+- Approval is not publication: only approved snapshots are published, and a draft is never visible to staff.
+- Private source and staff output stay separate, and the source remains readable without PolicyLoop.
+- The administrator is non-technical: plain language, explicit confirmations for destructive actions, and no code editing required.
+- Local-first and offline by default: no mandatory server, cloud API or Office installation.
+
+## Accessibility & Inclusion
+
+WCAG AA contrast for body text and UI labels; visible focus rings; a skip link to main content; `prefers-reduced-motion` respected with instant transitions; review status never signalled by colour alone (text and icon accompany it); targets at least 24px, preferably 32px for primary toolbar controls.

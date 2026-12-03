@@ -99,7 +99,7 @@ components:
 # PolicyLoop UI design system
 
 **Audience:** anyone building or reviewing the desktop UI (people and coding agents).  
-**Status:** Design contract for the in-code UI. The colour and type tokens above are normative; `src/tokens.css` implements them and `src/designTokens.test.ts` fails if they drift apart.  
+**Status:** Design tokens, accessibility floors, and visual direction below are normative; `src/tokens.css` implements them and `src/designTokens.test.ts` fails if they drift apart. Information architecture and screen specs are superseded by [UX_BRIEF.md](UX_BRIEF.md) (ADR-015) and [design-build-plan.md](design-build-plan.md); implementation status is tracked in [ROADMAP.md](ROADMAP.md).  
 **Scope:** the application only. Produced documents (PDF/HTML) take their colours and typography from the workspace theme YAML (see [CONFIGURATION.md](CONFIGURATION.md)), not from this file.  
 **Language:** Australian English in all UI copy.
 
@@ -110,22 +110,6 @@ components:
 PolicyLoop is a **local-first** desktop app for a **single administrator** who authors policies in Markdown, approves revisions, and publishes read-only PDF/HTML into a **separate staff folder**. Staff never use this app. It is not a clinical records system, not a multi-user CMS, and not a generic “AI dashboard.”
 
 Success: a non-technical clinic admin can open a workspace, edit a policy, approve it, publish it, and change branding once without touching code.
-
----
-
-## 2. What the shell replaced (do not regress)
-
-The first build was a **pre-alpha control surface**: one long scrolling page of stacked fieldsets, `<details>` accordions, raw path inputs, and dozens of equally weighted buttons (workspace, backups, metadata, tables, governance, publication, import, themes…). The app shell now provides navigation and per-view panels; some panels still carry that density and are re-chunked as they are redesigned.
-
-Problems to eliminate:
-
-- No primary task hierarchy — everything looks equally important.
-- No clear “where am I?” (library vs document vs publish vs settings).
-- Engineering labels and jargon in the main flow (“experimental”, digest hashes, IPC-shaped actions).
-- Document editing competes with recovery/ops controls on the same canvas.
-- Flat grey system UI; no brand presence beyond a small heading.
-
-**Keep functionally:** skip link, visible focus, reduced-motion respect, confirmation before destructive/governance actions, clear alerts for errors, Australian spelling.
 
 ---
 
@@ -213,138 +197,6 @@ Respect `prefers-reduced-motion`: instant transitions.
 
 ---
 
-## 5. Information architecture
-
-### 5.1 App shell (always)
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│ Brand  Workspace name          Review due · Status   Account│
-├──────────┬──────────────────────────────────────────────────┤
-│          │  Context bar (document title · mode · dirty)     │
-│  Nav     ├──────────────────────────────────────────────────┤
-│  - Lib   │                                                  │
-│  - Doc*  │              Main stage                          │
-│  - Gov   │                                                  │
-│  - Pub   │                                                  │
-│  - Brand │                                                  │
-│  - Ops   │                                                  │
-│          │                                                  │
-└──────────┴──────────────────────────────────────────────────┘
-```
-
-\* Doc is not a permanent nav item — it appears when a document is open, or the main stage replaces library.
-
-**Primary nav (left, fixed, ~220px collapse to icons):**
-
-1. **Library** — find and open documents  
-2. **Reviews** — due / overdue dashboard  
-3. **Publish** — stage, commit, rebuild (only when workspace open)  
-4. **Brand & templates** — themes, templates, output profiles  
-5. **Workspace** — open/create paths, collections (setup)  
-6. **Tools** — import DOCX, backup/restore, recovery (secondary)
-
-Top bar: **PolicyLoop** wordmark (brand-first), current workspace name, compact review badge, offline/local indicator (“On this PC”).
-
-### 5.2 Screens
-
-Design and build these as separate views (desktop, checked at 1280×800 and 1440×900). Do **not** invent mobile.
-
-| Screen ID | Name | One job |
-| --- | --- | --- |
-| F1 | Welcome / no workspace | Choose or create private + staff folders |
-| F2 | Library | Search, filter by collection, open/create document |
-| F3 | Document — visual edit | Word-like editing with restrained toolbar |
-| F4 | Document — source edit | Monospace Markdown + diagnostics |
-| F5 | Document — metadata | Required fields, validation, unknown keys retained notice |
-| F6 | Governance | Checkpoint, review, candidate, approve / return / withdraw |
-| F7 | History & compare | Revision list + side-by-side or linediff |
-| F8 | Publish | Plan → stage → seal → commit/resume (stepper) |
-| F9 | Brand | Theme tokens + live sample preview (not a settings dump) |
-| F10 | Reviews dashboard | Due/overdue list + export register |
-| F11 | Tools — Import | DOCX review acceptance |
-| F12 | Tools — Backup | Export / verify / restore |
-| F13 | Empty / error / blocked states | Shared patterns |
-
-Optional: F14 **Component picker** modal; F15 **Conflict / external edit** reconciliation.
-
----
-
-## 6. Screen briefs (what each screen must show)
-
-### F1 — Welcome
-
-**Composition:** one calm composition, not a dashboard. Brand “PolicyLoop” is the strongest text. One short supporting line: e.g. “Author, approve and publish policies on this computer.”  
-
-**Content budget (first viewport):** brand, one headline, one sentence, one CTA group (“Open workspace” / “Create workspace”), and a single quiet illustration or abstract of folders/documents (real metaphor, not purple blobs).
-
-**Fields:** Private source folder, Staff output folder (visually separated — emphasise they must not overlap). Create needs workspace name.
-
-**No:** stats, feature grids, marketing cards.
-
-### F2 — Library
-
-**Left or top:** collection filter + search (title, ID, path).  
-**Main:** list or compact table — title, ID, collection, review status chip, modified.  
-**Primary CTA:** New document (uses collection default template).  
-**Secondary:** open, rename/move (advanced under “…”).
-
-Selection opens the document in F3/F4. Duplicate ID warning is visible, not buried.
-
-### F3 — Visual editor
-
-**Layout:** toolbar (single row, wrap if needed) + page canvas centred on `canvas-app`.  
-
-**Toolbar groups (left → right):** text styles (paragraph, H2–H3) · marks (bold, italic, strike, code, link) · lists · insert (table, image, component — opens popovers) · undo/redo · switch to Source.  
-
-**Canvas:** looks like a single A4-ish page or continuous page with comfortable margins. Document title can appear as layout chrome if product generates title from metadata — clarify in UI as “Title from metadata”.
-
-**Footer status:** Saved / Unsaved · Autosave on/off · “Unsupported syntax — use source” when blocked.
-
-Unsupported features: disabled controls with tooltip (“Not available in visual mode”).
-
-### F4 — Source editor
-
-Same shell; monospace editor full width of main stage; optional right rail for diagnostics (validation errors as a list with jump-to if possible later).
-
-### F5 — Metadata
-
-Form, not a spreadsheet dump. Required fields marked. Protected fields (e.g. id) read-only with explanation. “Apply” is explicit; warn that YAML formatting may normalise. Show “Unknown fields preserved” trust message.
-
-### F6 — Governance
-
-**Stepper or vertical timeline:** Draft → Checkpoint → In review → Candidate → Approved.  
-
-Each step: one primary button, short plain-language help. Actor name field labelled “Recorded as (local name — not a login)”.  
-
-Danger actions (withdraw, supersede) use danger styling + confirm modal.  
-
-Hide SHA digests behind “Technical details” disclosure.
-
-### F7 — History
-
-Two-pane: revision list | comparison. Restore as draft is secondary, confirmed.
-
-### F8 — Publish
-
-**Horizontal stepper:** Select approved revisions → Prepare → Stage artefacts → Seal & archive → Ready → Commit (or Resume).  
-
-Show staff output path once, prominently. Block draft publishing with a clear empty/error state. PDF steps mention bundled Typst when available (“Using built-in Typst”) vs browse for executable (advanced).
-
-### F9 — Brand
-
-Split view: token controls (brand name, accent, type sizes, alert colours) | live preview of a sample policy page. One “Save theme” CTA. Inheritance/extends as advanced.
-
-### F10 — Reviews
-
-Simple list sorted by urgency. Chips: Overdue / Due soon / OK. Actions: open document, export CSV. No charts required for 1.0.
-
-### F11–F12 — Tools
-
-Wizard-style, fewer buttons visible at once. Import: review Markdown + warnings + accept/discard. Backup: destination → export → verify.
-
----
-
 ## 7. Interaction patterns (specify in components)
 
 1. **Primary / secondary / tertiary / danger** button styles — one primary per view.  
@@ -378,22 +230,6 @@ Wizard-style, fewer buttons visible at once. Import: review Markdown + warnings 
 
 ---
 
-## 10. Implementation checklist
-
-Status is tracked in [ROADMAP.md](ROADMAP.md); nothing here is accepted until it is demonstrated there.
-
-- [x] Final colour and type tokens recorded above and implemented in `src/tokens.css` (contrast and drift test: `src/designTokens.test.ts`)  
-- [x] App shell with icon navigation, top bar and per-view stage  
-- [ ] Screens F1–F13 checked at 1280×800 and 1440×900 (F1 and shell chrome restyled; remaining panels still dense)  
-- [ ] Shared components: buttons, inputs, chips, list row, toolbar, stepper, modal, empty state, alert (button, input, chip and alert states done; modal and stepper remain)  
-- [ ] Document editor toolbar + page canvas (visual + source)  
-- [ ] Publish stepper happy path  
-- [ ] One error / conflict example (external edit)  
-- [ ] Controls marked 1.0 vs later  
-- [ ] Spacing 4/8/12/16/24/32, nav width, max content width for doc (~720–760px text measure) applied throughout
-
----
-
 ## 11. Out of scope for this design pass
 
 - Mobile / tablet layouts  
@@ -413,9 +249,3 @@ Ops/recovery commands may exist under **Tools → Advanced** as a structured lis
 - Approval ≠ publish.  
 - Theme change rebuilds presentation of **approved** content.  
 - Markdown remains the source of truth — visual editor is a lens, not a parallel file format.
-
----
-
-## 13. Implementation note
-
-Map these screens onto the existing Tauri/React panels (`WorkspacePanel`, editor, `GovernancePanel`, `PublicationPanel`, etc.). **Re-chunk** that functionality by task; do not 1:1 restyle the accordion stack.

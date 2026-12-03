@@ -45,7 +45,7 @@ type CompareState = {
   changes: Change[];
 };
 
-export type DocumentTabProps = {
+type DocumentTabProps = {
   path: string;
   tabId?: string;
   panelId?: string;

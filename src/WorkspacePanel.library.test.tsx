@@ -87,7 +87,7 @@ describe('WorkspacePanel library', () => {
     const tools = host.querySelector<HTMLDetailsElement>('.library-tools')!;
     expect(table.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tools.open).toBe(false);
-    expect(tools.querySelector('summary')?.textContent).toContain('Collections');
+    expect(tools.querySelector('summary')?.textContent).toContain('New documents');
   });
 
   it('flags a duplicate ID and gives rows a secondary Open action, leaving one primary action in the tools', async () => {

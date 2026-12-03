@@ -33,3 +33,5 @@ Release packaging (Windows): supply a verified Typst directory to `scripts/build
 ## Licence inventory
 
 Run `node scripts/licence-inventory.mjs` after `npm ci` and ensure Cargo lockfiles exist. Review [LICENCES.md](LICENCES.md) against the repository GPL-3.0 licence before adding dependencies.
+
+Note: `package.json` explicitly pins `@tiptap/pm` and `@tiptap/*` under `overrides` so Windows TypeScript builds do not resolve duplicate incompatible `@tiptap/core` versions.

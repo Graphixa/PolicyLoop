@@ -25,7 +25,7 @@ Australian English. Use synthetic documents until release acceptance is complete
 - The version number changes only when you publish. It counts the distinct revisions published for that document ("v3 is live · next is v4"). Nothing about a draft is visible to staff.
 - **Publish** checks the document, shows a preview of exactly what staff will see, then publishes. The result stays on screen with **Show in folder**. An approved document is never changed by publishing, and an earlier published file is kept if publishing fails.
 - Approvals are recorded under the name set in **Settings > You**.
-- Branding, templates, backup, import and automation currently remain under **Settings > Maintenance** (Show advanced tools). These include the original governance panel (withdraw or supersede candidates and check candidate status) and theme-only rebuilds, which use approved content and pinned dependencies. See [DESKTOP_WORKFLOW.md](DESKTOP_WORKFLOW.md).
+- **Settings** provides dedicated pages for **General**, **Branding**, **Templates & collections**, **Backup**, **Import** (DOCX via local Pandoc), **Automation**, and **Maintenance** (interrupted-publication and interrupted-save recovery). **Show advanced tools** under **Settings > Maintenance** retains legacy fallback controls for candidate withdrawal/supersession, output profiles, theme-only batch rebuilds, move/rename recovery, CSV register export and asset import. See [DESKTOP_WORKFLOW.md](DESKTOP_WORKFLOW.md).
 
 ## Further reading
 

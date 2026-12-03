@@ -94,15 +94,6 @@ export interface Api {
   publishedReminders(today: string): Promise<PublishedReviewEntry[]>;
 }
 
-/** Recovery reuses the existing commands; the transaction kind decides which one applies. */
-async function renderer(): Promise<string | null> {
-  try {
-    return await invoke<string>('bundled_typst');
-  } catch {
-    return null;
-  }
-}
-
 export const tauriApi: Api = {
   status: () => invoke('workspace_status'),
   recentWorkspaces: () => invoke('recent_workspaces'),
@@ -133,14 +124,14 @@ export const tauriApi: Api = {
   restoreRecovery: (record, expected) => invoke('restore_recovery', { record, expected }),
   interruptedPublications: () => invoke('interrupted_publications'),
   resumeInterrupted: async ({ transaction_id: id, kind }) => {
-    const r = await renderer();
+    const r = await tauriApi.bundledTypst();
     if (kind === 'commit_started') return invoke('publication_resume', { id, renderer: r });
     if (kind === 'lifecycle') return invoke('lifecycle_apply', { id, rollback: false, allowRemoval: false, renderer: r });
     if (kind === 'replacement') return invoke('publication_replacement_execute', { id, renderer: r });
     throw new Error('This publication has nothing to resume.');
   },
   rollBackInterrupted: async ({ transaction_id: id, kind }) => {
-    const r = await renderer();
+    const r = await tauriApi.bundledTypst();
     if (kind === 'prepared') return invoke('publication_abort', { id });
     if (kind === 'lifecycle') return invoke('lifecycle_apply', { id, rollback: true, allowRemoval: false, renderer: r });
     if (kind === 'replacement') return invoke('publication_replacement_rollback', { id, renderer: r });

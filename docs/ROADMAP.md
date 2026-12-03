@@ -23,9 +23,7 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
 
 - [ ] P1-01 Scaffold selected architecture, CI, lint/test scripts and typed IPC.
 - [ ] P1-02 Workspace schema/init/open/migration; separate output validation and path safety (US-01).
-  - [x] Implementation: Explicit schema-1 migration planning boundary and unsupported-version regression cases; no cross-version migration exists. (verification pending).
-  - [x] Versioned manifest validation, separate roots, no-clobber initialisation (CI 46262654120).
-  - [x] Implementation: recheck private root after exclusive initialisation reservation (b4be99d; verification pending).
+  - [x] Implementation: Versioned manifest validation, separate roots, no-clobber initialisation and recheck after exclusive reservation (CI 46262654120, b4be99d; `validates_schema_and_name` tests schema 0 and 2 fail-closed; speculative `plan_migration` stub retired 2026-12-03).
   - [ ] Migration and full path safety acceptance.
 - [ ] P1-03 Safe writes, local lock, hash conflict detection, recovery files (US-04/15).
   - [x] Cooperative writer lock, bounded no-clobber creation, staged replacement and stale-hash rejection (CI 46263829594).
@@ -35,9 +33,8 @@ Gate: executable spike, fixture results, actual PDFs, decision records and repro
   - [ ] Crash recovery and resolution acceptance tests.
 - [ ] P1-04 Collections, metadata validation, stable IDs, rebuildable index and watcher (US-02/05).
   - [x] Collection creation and required string validation, duplicate and changed ID rejection (CI 46266577687).
-  - [x] SQLite projection rebuild regression and desktop watcher integration compile (CI 46267608267).
-  - [x] Implementation: persistent disposable SQLite projection with fresh scan and memory fallback (a6caa65; verification pending).
-  - [ ] Persistent cache and runtime watcher acceptance tests.
+  - [x] Implementation: direct filesystem library scans and stable-ID lookup (`library_baseline` 250 synthetic docs: scan=218.74ms, lookup=152.80ms); unused SQLite cache (`index.rs`/`rusqlite`) and `notify` watcher (`monitor.rs`) retired 2026-12-03 (`crates/core` 98 passed, `src-tauri` 5 passed).
+  - [ ] Optional scale index if libraries exceed direct-scan latency budgets.
 - [ ] P1-05 Library UI, search, create/rename/move, accessible navigation.
   - [x] Implementation: Move journal enumeration and explicit source-only retry through backend and desktop; duplicate/conflicting files remain untouched. (verification pending).
   - [x] Implementation: Desktop movement routed through journalled move API with generated transaction ID and manual recovery inspection. (verification pending).
@@ -60,6 +57,7 @@ Gate: offline workspace survives restart, external edits and index deletion.
   - [x] Implementation: rich inline Markdown serialisation with semantic equality guard and regression tests (a6dea6e; verification pending).
   - [x] Implementation: recursive TypeScript rich list projection with ordered starts, multi-paragraph items and bounded nesting; regression cases (verification pending; native parity and tight/loose syntax outstanding).
   - [x] Implementation: single-paragraph loose lists (`loose` on ListItem), HTML `<li><p>` and round-trip (`loose_lists_roundtrip`; format tests 41 passed, 2026-12-01). Multi-paragraph items remain rejected.
+  - [x] Clean-up (2026-12-03): Phase-0 parser (`crates/format/src/lib.rs`), prototype CLI (`crates/format/src/main.rs`) and `spikes/typst/` fixtures retired; `tests/fixtures/semantic-parity.json` Rust check migrated onto `rich::parse` (`crates/format`: 40 tests passed, `clippy --all-targets -- -D warnings` clean).
   - [ ] Editor/renderer parity for remaining blocks and production integration.
 - [ ] P2-02 Visual/source editor, undo/redo, autosave draft, unsaved-change handling (US-03/04).
   - [x] Implementation: manual conflict reconciliation against inspected external hash, and editor mutation/switching guard during workspace operations (verification pending).

@@ -8,7 +8,7 @@ export const stateLabel: Record<DocState, string> = {
   published: 'Published',
 };
 
-export type PrimaryAction = 'send' | 'approve' | 'publish' | 'new_draft';
+type PrimaryAction = 'send' | 'approve' | 'publish' | 'new_draft';
 export const primaryActionFor: Record<DocState, { action: PrimaryAction; label: string }> = {
   draft: { action: 'send', label: 'Send for approval' },
   awaiting_approval: { action: 'approve', label: 'Approve' },
@@ -95,7 +95,7 @@ export function reviewLine(status: ReviewStatus, reviewDate: string | null, toda
 }
 
 export type ReviewGroup = 'overdue' | 'soon' | 'later' | 'none';
-export const dueSoonDays = 30;
+const dueSoonDays = 30;
 export function reviewGroup(status: ReviewStatus, reviewDate: string | null, today: string): ReviewGroup {
   if (status === 'missing' || status === 'invalid') return 'none';
   if (status === 'overdue') return 'overdue';

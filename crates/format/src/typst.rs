@@ -36,7 +36,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     let data=bytes.iter().map(|b|b.to_string()).collect::<Vec<_>>().join(",");
     let sizing=width_percent.map(|w|format!(", width: {w}%")).unwrap_or_default();
     let image=format!("#image(bytes(({data},)), format: \"{format}\", alt: {}{sizing})",literal(&alt));
-    let image=if let Some(c)=caption.as_ref().or_else(||if title.is_empty(){None}else{Some(title)}){format!("#figure([{image}], caption: text({}))",literal(c))}else{image};
+    let image=if let Some(c)=caption.as_ref().or(if title.is_empty(){None}else{Some(title)}){format!("#figure([{image}], caption: text({}))",literal(c))}else{image};
     if let Some(a)=alignment{let pos=match a{crate::rich::ImageAlignment::Left=>"left",crate::rich::ImageAlignment::Centre=>"center",crate::rich::ImageAlignment::Right=>"right"};format!("#align({pos})[{image}]")}else{image}
    },
   };

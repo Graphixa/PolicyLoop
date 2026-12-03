@@ -67,10 +67,6 @@ pub mod library;
 pub mod collections;
 pub mod recovery;
 
-pub mod index;
-pub mod lifecycle;
-pub mod monitor;
-
 pub mod revisions;
 
 pub mod review;

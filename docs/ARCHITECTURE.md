@@ -6,16 +6,16 @@
 |---|---|
 | Desktop | Tauri 2, Windows-first |
 | Core | Rust, Cargo workspace, Serde |
-| UI | React, TypeScript, Tailwind CSS, shadcn/ui |
+| UI | React, TypeScript, CSS design tokens |
 | Editor | Tiptap/ProseMirror open-source extensions |
 | Source | CommonMark + GFM + controlled extensions, YAML frontmatter |
-| Parser | Evaluate Comrak / markdown-rs and Tiptap Markdown in phase 0 |
+| Parser | `pulldown-cmark` (Rust) + Tiptap Markdown |
 | Rendering | Typst for PDF; semantic HTML + CSS |
 | Theme | YAML design tokens, shared assets, Typst layouts |
-| Index | SQLite, rebuildable, local app data |
-| Monitoring | notify, debounced plus explicit rescans |
-| CLI | Clap |
-| Diagnostics | tracing, structured typed errors |
+| Index | Bounded direct filesystem scan (disposable; no SQLite cache) |
+| Monitoring | Explicit and interval library refresh (no filesystem watcher) |
+| CLI | Native argument dispatch (`policyloop` binary) |
+| Diagnostics | Structured typed errors (`io::Error` / `Result`) |
 | Import | Optional Pandoc executable, no core dependency |
 | Storage | Ordinary filesystem, no server |
 
@@ -43,7 +43,7 @@ Markdown → format adapter → typed semantic tree → resolve dependencies →
     publications/archives/
     .policyloop/journal/
 
-Staff output is a separate configured root, not a child of private source. SQLite and temporary render files live outside synced workspace. Use stable IDs independent of paths; reject duplicate IDs. Relative references resolve within authorised roots.
+Staff output is a separate configured root, not a child of private source. Temporary render files live outside synced workspace. Use stable IDs independent of paths; reject duplicate IDs. Relative references resolve within authorised roots.
 
 ## Persistence and publication
 

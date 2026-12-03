@@ -64,7 +64,7 @@ export function sampleSource(id: string, title: string, collection: string, revi
   return `---\nid: ${id}\ntitle: ${title}\ncollection: ${collection}\nowner: ${owner}\n${review ? `review_date: ${review}\n` : ''}---\n\n${body}`;
 }
 
-export type FakeOptions = { today?: string; failNextSave?: boolean };
+type FakeOptions = { today?: string; failNextSave?: boolean };
 
 const validId = (id: string) => /^[a-z0-9_-]{1,80}$/.test(id);
 

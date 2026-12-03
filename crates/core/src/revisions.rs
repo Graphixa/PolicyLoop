@@ -51,6 +51,13 @@ impl WriterGuard {
   staged.persist_noclobber(dir.join(format!("{number:020}.yaml"))).map_err(|e|e.error)?;
   Ok(rev)
  }
+ pub fn restore_checkpoint(&self,path:&Path,expected:[u8;32],number:u64)->io::Result<crate::documents::DocumentSnapshot>{
+  let current=self.read_document(path)?;
+  if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
+  let id=metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
+  let revision=self.revisions(&id)?.into_iter().find(|r|r.number==number).ok_or_else(||io::Error::other("Revision not found"))?;
+  self.replace_managed_document(path,expected,&revision.source)
+ }
 }
 #[cfg(test)]
 mod tests{
@@ -83,15 +90,5 @@ mod tests{
  assert!(guard.returned("A",1).unwrap());
  assert!(guard.return_to_draft("A",1,"Again").is_err());
  assert_eq!(fs::read_dir(output).unwrap().count(),0);
- }
-}
-
-impl WriterGuard {
- pub fn restore_checkpoint(&self,path:&Path,expected:[u8;32],number:u64)->io::Result<crate::documents::DocumentSnapshot>{
-  let current=self.read_document(path)?;
-  if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
-  let id=metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
-  let revision=self.revisions(&id)?.into_iter().find(|r|r.number==number).ok_or_else(||io::Error::other("Revision not found"))?;
-  self.replace_managed_document(path,expected,&revision.source)
  }
 }

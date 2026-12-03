@@ -77,7 +77,10 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   if let Some(t)=&block.table{
    if t.alignments.is_empty()||t.alignments.len()>32||t.rows.is_empty()||t.rows.len()>512{return Err("Invalid table shape".into());}
    out.push_str("<table style=\"border-collapse:collapse;width:100%\"><thead>");
-   for (i,row) in t.rows.iter().enumerate(){if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}if i==1{out.push_str("</thead><tbody>");}out.push_str("<tr>");
+   for (i,row) in t.rows.iter().enumerate(){
+    if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}
+    if i==1{out.push_str("</thead><tbody>");}
+    out.push_str("<tr>");
     for (j,cell) in row.iter().enumerate(){let align=match t.alignments[j].as_str(){"left"|"none"=>"left","center"=>"center","right"=>"right",_=>return Err("Invalid alignment".into())};let tag=if i==0{"th"}else{"td"};let scope=if i==0{" scope=\"col\""}else{""};out.push_str(&format!("<{tag}{scope} style=\"text-align:{align};border:1px solid #888;padding:4pt\">"));inline(cell,&mut out,0,assets,&mut refs)?;out.push_str(&format!("</{tag}>"));}
     out.push_str("</tr>");}
    out.push_str(if t.rows.len()==1{"</thead></table>"}else{"</tbody></table>"});continue;
@@ -156,4 +159,11 @@ mod offline_image_tests{
  }
 }
 
-fn box_css(theme:&crate::presentation::Presentation,key:&str,alert:bool)->String{let s=theme.box_style(key);let mut css=String::new();if let Some(bg)=s.background{css.push_str(&format!("background-color:{bg};"));}if let Some(n)=s.border_pt{css.push_str(&format!("{}:{n}pt;",if alert{"border-left-width"}else{"border-width"}));}if let Some(n)=s.padding_pt{css.push_str(&format!("padding:{n}pt;"));}css}
+fn box_css(theme:&crate::presentation::Presentation,key:&str,alert:bool)->String{
+ let s=theme.box_style(key);
+ let mut css=String::new();
+ if let Some(bg)=s.background{css.push_str(&format!("background-color:{bg};"));}
+ if let Some(n)=s.border_pt{css.push_str(&format!("{}:{n}pt;",if alert{"border-left-width"}else{"border-width"}));}
+ if let Some(n)=s.padding_pt{css.push_str(&format!("padding:{n}pt;"));}
+ css
+}

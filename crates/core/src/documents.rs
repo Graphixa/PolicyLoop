@@ -551,10 +551,6 @@ impl WriterGuard{
   let mut staged=tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
   staged.write_all(&bytes)?;staged.as_file().sync_all()?;staged.persist_noclobber(path).map_err(|e|e.error)?;Ok(())
  }
- pub fn linked_move_digest(&self,from:&Path,to:&Path,expected:[u8;32])->io::Result<String>{
-  let plan=self.linked_move_plan(from,to,expected)?;
-  Ok(format!("{:x}",Sha256::digest(serde_json::to_vec(&plan).map_err(io::Error::other)?)))
- }
  fn read_migration(&self,id:&str)->io::Result<MigrationRecord>{
   let path=self.migration_path(id)?;let meta=fs::symlink_metadata(&path)?;
   if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>32*1024*1024{return Err(invalid("Invalid migration journal"));}

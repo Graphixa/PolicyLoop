@@ -477,9 +477,6 @@ impl crate::locking::WriterGuard{
   file.persist_noclobber(root.join(format!("{id}.{}.provenance.json",entry.output_name))).map_err(|e|e.error)?;Ok(())
  }
  /// Verify HTML provenance; PDF requires an explicitly trusted renderer.
- pub fn verify_publication_provenance(&self,id:&str)->io::Result<()>{
-  self.verify_provenance_with_renderer(id,None)
- }
  pub fn verify_provenance_with_renderer(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::Read};
   use sha2::{Digest,Sha256};
@@ -509,9 +506,6 @@ impl crate::locking::WriterGuard{
 impl crate::locking::WriterGuard{
  /// Persist a private readiness record only after provenance and archive verification.
  /// Does not distribute artifacts or claim a committed publication.
- pub fn mark_publication_ready(&self,id:&str)->io::Result<()>{
-  self.mark_publication_ready_with_renderer(id,None)
- }
  pub fn mark_publication_ready_with_renderer(&self,id:&str,renderer:Option<&std::path::Path>)->io::Result<()>{
   use std::{fs,io::{Read,Write}};
   let prepared=self.prepared_publication(id)?;
@@ -1043,25 +1037,6 @@ impl crate::locking::WriterGuard{
  }
 }
 
-impl crate::locking::WriterGuard{
- /// Prepare a presentation-only rebuild of a committed HTML artifact set.
- /// PDF plans require separate deterministic compilation support.
- pub fn prepare_html_rebuild(&self,previous:&str,next:&str,theme:&str)->io::Result<()>{
-  use sha2::{Digest,Sha256};
-  self.validate_presentation_rebuild(previous)?;
-  let old=self.committed_publication(previous)?;
-  if old.manifest.entries.is_empty()||old.manifest.entries.iter().any(|e|!e.output_name.ends_with(".html")){return Err(io::Error::other("HTML-only rebuild required"));}
-  let mut entries=Vec::new();
-  for entry in old.manifest.entries{
-   let preview=self.preview_approved(&entry.id,entry.revision,theme)?;
-   if preview.source_hash!=entry.source_hash{return Err(io::Error::other("Rebuild source mismatch"));}
-   entries.push(PublicationEntry{output_hash:Sha256::digest(preview.html.as_bytes()).into(),..entry});
-  }
-  let journal=PublicationJournal{schema_version:1,transaction_id:next.into(),manifest:PublicationManifest{schema_version:1,profile:old.manifest.profile,entries},stage:PublicationStage::Prepared};
-  self.prepare_publication(&journal)
- }
-}
-
 #[derive(Debug,Serialize)]
 pub struct PublicationImpactReport{pub transaction_id:String,pub artifacts:Vec<ApprovedDependencyImpact>,pub error:Option<String>}
 impl crate::locking::WriterGuard{
@@ -1220,7 +1195,7 @@ mod publication_acceptance {
   }
   let plan=g.prepare_selected_publication("first","staff","base",&selection,None).unwrap();
   for entry in &plan.manifest.entries{g.stage_approved_html("first",&entry.output_name,"base").unwrap();}
-  g.seal_publication_stage("first").unwrap();g.archive_sealed_stage("first").unwrap();g.mark_publication_ready("first").unwrap();
+  g.seal_publication_stage("first").unwrap();g.archive_sealed_stage("first").unwrap();g.mark_publication_ready_with_renderer("first",None).unwrap();
   assert_eq!(fs::read_dir(&o).unwrap().count(),0);
   assert!(g.commit_new_publication_with_hook("first",None,|n|if n==1{Err(io::Error::other("Injected interruption"))}else{Ok(())}).is_err());
   let states=g.inspect_staff_publication("first").unwrap();
@@ -1432,11 +1407,6 @@ impl crate::locking::WriterGuard{
 pub enum ManifestChangeKind{Added,Removed,Unchanged,Changed,IdentityConflict,Downgrade}
 #[derive(Debug,Serialize)]
 pub struct ManifestChange{pub output_name:String,pub kind:ManifestChangeKind,pub previous_hash:Option<[u8;32]>,pub next_hash:Option<[u8;32]>}
-pub fn compare_publication_manifests(old:&PublicationManifest,new:&PublicationManifest)->io::Result<Vec<ManifestChange>>{
- old.validate()?;new.validate()?;
- if old.profile!=new.profile{return Err(io::Error::other("Publication profiles differ"));}
- compare_lifecycle_entries(old,new)
-}
 fn compare_lifecycle_entries(old:&PublicationManifest,new:&PublicationManifest)->io::Result<Vec<ManifestChange>>{
  old.validate()?;new.validate()?;
  let mut changes=Vec::new();
@@ -1469,9 +1439,9 @@ impl crate::locking::WriterGuard{
  #[test]fn classifies_additions_removals_and_conflicts(){
   let a=manifest(&[("a.html","A",1),("b.html","B",2),("c.html","C",1)]);
   let b=manifest(&[("a.html","A",1),("b.html","B",1),("C.html","C",1),("d.html","D",1)]);
-  let c=compare_publication_manifests(&a,&b).unwrap();
+  let c=compare_lifecycle_entries(&a,&b).unwrap();
   assert_eq!(c[0].kind,ManifestChangeKind::Unchanged);assert_eq!(c[1].kind,ManifestChangeKind::Downgrade);assert_eq!(c[2].kind,ManifestChangeKind::IdentityConflict);assert_eq!(c[3].kind,ManifestChangeKind::Added);
-  assert_eq!(compare_publication_manifests(&a,&manifest(&[])).unwrap()[0].kind,ManifestChangeKind::Removed);
+  assert_eq!(compare_lifecycle_entries(&a,&manifest(&[])).unwrap()[0].kind,ManifestChangeKind::Removed);
  }
 }
 
@@ -1687,7 +1657,7 @@ mod interrupted_listing_tests {
  fn ready(g:&crate::locking::WriterGuard,id:&str,selection:&[PublicationSelection]){
   let plan=g.prepare_selected_publication(id,"staff","base",selection,None).unwrap();
   for entry in &plan.manifest.entries{g.stage_approved_html(id,&entry.output_name,"base").unwrap();}
-  g.seal_publication_stage(id).unwrap();g.archive_sealed_stage(id).unwrap();g.mark_publication_ready(id).unwrap();
+  g.seal_publication_stage(id).unwrap();g.archive_sealed_stage(id).unwrap();g.mark_publication_ready_with_renderer(id,None).unwrap();
  }
  /// Every file under `dir` with its bytes, for before/after comparison.
  fn snapshot(dir:&Path)->Vec<(String,Vec<u8>)>{

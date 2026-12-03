@@ -1,10 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { PublicationPanel } from './PublicationPanel';
-import { ImportPanel } from './ImportPanel';
 import { GovernancePanel } from './GovernancePanel';
 import { ConfigurationPanel } from './ConfigurationPanel';
-import { OperationsPanel } from './OperationsPanel';
-import { CollectionPanel } from './CollectionPanel';
 import { invoke } from '@tauri-apps/api/core';
 import { emptySession, type AppView, type DocumentPane, type WorkspaceSession } from './shell';
 import { FolderField } from './FolderField';
@@ -336,21 +333,10 @@ export function WorkspacePanel({
               ))}
           </tbody>
         </table>
-        {entries.length === 0 && <p className="empty-state">No documents yet. Open the tools below to prepare a collection draft or create a document.</p>}
+        {entries.length === 0 && <p className="empty-state">No documents yet. Open the tools below to create a document.</p>}
         {alert}
         <details className="library-tools" open={entries.length === 0}>
-          <summary>Collections, new documents and lookups</summary>
-          <CollectionPanel
-            disabled={busy || disabled}
-            onDraft={(text) => {
-              if (dirty && !window.confirm('Discard unsaved editor changes?')) return;
-              setActive(null);
-              setHistory([]);
-              setComparison(null);
-              onRead(text);
-              onNavigate('document');
-            }}
-          />
+          <summary>New documents and lookups</summary>
           <div className="library-create">
             <label>
               New document path
@@ -882,17 +868,6 @@ export function WorkspacePanel({
         >
           Close workspace
         </button>
-        <CollectionPanel
-          disabled={busy || disabled}
-          onDraft={(text) => {
-            if (dirty && !window.confirm('Discard unsaved editor changes?')) return;
-            setActive(null);
-            setHistory([]);
-            setComparison(null);
-            onRead(text);
-            onNavigate('document');
-          }}
-        />
         {alert}
       </section>
     );
@@ -901,8 +876,6 @@ export function WorkspacePanel({
   // tools
   return (
     <section className="view-tools" aria-label="Tools">
-      <ImportPanel key={name} disabled={busy || disabled} dirty={dirty} run={run} refresh={refresh} />
-      <OperationsPanel key={name || 'closed'} open={!!name} disabled={busy || disabled} run={run} />
       <details className="advanced-tools">
         <summary>Advanced recovery and movement</summary>
         <button

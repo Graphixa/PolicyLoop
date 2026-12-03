@@ -3,7 +3,6 @@ use policyloop_core::{
     collections::Collection,
     documents::DocumentSnapshot,
     import::ConversionReview,
-    index::LibraryCache,
     locking::WriterGuard,
     publication::{InterruptedPublication, PublicationJournal, PublicationSelection},
     theme::Theme,
@@ -31,7 +30,6 @@ pub struct Session(pub Mutex<Option<ActiveWorkspace>>);
 
 pub struct ActiveWorkspace {
     pub guard: WriterGuard,
-    pub cache: LibraryCache,
     pub output: PathBuf,
     pub source: PathBuf,
     pub name: String,
@@ -48,10 +46,8 @@ impl std::ops::Deref for ActiveWorkspace {
 impl ActiveWorkspace {
     pub fn open(workspace: &Workspace) -> Result<Self, String> {
         let guard = WriterGuard::acquire(workspace).map_err(|e| e.to_string())?;
-        let cache = LibraryCache::persistent(&workspace.roots.source).map_err(|e| e.to_string())?;
         Ok(Self {
             guard,
-            cache,
             output: workspace.roots.output.clone(),
             source: workspace.roots.source.clone(),
             name: workspace.manifest.name.clone(),

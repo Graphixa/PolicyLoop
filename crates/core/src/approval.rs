@@ -200,7 +200,7 @@ impl WriterGuard{
   if digest!=expected_candidate{return Err(io::Error::other("Candidate changed since review"));}
   // Require the currently discoverable dependency snapshot to match the reviewed bytes.
   let current=self.discover_dependency_snapshot(&candidate.source_path,&candidate.source)?;
-  if crate::dependencies::dependency_changes(&candidate.dependencies,&current)?.len()!=0{return Err(io::Error::other("Dependencies changed since capture"));}
+  if !crate::dependencies::dependency_changes(&candidate.dependencies,&current)?.is_empty(){return Err(io::Error::other("Dependencies changed since capture"));}
   let record=FinalApproval{schema_version:1,id:id.into(),number,source_hash:candidate.hash,candidate_hash:digest,actor:actor.into(),approved_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs()};
   let dir=directory(self,id,false)?;let mut file=tempfile::NamedTempFile::new_in(&dir)?;
   file.write_all(&serde_json::to_vec(&record).map_err(io::Error::other)?)?;file.as_file().sync_all()?;

@@ -62,7 +62,7 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
    if line!=line.trim(){return Err("Indented directive unsupported".into());}
    flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset,&mut footnotes)?;
    match line{
-    ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().map_or(false,|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
+    ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().is_some_and(|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
     ":::example"|":::definition"=>{if stack.len()>=8||id>=128{return Err("Container limit".into());}id+=1;stack.push(Container{id,kind:if line==":::example"{ContainerKind::Example}else{ContainerKind::Definition}});},
     _=>return Err("Unknown directive".into()),
    }
@@ -127,7 +127,11 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             Event::End(TagEnd::TableHead|TagEnd::TableRow) if current.is_none()&&row.is_some()=>{let t=table.as_mut().ok_or("Missing table")?;let r=row.take().unwrap();if r.len()!=t.alignments.len()||t.rows.len()>=512{return Err("Table shape or row limit".into());}t.rows.push(r);}
             Event::End(TagEnd::Table) if row.is_none()&&current.is_none()=>{let t=table.take().ok_or("Missing table")?;if t.rows.is_empty(){return Err("Empty table".into());}blocks.push(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:None,table:Some(t)});}
             Event::Start(Tag::List(start)) if alert.is_none()&&definition.is_none()&&table.is_none()&&stack.is_empty()=>{
-                 if let Some(parent)=list.take(){if !in_item||parents.len()>=8{return Err("Invalid list nesting".into());}if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty parent item".into());}blocks.push(block);}parents.push(parent);}
+                 if let Some(parent)=list.take(){
+                    if !in_item||parents.len()>=8{return Err("Invalid list nesting".into());}
+                    if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty parent item".into());}blocks.push(block);}
+                    parents.push(parent);
+                }
                  else if current.is_some(){return Err("List inside block".into());}
                  list_group+=1;list=Some(ListItem{group:list_group,start,depth:parents.len(),loose:false});in_item=false;
              }
@@ -206,9 +210,10 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["- item\n\n  second paragraph","<script>bad</script>",":::note","[ref]: /local"]{
+        for source in ["- item\n\n  second paragraph","<script>bad</script>",":::note","[ref]: /local","- [x] task","## Heading {#anchor}","[unused]: https://example.com","Paragraph\n\n[unused]: /local","[used]: /local\n\n[used]"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
+        assert!(parse("Test", "Ordinary [bracketed] text.").is_ok());
     }
 }
 
@@ -242,7 +247,14 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
                     let mut result=format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?);
-                    if let Inline::Image{width_percent,alignment,caption,..}=node{let mut attrs=Vec::new();if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}if let Some(value)=caption{attrs.push(format!("caption={}",encode_caption(value)?));}if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}}result
+                    if let Inline::Image{width_percent,alignment,caption,..}=node{
+                        let mut attrs=Vec::new();
+                        if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}
+                        if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}
+                        if let Some(value)=caption{attrs.push(format!("caption={}",encode_caption(value)?));}
+                        if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}
+                    }
+                    result
                 },
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
@@ -486,6 +498,32 @@ mod shared_rich_inline_parity {
             assert!(crate::html::render(&doc).is_ok(), "{body}");
             assert!(crate::typst::render(&doc).is_ok(), "{body}");
             assert_eq!(parse("Synthetic", &serialise(&doc).unwrap()).unwrap(), doc, "{body}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod shared_semantic_parity {
+    use super::*;
+    #[test]
+    fn matches_frontend_semantic_corpus() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json")).unwrap();
+        for fixture in fixtures {
+            let title = fixture["title"].as_str().unwrap();
+            let body = fixture["body"].as_str().unwrap();
+            let doc = parse(title, body).unwrap();
+            let blocks: Vec<_> = doc.blocks.iter().map(|block| {
+                let text = match block.children.as_slice() {
+                    [Inline::Text { text }] => text,
+                    _ => panic!("Unexpected inline structure in semantic-parity fixture"),
+                };
+                match block.level {
+                    Some(level) => serde_json::json!({ "type": "heading", "level": level, "text": text }),
+                    None => serde_json::json!({ "type": "paragraph", "text": text }),
+                }
+            }).collect();
+            assert_eq!(serde_json::json!(blocks), fixture["blocks"]);
+            assert_eq!(parse(title, &serialise(&doc).unwrap()).unwrap(), doc);
         }
     }
 }

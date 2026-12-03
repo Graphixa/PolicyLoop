@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn validates_schema_and_name() {
         assert_eq!(WorkspaceManifest::parse("schema_version: 1\nname: Example clinic\n").unwrap().name, "Example clinic");
-        for input in ["schema_version: 2\nname: Test", "schema_version: 1\nname: ' '", "schema_version: 1\nname: Test\nextra: true", "schema_version: 1\nschema_version: 1\nname: Test"] {
+        for input in ["schema_version: 0\nname: Test", "schema_version: 2\nname: Test", "schema_version: 1\nname: ' '", "schema_version: 1\nname: Test\nextra: true", "schema_version: 1\nschema_version: 1\nname: Test"] {
             assert!(WorkspaceManifest::parse(input).is_err(), "{input}");
         }
         assert!(WorkspaceManifest::parse(&"x".repeat(65537)).is_err());
@@ -171,19 +171,4 @@ mod initialisation_tests {
         assert_eq!(fs::read(source.join("existing.md")).unwrap(), b"preserve");
         assert!(!source.join("workspace.yaml").exists());
     }
-}
-
-#[derive(Debug,Serialize,PartialEq,Eq)]
-pub struct MigrationPlan{pub from:u32,pub to:u32,pub requires_backup:bool}
-/// No speculative migrations: schema 1 is the only supported format.
-pub fn plan_migration(from:u32,to:u32)->io::Result<MigrationPlan>{
- if from!=1||to!=1{return Err(invalid("No registered migration for these schema versions"));}
- Ok(MigrationPlan{from,to,requires_backup:false})
-}
-#[cfg(test)]mod migration_tests{
- use super::*;
- #[test]fn unknown_versions_fail_closed(){
-  assert_eq!(plan_migration(1,1).unwrap(),MigrationPlan{from:1,to:1,requires_backup:false});
-  for (a,b) in [(0,1),(1,2),(2,1),(2,2)]{assert!(plan_migration(a,b).is_err());}
- }
 }

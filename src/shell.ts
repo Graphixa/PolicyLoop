@@ -57,7 +57,3 @@ export function viewTitle(view: AppView, session: WorkspaceSession): string {
       return 'Tools';
   }
 }
-
-export function defaultViewForSession(session: WorkspaceSession): AppView {
-  return session.name ? 'library' : 'welcome';
-}

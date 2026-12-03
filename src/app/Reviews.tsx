@@ -78,7 +78,7 @@ export function Reviews({ summaries, today, onOpen, onChanged }: { summaries: Do
   );
 }
 
-export function ReviewDateDialog({ summary, onClose, onSaved }: { summary: DocumentSummary; onClose: () => void; onSaved: () => void }) {
+function ReviewDateDialog({ summary, onClose, onSaved }: { summary: DocumentSummary; onClose: () => void; onSaved: () => void }) {
   const api = useApi();
   const [value, setValue] = useState(summary.review_date && /^\d{4}-\d{2}-\d{2}$/.test(summary.review_date) ? summary.review_date : '');
   const [busy, setBusy] = useState(false);

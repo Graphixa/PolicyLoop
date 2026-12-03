@@ -1,0 +1,70 @@
+// Shapes returned by the Rust core. Field names follow serde (snake_case).
+export type DocState = 'draft' | 'awaiting_approval' | 'approved' | 'published';
+export type ReviewStatus = 'missing' | 'invalid' | 'overdue' | 'due_today' | 'upcoming';
+
+export type DocumentSummary = {
+  path: string;
+  id: string | null;
+  title: string;
+  collection: string | null;
+  owner: string | null;
+  review_date: string | null;
+  review_status: ReviewStatus;
+  state: DocState;
+  checkpoint: number | null;
+  edited_since_checkpoint: boolean;
+  last_edited_unix: number;
+  live_version: number | null;
+  live_revision: number | null;
+  published_count: number;
+  next_version: number;
+  duplicate_id: boolean;
+  problem: string | null;
+};
+
+export type StaffFileState = 'missing' | 'matching' | 'conflicting';
+export type PublishedFile = { output_name: string; path: string; state: StaffFileState };
+export type PublishedDocument = {
+  id: string;
+  title: string;
+  collection: string | null;
+  owner: string | null;
+  review_date: string | null;
+  review_status: ReviewStatus;
+  revision: number;
+  version: number;
+  transaction_id: string;
+  published_at_unix: number;
+  files: PublishedFile[];
+};
+
+export type PublishPlan = {
+  id: string;
+  revision: number;
+  version: number;
+  previous_version: number | null;
+  profile: string;
+  formats: string[];
+  files: string[];
+  output_folder: string;
+  replaces_existing: boolean;
+  html: string;
+};
+export type PublishResult = {
+  transaction_id: string;
+  id: string;
+  revision: number;
+  version: number;
+  previous_version: number | null;
+  files: string[];
+  output_folder: string;
+};
+export type PublishOptions = { brand?: string | null; renderer?: string | null; profile?: string | null; theme?: string | null };
+
+export type Snapshot = { text: string; hash: number[] };
+export type WorkspaceStatus = { name: string; source: string; output: string };
+export type RecentWorkspace = { name: string; source: string; output: string };
+export type CollectionEntry = { id: string; schema: { name: string; required_metadata: string[]; review_interval_months: number } };
+export type Revision = { id: string; number: number; hash: number[]; summary: string; source: string };
+export type Change = { line: number; before: string | null; after: string | null };
+export type RecoveryReport = { record: string; path: string; status: string; replacement_hash: number[] | null };

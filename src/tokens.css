@@ -1,0 +1,96 @@
+﻿/*
+ * Design tokens. Colour values are normative in docs/DESIGN.md (frontmatter);
+ * src/designTokens.test.ts fails if the two drift apart or a contrast pair drops below its floor.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --canvas-app: #e8eef1;
+  --canvas-nav: #f3f6f8;
+  --canvas-doc: #fbfaf7;
+  --surface: #ffffff;
+
+  /* Ink */
+  --ink: #1a2a32;
+  --ink-muted: #52646c;
+
+  /* Brand */
+  --brand: #245b59;
+  --brand-strong: #1a4543;
+  --brand-tint: #dcebe9;
+
+  /* Attention and status */
+  --accent: #b07820;
+  --accent-ink: #80520c;
+  --accent-tint: #f6ecd9;
+  --danger: #a12b25;
+  --danger-tint: #f8e6e4;
+  --success: #3d6b4f;
+  --success-tint: #e2efe6;
+
+  /* Lines: --border is a decorative hairline; --border-strong identifies form controls (3:1). */
+  --border: #c5d0d5;
+  --border-strong: #6b7e86;
+
+  /* Type: both faces are self-hosted (OFL-1.1) so the app works offline. */
+  --font-ui: "Figtree Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-doc: "Source Serif 4 Variable", Georgia, "Palatino Linotype", serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.5rem;
+  --text-brand: 2.5rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius: 8px;
+  --radius-control: 6px;
+  --radius-doc: 4px;
+  --nav-width: 220px;
+  --motion: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* { box-sizing: border-box; }
+
+html {
+  accent-color: var(--brand);
+  caret-color: var(--brand);
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::selection {
+  background: var(--brand);
+  color: #fff;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas-app);
+  color: var(--ink);
+  font: var(--text-base)/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4 {
+  text-wrap: balance;
+}
+
+a {
+  color: var(--brand-strong);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover { text-decoration-thickness: 2px; }
+
+.icon { flex: none; }

@@ -6,7 +6,10 @@ use policyloop_core::{
     locking::WriterGuard,
     publication::{InterruptedPublication, PublicationJournal, PublicationSelection},
     theme::Theme,
-    workflow::{DocumentSummary, PublishOptions, PublishPlan, PublishResult, PublishedDocument},
+    workflow::{
+        DocumentSummary, EnablePdfResult, PdfPublishingStatus, PublishOptions, PublishPlan,
+        PublishResult, PublishedDocument,
+    },
     workspace::Workspace,
 };
 use std::{
@@ -554,6 +557,7 @@ pub trait RecentStorage {
     fn write_bytes(&self, bytes: &[u8]) -> io::Result<()>;
 }
 
+/// Small JSON file in the app config folder (recent workspaces, Typst location).
 pub struct FileRecentStorage {
     path: PathBuf,
 }
@@ -598,7 +602,11 @@ impl RecentStorage for FileRecentStorage {
             .ok_or_else(|| io::Error::other("Recent workspaces path has no parent directory"))?;
         fs::create_dir_all(parent)?;
         let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let temp = parent.join(format!("recent-workspaces.{}.{n}.tmp", std::process::id()));
+        let stem = self
+            .path
+            .file_stem()
+            .map_or_else(|| "settings".into(), |s| s.to_string_lossy());
+        let temp = parent.join(format!("{stem}.{}.{n}.tmp", std::process::id()));
         let write_result = (|| -> io::Result<()> {
             let mut file = OpenOptions::new()
                 .write(true)
@@ -664,6 +672,396 @@ pub fn forget_workspace_in(storage: &dyn RecentStorage, source: &str) -> Result<
     list.retain(|r| !r.source.eq_ignore_ascii_case(source));
     let bytes = serde_json::to_vec(&list).map_err(|e| e.to_string())?;
     storage.write_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+// ---- Typst renderer discovery with filesystem/process DI --------------------
+
+pub use policyloop_core::workflow::PINNED_TYPST_VERSION;
+pub const TYPST_EXE: &str = if cfg!(windows) { "typst.exe" } else { "typst" };
+pub const PROGRAM_FILES_TYPST: &str = r"C:\Program Files\PolicyLoop\renderer\typst.exe";
+const MAX_TYPST_SETTINGS_BYTES: usize = 8_192;
+const MAX_TYPST_VERSION_BYTES: u64 = 4_096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TypstSource {
+    Bundled,
+    Configured,
+    Environment,
+    ProgramFiles,
+    None,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TypstStatus {
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub source: TypstSource,
+    /// Why no usable Typst was found; `None` when `path` is set.
+    pub reason: Option<String>,
+    /// Administrator-chosen location saved in the app settings, if any.
+    pub configured: Option<String>,
+    /// Candidates that exist (or were explicitly named) but were rejected, in search order.
+    pub rejected: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    File,
+    Symlink,
+    Other,
+}
+
+/// Filesystem and process access used to vet a Typst executable; tests inject a fake.
+pub trait TypstProbe {
+    fn kind(&self, path: &Path) -> io::Result<FileKind>;
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;
+    /// Standard output of `<path> --version`; an error if it cannot run or exits unsuccessfully.
+    fn version(&self, path: &Path) -> io::Result<String>;
+}
+
+pub struct SystemTypstProbe;
+
+impl TypstProbe for SystemTypstProbe {
+    fn kind(&self, path: &Path) -> io::Result<FileKind> {
+        let meta = fs::symlink_metadata(path)?;
+        Ok(if meta.file_type().is_symlink() {
+            FileKind::Symlink
+        } else if meta.is_file() {
+            FileKind::File
+        } else {
+            FileKind::Other
+        })
+    }
+
+    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+        fs::canonicalize(path)
+    }
+
+    fn version(&self, path: &Path) -> io::Result<String> {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        let mut command = Command::new(path);
+        command
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "it did not answer within 10 seconds",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        };
+        let mut out = String::new();
+        if let Some(stdout) = child.stdout.take() {
+            stdout
+                .take(MAX_TYPST_VERSION_BYTES)
+                .read_to_string(&mut out)?;
+        }
+        if !status.success() {
+            return Err(io::Error::other("it exited with an error"));
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypstRejection {
+    /// Nothing exists at the path.
+    pub missing: bool,
+    pub message: String,
+}
+
+fn rejected(missing: bool, message: String) -> TypstRejection {
+    TypstRejection { missing, message }
+}
+
+/// Vet one Typst executable: absolute path named `typst.exe`, a regular file that is not a
+/// symbolic link, optionally inside `within`, never inside `forbidden` (the workspace folders),
+/// and reporting exactly the pinned version. Only a file passing the name and file checks is run.
+pub fn check_typst(
+    probe: &dyn TypstProbe,
+    path: &Path,
+    within: Option<&Path>,
+    forbidden: &[PathBuf],
+) -> Result<(PathBuf, String), TypstRejection> {
+    let shown = display_path(path);
+    let text = path.to_string_lossy();
+    if text.trim().is_empty()
+        || text.len() > MAX_SHELL_PATH_LEN
+        || text.chars().any(char::is_control)
+    {
+        return Err(rejected(
+            false,
+            "The Typst location is not a valid path.".into(),
+        ));
+    }
+    if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(rejected(false, format!("{shown} is not a full path.")));
+    }
+    if !path
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(TYPST_EXE))
+    {
+        return Err(rejected(
+            false,
+            format!("{shown} is not Typst; choose the file named {TYPST_EXE}."),
+        ));
+    }
+    match probe.kind(path) {
+        Ok(FileKind::File) => {}
+        Ok(FileKind::Symlink) => {
+            return Err(rejected(
+                false,
+                format!("{shown} is a shortcut (symbolic link); choose the real file."),
+            ))
+        }
+        Ok(FileKind::Other) => return Err(rejected(false, format!("{shown} is not a file."))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(rejected(true, format!("No file at {shown}.")))
+        }
+        Err(e) => return Err(rejected(false, format!("{shown} cannot be read: {e}."))),
+    }
+    let canonical = probe
+        .canonicalize(path)
+        .map_err(|e| rejected(false, format!("{shown} cannot be resolved: {e}.")))?;
+    if !matches!(probe.kind(&canonical), Ok(FileKind::File)) {
+        return Err(rejected(
+            false,
+            format!("{shown} does not resolve to a regular file."),
+        ));
+    }
+    if let Some(root) = within {
+        let root = probe.canonicalize(root).map_err(|e| {
+            rejected(
+                false,
+                format!("The app's renderer folder cannot be resolved: {e}."),
+            )
+        })?;
+        if !canonical.starts_with(&root) {
+            return Err(rejected(
+                false,
+                format!("{shown} points outside the app's renderer folder."),
+            ));
+        }
+    }
+    for root in forbidden {
+        let root = probe.canonicalize(root).unwrap_or_else(|_| root.clone());
+        if canonical.starts_with(&root) {
+            return Err(rejected(
+                false,
+                format!("{shown} is inside the workspace folders. Typst must be installed outside the private and staff folders."),
+            ));
+        }
+    }
+    let output = probe
+        .version(&canonical)
+        .map_err(|e| rejected(false, format!("{shown} could not report its version: {e}.")))?;
+    let version: String = output.trim().chars().take(200).collect();
+    if !version
+        .split_whitespace()
+        .any(|token| token == PINNED_TYPST_VERSION)
+    {
+        let found = if version.is_empty() {
+            "an unknown version".to_owned()
+        } else {
+            format!("\u{201c}{version}\u{201d}")
+        };
+        return Err(rejected(
+            false,
+            format!("{shown} reports {found}; PolicyLoop needs Typst {PINNED_TYPST_VERSION}."),
+        ));
+    }
+    Ok((canonical, version))
+}
+
+/// Where to look for Typst, in priority order.
+#[derive(Debug, Default)]
+pub struct TypstSearch {
+    /// The app's resource directory; Typst is expected at `renderer/typst.exe` inside it.
+    pub resource_dir: Option<PathBuf>,
+    pub configured: Option<PathBuf>,
+    /// `POLICYLOOP_TYPST`, when set.
+    pub environment: Option<PathBuf>,
+    pub program_files: Option<PathBuf>,
+    /// Open workspace folders; Typst inside them is never trusted.
+    pub forbidden: Vec<PathBuf>,
+}
+
+pub fn resolve_typst(probe: &dyn TypstProbe, search: &TypstSearch) -> TypstStatus {
+    let candidates = [
+        (
+            TypstSource::Bundled,
+            search
+                .resource_dir
+                .as_ref()
+                .map(|r| r.join("renderer").join(TYPST_EXE)),
+            search.resource_dir.as_deref(),
+            "Bundled copy",
+        ),
+        (
+            TypstSource::Configured,
+            search.configured.clone(),
+            None,
+            "Chosen location",
+        ),
+        (
+            TypstSource::Environment,
+            search.environment.clone(),
+            None,
+            "POLICYLOOP_TYPST",
+        ),
+        (
+            TypstSource::ProgramFiles,
+            search.program_files.clone(),
+            None,
+            "Program Files copy",
+        ),
+    ];
+    let configured = search.configured.as_deref().map(display_path);
+    let mut rejections = Vec::new();
+    for (source, path, within, label) in candidates {
+        let Some(path) = path else { continue };
+        match check_typst(probe, &path, within, &search.forbidden) {
+            Ok((canonical, version)) => {
+                return TypstStatus {
+                    path: Some(display_path(&canonical)),
+                    version: Some(version),
+                    source,
+                    reason: None,
+                    configured,
+                    rejected: rejections,
+                }
+            }
+            // Bundled and installed copies are optional; a missing one is not a problem worth reporting.
+            Err(r)
+                if r.missing
+                    && matches!(source, TypstSource::Bundled | TypstSource::ProgramFiles) => {}
+            Err(r) => rejections.push(format!("{label}: {}", r.message)),
+        }
+    }
+    let reason = if rejections.is_empty() {
+        format!(
+            "Typst {PINNED_TYPST_VERSION} was not found. PolicyLoop looked in its own renderer folder, the POLICYLOOP_TYPST environment variable and {PROGRAM_FILES_TYPST}. Choose the Typst location to publish PDFs."
+        )
+    } else {
+        format!(
+            "Typst {PINNED_TYPST_VERSION} was not found. {}",
+            rejections.join(" ")
+        )
+    };
+    TypstStatus {
+        path: None,
+        version: None,
+        source: TypstSource::None,
+        reason: Some(reason),
+        configured,
+        rejected: rejections,
+    }
+}
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct TypstSettings {
+    schema_version: u32,
+    path: Option<String>,
+}
+
+/// The administrator-chosen Typst location from the app settings (never the workspace).
+/// Unreadable or invalid settings are ignored.
+pub fn read_typst_setting(storage: &dyn RecentStorage) -> Option<PathBuf> {
+    let bytes = storage.read_bytes(MAX_TYPST_SETTINGS_BYTES).ok()??;
+    let settings: TypstSettings = serde_json::from_slice(&bytes).ok()?;
+    let path = settings
+        .path
+        .filter(|p| settings.schema_version == 1 && valid_recent(p))?;
+    Some(PathBuf::from(path))
+}
+
+/// Save (after vetting) or clear the chosen Typst location.
+pub fn write_typst_setting(
+    storage: &dyn RecentStorage,
+    probe: &dyn TypstProbe,
+    path: Option<&str>,
+    forbidden: &[PathBuf],
+) -> Result<(), String> {
+    let path = match path.map(str::trim).filter(|p| !p.is_empty()) {
+        None => None,
+        Some(raw) => {
+            let (canonical, _) =
+                check_typst(probe, Path::new(raw), None, forbidden).map_err(|r| r.message)?;
+            Some(display_path(&canonical))
+        }
+    };
+    let bytes = serde_json::to_vec(&TypstSettings {
+        schema_version: 1,
+        path,
+    })
+    .map_err(|e| e.to_string())?;
+    storage.write_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+/// Canonical folders of the open workspace, if any.
+pub fn workspace_roots(state: &Session) -> Result<Vec<PathBuf>, String> {
+    let session = state
+        .0
+        .lock()
+        .map_err(|_| "Session unavailable".to_string())?;
+    Ok(session
+        .as_ref()
+        .map(|w| vec![w.source.clone(), w.output.clone()])
+        .unwrap_or_default())
+}
+
+/// Vet a renderer supplied by the front end before core runs it, replacing it with the
+/// canonical path. Arbitrary executables are rejected.
+pub fn vet_publish_renderer(
+    state: &Session,
+    options: &mut PublishOptions,
+    probe: &dyn TypstProbe,
+) -> Result<(), String> {
+    if let Some(renderer) = options.renderer.take() {
+        let roots = workspace_roots(state)?;
+        let (canonical, _) = check_typst(probe, &renderer, None, &roots).map_err(|r| r.message)?;
+        options.renderer = Some(canonical);
+    }
+    Ok(())
+}
+
+pub fn cmd_pdf_publishing_status(state: &Session) -> Result<PdfPublishingStatus, String> {
+    with_workspace(state, |w| w.guard.pdf_publishing_status())
+}
+
+/// Enable PDF publishing with a renderer that `resolve_typst` already vetted.
+pub fn cmd_enable_pdf_publishing(
+    state: &Session,
+    status: &TypstStatus,
+) -> Result<EnablePdfResult, String> {
+    let renderer = status.path.as_deref().ok_or_else(|| {
+        status
+            .reason
+            .clone()
+            .unwrap_or_else(|| "Typst was not found".into())
+    })?;
+    with_workspace(state, |w| {
+        w.guard.enable_pdf_publishing(Path::new(renderer), None)
+    })
 }
 
 #[cfg(test)]
@@ -788,6 +1186,462 @@ mod tests {
             fs::canonicalize(source).unwrap(),
             fs::canonicalize(output).unwrap(),
         )
+    }
+
+    // ---- 0. Typst discovery tests ------------------------------------------
+
+    struct FakeEntry {
+        kind: FileKind,
+        canonical: PathBuf,
+        version: Result<String, String>,
+    }
+
+    #[derive(Default)]
+    struct FakeProbe {
+        entries: BTreeMap<PathBuf, FakeEntry>,
+        ran: RefCell<Vec<PathBuf>>,
+    }
+
+    impl FakeProbe {
+        fn typst(mut self, path: &Path, version: &str) -> Self {
+            self.entries.insert(
+                path.to_path_buf(),
+                FakeEntry {
+                    kind: FileKind::File,
+                    canonical: path.to_path_buf(),
+                    version: Ok(version.into()),
+                },
+            );
+            self
+        }
+        fn entry(
+            mut self,
+            path: &Path,
+            kind: FileKind,
+            canonical: &Path,
+            version: Result<&str, &str>,
+        ) -> Self {
+            self.entries.insert(
+                path.to_path_buf(),
+                FakeEntry {
+                    kind,
+                    canonical: canonical.to_path_buf(),
+                    version: version.map(str::to_owned).map_err(str::to_owned),
+                },
+            );
+            self
+        }
+    }
+
+    impl TypstProbe for FakeProbe {
+        fn kind(&self, path: &Path) -> io::Result<FileKind> {
+            if let Some(e) = self.entries.get(path) {
+                return Ok(e.kind);
+            }
+            if self.entries.values().any(|e| e.canonical == path) {
+                return Ok(FileKind::File);
+            }
+            Err(io::Error::new(io::ErrorKind::NotFound, "missing"))
+        }
+        fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
+            Ok(self
+                .entries
+                .get(path)
+                .map_or_else(|| path.to_path_buf(), |e| e.canonical.clone()))
+        }
+        fn version(&self, path: &Path) -> io::Result<String> {
+            self.ran.borrow_mut().push(path.to_path_buf());
+            let entry = self
+                .entries
+                .values()
+                .find(|e| e.canonical == path)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing"))?;
+            entry.version.clone().map_err(io::Error::other)
+        }
+    }
+
+    fn abs(rest: &str) -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            format!("C:\\{rest}")
+        } else {
+            format!("/{rest}")
+        })
+    }
+
+    fn search() -> TypstSearch {
+        TypstSearch {
+            resource_dir: Some(abs("App")),
+            configured: Some(abs("Tools").join(TYPST_EXE)),
+            environment: Some(abs("Env").join(TYPST_EXE)),
+            program_files: Some(abs("PF").join(TYPST_EXE)),
+            forbidden: Vec::new(),
+        }
+    }
+
+    const GOOD: &str = "typst 0.13.1 (8ace67d9)\n";
+
+    #[test]
+    fn typst_status_searches_bundled_configured_environment_then_program_files() {
+        let s = search();
+        let bundled = abs("App").join("renderer").join(TYPST_EXE);
+        let configured = s.configured.clone().unwrap();
+        let env = s.environment.clone().unwrap();
+        let pf = s.program_files.clone().unwrap();
+        let all = || {
+            FakeProbe::default()
+                .typst(&bundled, GOOD)
+                .typst(&configured, GOOD)
+                .typst(&env, GOOD)
+                .typst(&pf, GOOD)
+        };
+
+        let status = resolve_typst(&all(), &s);
+        assert_eq!(
+            (status.source, status.path.clone()),
+            (TypstSource::Bundled, Some(display_path(&bundled)))
+        );
+        assert_eq!(status.version.as_deref(), Some("typst 0.13.1 (8ace67d9)"));
+        assert_eq!(
+            (status.reason, status.configured),
+            (None, Some(display_path(&configured)))
+        );
+
+        let probe = FakeProbe::default()
+            .typst(&configured, GOOD)
+            .typst(&env, GOOD)
+            .typst(&pf, GOOD);
+        let status = resolve_typst(&probe, &s);
+        assert_eq!(
+            status.source,
+            TypstSource::Configured,
+            "a missing bundled copy is not an error"
+        );
+        assert!(status.rejected.is_empty());
+
+        let probe = FakeProbe::default()
+            .typst(&configured, "typst 0.12.0 (abc)")
+            .typst(&env, GOOD)
+            .typst(&pf, GOOD);
+        let status = resolve_typst(&probe, &s);
+        assert_eq!(status.source, TypstSource::Environment);
+        assert_eq!(status.rejected.len(), 1);
+        assert!(
+            status.rejected[0].contains("0.12.0")
+                && status.rejected[0].contains("needs Typst 0.13.1"),
+            "{:?}",
+            status.rejected
+        );
+
+        let probe = FakeProbe::default()
+            .entry(&env, FileKind::Symlink, &pf, Ok(GOOD))
+            .typst(&pf, GOOD);
+        let status = resolve_typst(
+            &probe,
+            &TypstSearch {
+                configured: None,
+                ..search()
+            },
+        );
+        assert_eq!(status.source, TypstSource::ProgramFiles);
+        assert!(
+            status.rejected[0].contains("symbolic link"),
+            "{:?}",
+            status.rejected
+        );
+        assert_eq!(
+            *probe.ran.borrow(),
+            vec![pf.clone()],
+            "a symbolic link is never run"
+        );
+
+        let status = resolve_typst(
+            &FakeProbe::default(),
+            &TypstSearch {
+                configured: None,
+                environment: None,
+                ..search()
+            },
+        );
+        assert_eq!(
+            (status.source, status.path, status.version),
+            (TypstSource::None, None, None)
+        );
+        let reason = status.reason.unwrap();
+        assert!(
+            reason.contains("was not found") && reason.contains(PROGRAM_FILES_TYPST),
+            "{reason}"
+        );
+        assert!(status.rejected.is_empty());
+    }
+
+    #[test]
+    fn typst_status_rejects_unsafe_or_wrong_candidates_with_reasons() {
+        let s = search();
+        let bundled = abs("App").join("renderer").join(TYPST_EXE);
+        let configured = s.configured.clone().unwrap();
+        let env = s.environment.clone().unwrap();
+
+        // Bundled file that resolves outside the resource directory.
+        let probe = FakeProbe::default().entry(
+            &bundled,
+            FileKind::File,
+            &abs("Elsewhere").join(TYPST_EXE),
+            Ok(GOOD),
+        );
+        let status = resolve_typst(
+            &probe,
+            &TypstSearch {
+                configured: None,
+                environment: None,
+                program_files: None,
+                ..search()
+            },
+        );
+        assert_eq!(status.source, TypstSource::None);
+        assert!(status
+            .reason
+            .unwrap()
+            .contains("outside the app's renderer folder"));
+        assert!(probe.ran.borrow().is_empty());
+
+        // Wrong file name, relative path and directories are refused before anything runs.
+        let evil = abs("Tools").join("evil.exe");
+        let probe = FakeProbe::default().typst(&evil, GOOD);
+        let err = check_typst(&probe, &evil, None, &[]).unwrap_err();
+        assert!(
+            !err.missing && err.message.contains("choose the file named"),
+            "{err:?}"
+        );
+        assert!(check_typst(&probe, Path::new(TYPST_EXE), None, &[])
+            .unwrap_err()
+            .message
+            .contains("not a full path"));
+        let folder = abs("Folder").join(TYPST_EXE);
+        let probe = probe.entry(&folder, FileKind::Other, &folder, Ok(GOOD));
+        assert!(check_typst(&probe, &folder, None, &[])
+            .unwrap_err()
+            .message
+            .contains("not a file"));
+        assert!(probe.ran.borrow().is_empty());
+
+        // Missing explicit locations are reported; failing and silent executables too.
+        let status = resolve_typst(
+            &FakeProbe::default(),
+            &TypstSearch {
+                resource_dir: None,
+                program_files: None,
+                ..search()
+            },
+        );
+        assert_eq!(status.rejected.len(), 2);
+        assert!(
+            status.rejected.iter().all(|r| r.contains("No file at")),
+            "{:?}",
+            status.rejected
+        );
+        let probe = FakeProbe::default()
+            .entry(
+                &configured,
+                FileKind::File,
+                &configured,
+                Err("it exited with an error"),
+            )
+            .typst(&env, "");
+        let status = resolve_typst(
+            &probe,
+            &TypstSearch {
+                resource_dir: None,
+                program_files: None,
+                ..search()
+            },
+        );
+        assert_eq!(status.source, TypstSource::None);
+        assert!(
+            status.rejected[0].contains("could not report its version"),
+            "{:?}",
+            status.rejected
+        );
+        assert!(
+            status.rejected[1].contains("unknown version"),
+            "{:?}",
+            status.rejected
+        );
+
+        // Typst inside the workspace folders is never trusted.
+        let inside = abs("Workspace").join("private").join(TYPST_EXE);
+        let probe = FakeProbe::default().typst(&inside, GOOD);
+        let err =
+            check_typst(&probe, &inside, None, &[abs("Workspace").join("private")]).unwrap_err();
+        assert!(
+            err.message.contains("inside the workspace folders"),
+            "{err:?}"
+        );
+        assert!(probe.ran.borrow().is_empty());
+    }
+
+    #[test]
+    fn typst_setting_is_vetted_before_saving_and_can_be_cleared() {
+        let store = MemoryRecentStorage::default();
+        let good = abs("Tools").join(TYPST_EXE);
+        let old = abs("Old").join(TYPST_EXE);
+        let probe = FakeProbe::default()
+            .typst(&good, GOOD)
+            .typst(&old, "typst 0.11.0");
+        assert_eq!(read_typst_setting(&store), None);
+
+        let err =
+            write_typst_setting(&store, &probe, Some(old.to_str().unwrap()), &[]).unwrap_err();
+        assert!(err.contains("needs Typst 0.13.1"), "{err}");
+        assert!(
+            store.bytes.borrow().is_none(),
+            "a rejected location is not saved"
+        );
+
+        write_typst_setting(&store, &probe, Some(good.to_str().unwrap()), &[]).unwrap();
+        assert_eq!(
+            read_typst_setting(&store),
+            Some(PathBuf::from(display_path(&good)))
+        );
+        write_typst_setting(&store, &probe, None, &[]).unwrap();
+        assert_eq!(read_typst_setting(&store), None);
+
+        *store.bytes.borrow_mut() = Some(b"{not json".to_vec());
+        assert_eq!(read_typst_setting(&store), None);
+        *store.bytes.borrow_mut() =
+            Some(br#"{"schema_version":2,"path":"C:\\x\\typst.exe"}"#.to_vec());
+        assert_eq!(
+            read_typst_setting(&store),
+            None,
+            "unknown schema versions are ignored"
+        );
+
+        // Renderers supplied by the front end are vetted and canonicalised before core runs them.
+        let session = Session::default();
+        let mut options = PublishOptions {
+            renderer: Some(old.clone()),
+            ..Default::default()
+        };
+        assert!(vet_publish_renderer(&session, &mut options, &probe).is_err());
+        let canonical = abs("Real").join(TYPST_EXE);
+        let link_free = FakeProbe::default().entry(&good, FileKind::File, &canonical, Ok(GOOD));
+        let mut options = PublishOptions {
+            renderer: Some(good.clone()),
+            ..Default::default()
+        };
+        vet_publish_renderer(&session, &mut options, &link_free).unwrap();
+        assert_eq!(options.renderer, Some(canonical));
+        let mut options = PublishOptions::default();
+        vet_publish_renderer(&session, &mut options, &link_free).unwrap();
+        assert_eq!(options.renderer, None);
+    }
+
+    /// Runs the real PDF path through the same helpers the Tauri commands use, against the
+    /// Typst installed on this machine. Skips when no pinned Typst is installed.
+    #[test]
+    fn real_typst_publishes_pdf_through_command_layer() {
+        let status = resolve_typst(
+            &SystemTypstProbe,
+            &TypstSearch {
+                environment: std::env::var_os("POLICYLOOP_TYPST")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from),
+                program_files: cfg!(windows).then(|| PathBuf::from(PROGRAM_FILES_TYPST)),
+                ..Default::default()
+            },
+        );
+        let Some(typst) = status.path.clone() else {
+            eprintln!(
+                "skipping: pinned Typst 0.13.1 not available ({:?})",
+                status.reason
+            );
+            return;
+        };
+        eprintln!("Typst: {typst} ({:?}, {:?})", status.version, status.source);
+
+        let approve = |session: &Session, path: &str, id: &str, body: &str| -> [u8; 32] {
+            let saved = match cmd_read_document(session, path) {
+                Ok(current) => {
+                    cmd_save_document(session, path, current.hash, &policy_source(id, body))
+                        .unwrap()
+                }
+                Err(_) => with_workspace(session, |w| {
+                    w.guard
+                        .create_managed_document(Path::new(path), &policy_source(id, body))
+                })
+                .unwrap()
+                .into(),
+            };
+            cmd_send_for_approval(session, path, saved.hash, "Reviewer").unwrap();
+            cmd_approve_document(session, path, saved.hash, "Approver").unwrap();
+            saved.hash
+        };
+        let report = |output: &Path, files: &[String]| {
+            for f in files.iter().filter(|f| f.ends_with(".pdf")) {
+                let bytes = fs::read(output.join(f)).unwrap();
+                assert!(bytes.starts_with(b"%PDF-"));
+                eprintln!("PDF in staff folder: {f} ({} bytes)", bytes.len());
+            }
+        };
+
+        // New workspace with Typst found: the first publish creates HTML and PDF.
+        let temp = TempDir::new("real-typst-new");
+        let (session, _source, output) = init_session_workspace(&temp);
+        let hash = approve(
+            &session,
+            "hand-hygiene.md",
+            "POL-001",
+            "## Purpose\n\nWash hands.",
+        );
+        let mut options = PublishOptions {
+            renderer: Some(PathBuf::from(&typst)),
+            ..Default::default()
+        };
+        vet_publish_renderer(&session, &mut options, &SystemTypstProbe).unwrap();
+        let plan = cmd_publish_plan(&session, "hand-hygiene.md", hash, &options).unwrap();
+        assert_eq!(plan.formats, ["html", "pdf"]);
+        assert!(plan.pdf_unavailable_reason.is_none() && plan.can_publish);
+        let published = cmd_publish_document(&session, "hand-hygiene.md", hash, &options).unwrap();
+        assert_eq!(published.files.len(), 2);
+        report(&output, &published.files);
+
+        // Workspace first published without Typst: enabling PDF migrates it, then republishing includes PDF.
+        let temp = TempDir::new("real-typst-enable");
+        let (session, _source, output) = init_session_workspace(&temp);
+        let hash = approve(
+            &session,
+            "a.md",
+            "A",
+            "## Purpose\n\nFirst published as a web page.",
+        );
+        let first =
+            cmd_publish_document(&session, "a.md", hash, &PublishOptions::default()).unwrap();
+        let html_bytes = fs::read(output.join(&first.files[0])).unwrap();
+        let hash = approve(&session, "a.md", "A", "## Purpose\n\nRevised with PDF.");
+        let plan = cmd_publish_plan(&session, "a.md", hash, &options).unwrap();
+        assert_eq!(plan.formats, ["html"]);
+        assert_eq!(
+            plan.pdf_unavailable_reason.unwrap().kind,
+            policyloop_core::workflow::PdfUnavailableKind::WorkspaceHtmlOnly
+        );
+        assert_eq!(
+            cmd_pdf_publishing_status(&session).unwrap().next_step,
+            policyloop_core::workflow::EnablePdfChange::Migrated
+        );
+        let enabled = cmd_enable_pdf_publishing(&session, &status).unwrap();
+        assert_eq!(
+            enabled.change,
+            policyloop_core::workflow::EnablePdfChange::Migrated
+        );
+        assert_eq!(
+            fs::read(output.join(&first.files[0])).unwrap(),
+            html_bytes,
+            "published web page keeps its bytes"
+        );
+        report(&output, &enabled.files);
+        let second = cmd_publish_document(&session, "a.md", hash, &options).unwrap();
+        assert_eq!((second.version, second.files.len()), (2, 2));
+        report(&output, &second.files);
+        assert!(cmd_interrupted_publications(&session).unwrap().is_empty());
     }
 
     // ---- 1. Recent-workspaces store tests ----------------------------------

@@ -5,6 +5,7 @@ import { DocumentTab } from './DocumentTab';
 import { Home } from './Home';
 import { InterruptedPublishingDialog } from './InterruptedPublishingDialog';
 import { Library } from './Library';
+import { MoveDialog } from './MoveDialog';
 import { viewLabel, type View } from './nav';
 import { NewPolicyDialog } from './NewPolicyDialog';
 import { Published } from './Published';
@@ -52,6 +53,7 @@ export function App({ api = tauriApi }: { api?: Api }) {
   const [tabs, setTabs] = useState<DocTab[]>([]);
   const [active, setActive] = useState<'workspace' | string>('workspace');
   const [creating, setCreating] = useState(false);
+  const [moving, setMoving] = useState<{ from: string; title: string; expected?: number[] } | null>(null);
   const [actor, setActorState] = useState(readActor);
   const today = todayIso();
   const sequence = useRef(0);
@@ -292,7 +294,16 @@ export function App({ api = tauriApi }: { api?: Api }) {
                       <Home workspace={workspace} summaries={summaries} publishedCount={published.length} today={today} onOpen={open} onNew={() => setCreating(true)} onView={(v) => goto(v)} />
                     </>
                   )}
-                  {view === 'library' && <Library summaries={summaries} today={today} collectionName={collectionName} onOpen={open} onNew={() => setCreating(true)} />}
+                  {view === 'library' && (
+                    <Library
+                      summaries={summaries}
+                      today={today}
+                      collectionName={collectionName}
+                      onOpen={open}
+                      onNew={() => setCreating(true)}
+                      onMove={(s) => setMoving({ from: s.path, title: s.title })}
+                    />
+                  )}
                   {view === 'published' && (
                     <Published
                       items={published}
@@ -348,12 +359,26 @@ export function App({ api = tauriApi }: { api?: Api }) {
                       setTabs((t) => t.map((x) => (x.path === tab.path && (x.title !== title || x.dirty !== dirty) ? { ...x, title, dirty } : x)))
                     }
                     onPublished={() => void refresh()}
+                    onMove={(from, title, expected) => setMoving({ from, title, expected })}
                   />
                 ))}
               </main>
             </div>
           </div>
           {interruptedOpen && <InterruptedPublishingDialog items={interrupted} onChanged={afterRecovery} onLater={() => setLaterChosen(true)} />}
+          {moving && (
+            <MoveDialog
+              from={moving.from}
+              expected={moving.expected}
+              title={moving.title}
+              onClose={() => setMoving(null)}
+              onMoved={(from, to) => {
+                setTabs((t) => t.map((x) => (x.path === from ? { ...x, path: to } : x)));
+                setActive((cur) => (cur === from ? to : cur));
+                void refresh();
+              }}
+            />
+          )}
           {creating && (
             <NewPolicyDialog
               summaries={summaries}

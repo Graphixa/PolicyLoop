@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useApi } from './api';
+import { PublishingSettings } from './PublishingSettings';
 import {
   AutomationSection,
   BackupSection,
@@ -49,7 +50,6 @@ export function Settings({
   onChanged?: () => void;
 }) {
   const api = useApi();
-  const [pdf, setPdf] = useState<boolean | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const [error, setError] = useState('');
   const [name, setName] = useState(actor);
@@ -60,10 +60,6 @@ export function Settings({
     setLocalSection(next);
     onSectionChange?.(next);
   };
-
-  useEffect(() => {
-    void api.bundledTypst().then((p) => setPdf(!!p), () => setPdf(false));
-  }, [api]);
 
   const reveal = (path: string) => api.openInShell(path, true).catch((e) => setError(message(e)));
 
@@ -124,10 +120,7 @@ export function Settings({
             </button>
           </section>
 
-          <section className="pl-section" aria-labelledby="set-pub">
-            <h2 id="set-pub">Publishing</h2>
-            <p>{pdf === null ? 'Checking PDF support…' : pdf ? 'PDF output is available. Publishing creates a PDF and a web page.' : 'PDF output is not available on this computer. Publishing creates a web page only.'}</p>
-          </section>
+          <PublishingSettings />
         </>
       )}
 

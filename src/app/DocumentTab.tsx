@@ -4,8 +4,11 @@ import { assertVisualEntry } from '../roundtrip';
 import { metadataFields, updateMetadata } from '../metadata';
 import { appendSourceBlock, replaceComponentReference, replaceUniqueSourceBlock } from '../sourceInsert';
 import { SourceInsertPanel } from '../SourceInsertPanel';
+import { ApprovalActions } from './ApprovalActions';
 import { useApi } from './api';
-import { dateLabel, formatDate, isReadOnly, primaryActionFor, reviewLine, versionLine } from './labels';
+import { ImportAssetDialog } from './ImportAssetDialog';
+import { dateLabel, formatDate, isReadOnly, primaryActionFor, versionLine } from './labels';
+import { PropertiesInspector } from './PropertiesInspector';
 import { PublishDialog } from './PublishDialog';
 import { Banner, Dialog, StateChip, message } from './ui';
 import { VisualEditor, type VisualHandle, type VisualResult } from './VisualEditor';
@@ -59,6 +62,7 @@ type DocumentTabProps = {
   onChanged: () => void;
   onMeta: (meta: { title: string; dirty: boolean }) => void;
   onPublished: (result: PublishResult, title: string) => void;
+  onMove?: (from: string, title: string, expected: number[]) => void;
 };
 
 export function DocumentTab({ path, tabId, panelId, summary, visible, today, actor, collectionName, autosaveMs = 1200, pollMs = 4000, ...parent }: DocumentTabProps) {
@@ -88,6 +92,7 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
   const [actionError, setActionError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [importingAsset, setImportingAsset] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab>('properties');
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const root = useRef<HTMLDivElement>(null);
@@ -278,6 +283,29 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
     }
   }
 
+  async function requestMove() {
+    setActionError('');
+    const hash = await save();
+    if (!hash) {
+      if (!conflict) setActionError(visualError || saveError || 'Save the document first.');
+      return;
+    }
+    callbacks.current.onMove?.(path, title, hash);
+  }
+
+  function openImportImage() {
+    if (readOnly) return;
+    const flushed = visualRef.current?.flush();
+    if (flushed) {
+      if (!flushed.ok) {
+        setVisualError(flushed.error);
+        return;
+      }
+      applyVisual(flushed);
+    }
+    setImportingAsset(true);
+  }
+
   async function switchMode(next: 'visual' | 'source') {
     if (next === mode) return;
     if (next === 'source') {
@@ -385,6 +413,11 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
           </div>
         </div>
         <div className="pl-doc-actions">
+          {callbacks.current.onMove && (
+            <button type="button" className="pl-btn" disabled={!!busy || !!conflict || !!visualError || !loaded} onClick={() => void requestMove()}>
+              Move / Rename
+            </button>
+          )}
           {(state === 'awaiting_approval' || state === 'approved') && (
             <button type="button" className="pl-btn" disabled={!!busy} onClick={() => setReturning(true)}>
               Return to draft
@@ -485,6 +518,7 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
                   setSaveStatus((s) => (s === 'saving' ? s : 'unsaved'));
                 }}
                 onResult={applyVisual}
+                onInsertImage={!readOnly ? openImportImage : undefined}
               />
             </div>
           ) : (
@@ -495,6 +529,11 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
               <textarea id={`src-${path}`} className="pl-source-area" spellCheck={false} readOnly={readOnly} value={source} onChange={(e) => setSource(e.target.value)} />
               {!readOnly && (
                 <div className="pl-source-tools">
+                  <div style={{ marginBottom: 'var(--space-2)' }}>
+                    <button type="button" className="pl-btn pl-btn-small" onClick={() => setImportingAsset(true)}>
+                      Import image…
+                    </button>
+                  </div>
                   <SourceInsertPanel
                     disabled={false}
                     source={source}
@@ -528,40 +567,19 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
           </div>
           <div role="tabpanel" id={`panel-${path}`} aria-labelledby={`tab-${inspector}-${path}`} className="pl-inspector-panel">
             {inspector === 'properties' && (
-              <dl className="pl-props">
-                <dt>Document ID</dt>
-                <dd>{fields.id ?? '—'}</dd>
-                <dt>Collection</dt>
-                <dd>{collectionName(fields.collection ?? null)}</dd>
-                <dt>
-                  <label htmlFor={`owner-${path}`}>Owner</label>
-                </dt>
-                <dd>
-                  <input
-                    key={`owner-${fields.owner ?? ''}`}
-                    id={`owner-${path}`}
-                    defaultValue={fields.owner ?? ''}
-                    readOnly={readOnly}
-                    onBlur={(e) => e.target.value.trim() !== (fields.owner ?? '') && e.target.value.trim() && changeField('owner', e.target.value.trim())}
-                  />
-                </dd>
-                <dt>
-                  <label htmlFor={`review-${path}`}>Review date</label>
-                </dt>
-                <dd>
-                  <input
-                    key={`review-${fields.review_date ?? ''}`}
-                    id={`review-${path}`}
-                    type="date"
-                    defaultValue={fields.review_date ?? ''}
-                    readOnly={readOnly}
-                    disabled={readOnly}
-                    onBlur={(e) => e.target.value && e.target.value !== fields.review_date && changeField('review_date', e.target.value)}
-                  />
-                  <small>{summary ? reviewLine(summary.review_status, summary.review_date, today) : ''}</small>
-                </dd>
-                {readOnly && <dd className="pl-muted">Properties are locked with the text. {state === 'published' ? 'Create a new draft to change them.' : 'Return to draft to change them.'}</dd>}
-              </dl>
+              <PropertiesInspector
+                path={path}
+                source={source}
+                fields={fields}
+                summary={summary}
+                today={today}
+                state={state}
+                readOnly={readOnly}
+                dirty={dirty}
+                collectionName={collectionName}
+                onChangeField={changeField}
+                onSaveFirst={save}
+              />
             )}
             {inspector === 'outline' &&
               (outline.length === 0 ? (
@@ -649,14 +667,27 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
               </>
             )}
             {inspector === 'approval' && (
-              <ul className="pl-approval">
-                <li className={state !== 'draft' ? 'is-done' : 'is-current'}>Draft{state === 'draft' ? ' — you are editing' : ''}</li>
-                <li className={state === 'awaiting_approval' ? 'is-current' : state === 'approved' || state === 'published' ? 'is-done' : ''}>Awaiting approval</li>
-                <li className={state === 'approved' ? 'is-current' : state === 'published' ? 'is-done' : ''}>Approved</li>
-                <li className={state === 'published' ? 'is-current' : ''}>
-                  Published{summary?.live_version ? ` — v${summary.live_version} is live` : ''}
-                </li>
-              </ul>
+              <>
+                <ul className="pl-approval">
+                  <li className={state !== 'draft' ? 'is-done' : 'is-current'}>Draft{state === 'draft' ? ' — you are editing' : ''}</li>
+                  <li className={state === 'awaiting_approval' ? 'is-current' : state === 'approved' || state === 'published' ? 'is-done' : ''}>Awaiting approval</li>
+                  <li className={state === 'approved' ? 'is-current' : state === 'published' ? 'is-done' : ''}>Approved</li>
+                  <li className={state === 'published' ? 'is-current' : ''}>
+                    Published{summary?.live_version ? ` — v${summary.live_version} is live` : ''}
+                  </li>
+                </ul>
+                <ApprovalActions
+                  path={path}
+                  docId={fields.id ?? summary?.id ?? null}
+                  actor={actor}
+                  checkpoint={summary?.checkpoint ?? null}
+                  revisions={revisions}
+                  dirty={dirty}
+                  blocked={!!conflict || !!visualError}
+                  onSaveFirst={save}
+                  onChanged={onChanged}
+                />
+              </>
             )}
           </div>
         </aside>
@@ -698,6 +729,22 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
           onConfirm={(reason) => {
             setReturning(false);
             void run('return', (h) => api.returnToDraft(path, h, reason));
+          }}
+        />
+      )}
+      {importingAsset && (
+        <ImportAssetDialog
+          path={path}
+          onClose={() => setImportingAsset(false)}
+          onInsert={(block) => {
+            const parts = safeSplit(sourceRef.current);
+            setSource(joinSource({ ...parts, body: appendSourceBlock(parts.body, block) }));
+            setImportingAsset(false);
+            if (mode === 'visual') {
+              setVisualError('');
+              setMode('source');
+              setModeNotice('Image inserted in Source view so image attributes and relative paths are preserved without loss.');
+            }
           }}
         />
       )}

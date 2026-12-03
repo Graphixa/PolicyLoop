@@ -1,5 +1,13 @@
 # PDF Publishing Diagnosis (2026-12-03)
 
+**Resolved 2026-12-03 by ADR-017.** All three causes below are fixed:
+
+1. Renderer lookup: `typst_status` vets candidates in this order: bundled, chosen location, `POLICYLOOP_TYPST`, then Program Files.
+2. UI: the Publish dialog shows Formats and the reason, and Settings > Publishing shows Typst status and holds the actions.
+3. Profile lock-in: an unused HTML-only profile is upgraded, and a used one migrates through `enable_pdf_publishing`.
+
+The evidence is in `QUALITY.md` under "PDF publishing fix". The analysis below is kept as the record.
+
 ## Summary
 
 Publishing a single document through the rebuilt desktop UI (`src/app/PublishDialog.tsx`) produces HTML only — no PDF — because of three compounding causes across Tauri, the new frontend, and core workflow profile creation:

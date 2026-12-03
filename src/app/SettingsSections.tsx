@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { parse, parseDocument, stringify } from 'yaml';
 import { FolderField } from '../FolderField';
 import { useApi } from './api';
+import { MoveRecoveryTools } from './MoveRecoveryTools';
 import {
   formatDate,
   interruptedLine,
@@ -1208,6 +1209,7 @@ export function RecoveryTools({ onOpen, onChanged }: { onOpen?: (path: string) =
           </ul>
         )}
       </div>
+      <MoveRecoveryTools onChanged={onChanged} />
     </div>
   );
 }

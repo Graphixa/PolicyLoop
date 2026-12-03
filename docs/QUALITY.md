@@ -56,3 +56,33 @@ Post-audit clean-up (Batches 1–5 of `docs/ponytail-audit-2026-12-03.md` + mech
 - `src/app/App.perf.test.tsx` (250 synthetic documents in jsdom against `FakeBackend`): `summaries+published=3.3ms`, `Home=164.0ms`, `Library=213.5ms`, `filter=31.8ms`, `sort=151.6ms`.
 - `npx vite build`: exit 0 (202 modules transformed; `LegacyApp` code-split into a lazy chunk).
 - Browser layout inspection (`/?open=1` at `640×400` CSS px, simulating 200% zoom on `1280×800`): `overflowX=false` across Home, Library, Settings and Document editor (`editorHeight=498.5px`, `inspectorHeight=336.2px`, `statusHeight=27px`). Screen-reader and Tauri-window passes remain pending.
+
+### PDF publishing fix (ADR-017, 2026-12-03)
+
+Same environment. Covers Typst discovery (`typst_status`), the Settings > Publishing controls, the Publish dialog formats/reason, and `enable_pdf_publishing`.
+
+- `cargo test --manifest-path crates/format/Cargo.toml --no-fail-fast`: 40 passed, 0 failed.
+- `cargo test --manifest-path crates/core/Cargo.toml --no-fail-fast`: 102 passed, 0 failed (lib: 98, bin `policyloop`: 3, `library_baseline`: 1). The 4 new `workflow::tests` are `plan_reports_why_pdf_is_unavailable`, `enable_pdf_publishing_creates_upgrades_or_forks_profiles_without_staff_writes`, `failed_pdf_migration_keeps_staff_output_and_can_be_retried` and `html_only_workspace_enables_pdf_and_republishes_with_pdf_when_typst_available`. The last uses real Typst and skips only if pinned Typst is absent. It printed `enable_pdf_publishing migrated ["doc-a-559aead08264d5795d390971.html", "doc-a-559aead08264d5795d390971.pdf", "doc-b-df7e70e5021544f4834bbee6.html", "doc-b-df7e70e5021544f4834bbee6.pdf"]` and showed the existing HTML bytes unchanged.
+- `cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast -- --nocapture`: 9 passed, 0 failed. The new tests are `typst_status_searches_bundled_configured_environment_then_program_files`, `typst_status_rejects_unsafe_or_wrong_candidates_with_reasons` (symlink, wrong name, wrong version, relative, `..`, inside workspace, outside resource folder, non-file), `typst_setting_is_vetted_before_saving_and_can_be_cleared`, and `real_typst_publishes_pdf_through_command_layer`. The last uses the same `resolve_typst` / `vet_publish_renderer` / `cmd_publish_document` / `cmd_enable_pdf_publishing` functions the Tauri commands call. Real-PDF output:
+  - `Typst: C:\Program Files\PolicyLoop\renderer\typst.exe (Some("typst 0.13.1 (8ace67d9)"), ProgramFiles)`.
+  - New workspace, first publish: `doc-pol-001-bad8c268f8627261854020ba.pdf (11004 bytes)`.
+  - HTML-only workspace after Enable PDF publishing (migrated): `doc-a-559aead08264d5795d390971.pdf (11604 bytes)`.
+  - v2 republish: `doc-a-559aead08264d5795d390971.pdf (11169 bytes)`.
+  - HTML bytes were preserved and no interrupted publications remained.
+- `cargo clippy --all-targets -- -D warnings` for `crates/format`, `crates/core` and `src-tauri`: clean (exit 0 each).
+- `rustfmt --edition 2021 --check src-tauri/src/desktop.rs`: clean. `crates/core/src/workflow.rs` keeps its pre-existing compact formatting.
+- `npx tsc --noEmit`: exit 0.
+- `npx vitest run src/app/PublishPdf.test.tsx`: 7 passed. The 4 dialog tests cover the Formats row, the HTML-only reason with Enable PDF publishing, the missing-Typst reason with Choose Typst location, and Publish disabled for a PDF workspace without Typst. The 3 Settings tests cover status facts, choose/clear location, typed-path rejection, and Enable PDF publishing migrating published documents.
+- `npx vitest run` (full suite): 17 files / 237 tests passed on a run with only this change. A later run, after another concurrent worker added `src/app/App.migrated.test.tsx`, gave 252 passed and 1 failed (`App.migrated.test.tsx`, "Priorities 6 & 7" metadata scalar editing, which is that worker's in-progress feature). Two earlier full runs had the documented `App.test.tsx` autosave test time out at 5000 ms under CPU load and cascade. `App.test.tsx` alone passes 27/27.
+- `npx vite build`: exit 0 (210 modules transformed).
+- Not verified: Typst discovery from the real `resource_dir`, the native file picker, and `app_config_dir` storage inside a running Tauri window.
+
+### Legacy capability migration to `src/app/` (2026-12-03)
+
+Same environment. Covers Priorities 1–7 (`src/app/ApprovalActions.tsx`, `MoveDialog.tsx`, `MoveRecoveryTools.tsx`, `ImportAssetDialog.tsx`, `RebuildDialog.tsx`, `PropertiesInspector.tsx`, hooks in `DocumentTab.tsx`, `VisualEditor.tsx`, `Library.tsx`, `Published.tsx`, `Reviews.tsx`, `SettingsSections.tsx`, `App.tsx`, `api.ts`, `fakeBackend.ts`, `types.ts`, and `.folder-*` / `.helper-text` rules copied into `src/app/app.css`).
+
+- `npx tsc --noEmit`: exit 0 (clean).
+- `npx vitest run`: **18** test files passed (18), **253** tests passed (253), including `src/app/App.migrated.test.tsx` (16 passed), `src/app/PublishPdf.test.tsx` (7 passed), `src/app/App.test.tsx` (27 passed; `pauses autosave after a failure...` given an explicit 15,000 ms timeout for parallel CPU load on Windows where it took ~5.17 s), `src/app/App.accessibility.test.tsx` (9 passed), `src/app/App.features.test.tsx` (8 passed), `src/app/App.perf.test.tsx` (1 passed: 250 docs `summaries+published=13.8ms`, `home=192.3ms`, `library=403.7ms`, `filter=20.1ms`, `sort=247.1ms`).
+- `npx vite build`: exit 0 (210 modules transformed cleanly).
+- `cargo check --manifest-path src-tauri/Cargo.toml`: exit 0 (clean).
+- Not verified: exercising the migrated UI flows against live Tauri IPC inside a running Windows Tauri window (deferred to UX-08). Remaining legacy items under *Settings > Maintenance > Show advanced tools* before Batch 6 deletion are documented in `docs/ponytail-audit-2026-12-03.md` §4.

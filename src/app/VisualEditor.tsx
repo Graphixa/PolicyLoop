@@ -12,7 +12,7 @@ export type VisualHandle = { flush: () => VisualResult | null };
 const urlPattern = /^(https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)$/;
 const safeLinkText = /^[\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?$/u;
 
-type InsertId = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bulletList' | 'orderedList' | 'link';
+type InsertId = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bulletList' | 'orderedList' | 'link' | 'image';
 type InsertOption = { id: InsertId; label: string; hint: string; keywords: string };
 
 const INSERT_OPTIONS: InsertOption[] = [
@@ -24,6 +24,8 @@ const INSERT_OPTIONS: InsertOption[] = [
   { id: 'orderedList', label: 'Numbered list', hint: '1, 2, 3', keywords: 'ol numbered ordered list' },
   { id: 'link', label: 'Link', hint: 'Web or email link', keywords: 'link url web email' },
 ];
+
+const IMAGE_OPTION: InsertOption = { id: 'image', label: 'Image', hint: 'Import raster image (Source)', keywords: 'image picture photo asset png jpg gif' };
 
 type SlashState = { from: number; to: number; query: string };
 
@@ -44,8 +46,8 @@ function readSlash(ed: Editor): SlashState | null {
  * Constructs that cannot round-trip (quotes, code blocks, rules, hard breaks, underline) are switched off
  * so the editor can never produce something the source cannot represent; those need Source view.
  */
-export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: boolean; onEdit: () => void; onResult: (r: VisualResult) => void }>(function VisualEditor(
-  { body, readOnly, onEdit, onResult },
+export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: boolean; onEdit: () => void; onResult: (r: VisualResult) => void; onInsertImage?: () => void }>(function VisualEditor(
+  { body, readOnly, onEdit, onResult, onInsertImage },
   ref,
 ) {
   const original = useRef(body);
@@ -67,12 +69,13 @@ export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: b
   const slashIndexRef = useRef(0);
   const runInsertRef = useRef<(id: InsertId, range?: { from: number; to: number }) => void>(() => undefined);
 
+  const options = useMemo(() => (onInsertImage ? [...INSERT_OPTIONS, IMAGE_OPTION] : INSERT_OPTIONS), [onInsertImage]);
   const slashItems = useMemo(() => {
     if (!slash) return [];
     const q = slash.query.trim().toLowerCase();
-    if (!q) return INSERT_OPTIONS;
-    return INSERT_OPTIONS.filter((o) => o.label.toLowerCase().includes(q) || o.keywords.includes(q));
-  }, [slash]);
+    if (!q) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(q) || o.keywords.includes(q));
+  }, [slash, options]);
 
   slashRef.current = slash;
   slashItemsRef.current = slashItems;
@@ -247,9 +250,13 @@ export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: b
           if (range) chain.run();
           openLinkBar();
           break;
+        case 'image':
+          if (range) chain.run();
+          onInsertImage?.();
+          break;
       }
     },
-    [editor, readOnly, openLinkBar],
+    [editor, readOnly, openLinkBar, onInsertImage],
   );
   runInsertRef.current = executeInsert;
 
@@ -305,7 +312,7 @@ export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: b
               }}
             >
               <div className="pl-menu-head">Insert at cursor (or type /)</div>
-              {INSERT_OPTIONS.map((item) => (
+              {options.map((item) => (
                 <button
                   key={item.id}
                   type="button"

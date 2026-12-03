@@ -63,7 +63,7 @@ Unfinished publication transactions live under `publications/` (`{id}.prepared.j
   - `can_roll_back`: `boolean` (`false` when `kind === "commit_started"` or `problem !== null`)
   - `problem`: `string | null` (populated if the journal, stage or reservation record is missing, corrupt or mismatched; disables both actions)
 
-Recovery dispatch by `kind` (call `bundled_typst() -> string` when resolving `renderer: string | null`; if unavailable, pass `null` for HTML-only transactions):
+Recovery dispatch by `kind` (call `bundled_typst() -> string`, which returns the Typst path resolved by `typst_status` from any trusted source, when resolving `renderer: string | null`; if unavailable, pass `null` for HTML-only transactions):
 
 - `"prepared"` (private stage only; staff folder untouched):
   - Roll back / abandon: `publication_abort({ id }) -> null`
@@ -77,6 +77,18 @@ Recovery dispatch by `kind` (call `bundled_typst() -> string` when resolving `re
 - `"replacement"` (`{id}.replacement.json` present):
   - Resume: `publication_replacement_execute({ id, renderer }) -> null`
   - Roll back: `publication_replacement_rollback({ id, renderer }) -> null`
+
+### PDF rendering and output profiles (ADR-016, ADR-017)
+
+PDF is produced by the trusted Typst CLI, pinned to `0.13.1` (`workflow::PINNED_TYPST_VERSION`). The desktop layer finds it; the core only runs the path it is given and records the executable digest in each publication.
+
+- `typst_status() -> TypstStatus` (`src-tauri/src/desktop.rs` `resolve_typst`, with an injected `TypstProbe` for filesystem and process access): `{ path: string | null, version: string | null, source: "bundled" | "configured" | "environment" | "program_files" | "none", reason: string | null, configured: string | null, rejected: string[] }`. Search order: `<resource_dir>/renderer/typst.exe` (must resolve inside the resource folder), the administrator's chosen location (`<app_config_dir>/typst-renderer.json`, never in the workspace), `POLICYLOOP_TYPST`, then `C:\Program Files\PolicyLoop\renderer\typst.exe`. Each candidate must be an absolute path to a regular, non-symlink file named `typst.exe`, outside the open workspace folders, whose `--version` output contains the exact token `0.13.1`. A missing bundled or Program Files copy is not reported; any other rejection is listed in `rejected` and `reason`.
+- `set_typst_path({ path: string | null }) -> TypstStatus`: vets and saves the chosen location, or clears it. A rejected location is not saved, and the error is the reason.
+- `bundled_typst() -> string`: compatibility command that returns `typst_status().path` or fails with its `reason`.
+- `publish_plan` / `publish_document` / `draft_pdf`: a renderer from the front end is vetted as above and replaced with its canonical path before the core runs it.
+- `PublishPlan` adds `can_publish: boolean` (false when the profile needs PDF and no renderer was supplied) and `pdf_unavailable_reason: { kind: "renderer_missing" | "workspace_html_only" | "other", message } | null`.
+- Profile selection: the profile of the first current publication; when nothing is current, `staff`, or `staff-pdf` if `staff` is HTML-only and an HTML+PDF `staff-pdf` exists. A missing default profile is created as HTML+PDF when a renderer is supplied (HTML-only otherwise). An unused HTML-only default profile is upgraded with `replace_unused_output_profile` on the same condition. Profiles with history are never changed.
+- `pdf_publishing_status() -> { profile, formats, published_documents, next_step }` and `enable_pdf_publishing() -> { profile, change, transaction_id, files }`, where `next_step` and `change` are one of `already_enabled | created | upgraded | forked | migrated`. The Tauri command supplies the renderer from `typst_status`, never from the front end. `migrated` forks `<profile>-pdf` (HTML+PDF) and runs `prepare_profile_migration` → stage HTML/PDF → seal → archive → ready → `reserve_lifecycle` → `apply_lifecycle` with the current approved revisions. Errors before the lifecycle abort the transaction and leave staff output untouched; an interrupted lifecycle appears in `interrupted_publications`.
 
 ## Theme and automation
 

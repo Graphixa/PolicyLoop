@@ -1,22 +1,41 @@
 import { createContext, useContext } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  ApprovalCandidate,
   AttemptInspection,
   AutomationTrigger,
   BackupInspection,
   BackupManifest,
+  CandidateSupersession,
+  CandidateWithdrawal,
   Change,
   CollectionEntry,
   ConversionReview,
   CustomTemplate,
+  DocumentReference,
   DocumentSummary,
   DraftPreview,
+  FinalApproval,
   InterruptedPublication,
+  LinkedMoveArtifactState,
+  LinkedMovePlan,
+  ManifestChange,
+  MetadataDiagnostic,
+  MovePreflight,
+  MoveRecord,
+  MoveRecordStatus,
+  OutputProfile,
+  PublicationImpactReport,
+  PublicationJournal,
+  PublicationSelection,
   PublishedDocument,
   PublishedReviewEntry,
   PublishOptions,
   PublishPlan,
   PublishResult,
+  EnablePdfResult,
+  PdfPublishingStatus,
+  TypstStatus,
   RecentWorkspace,
   RecoveryReport,
   Revision,
@@ -52,7 +71,14 @@ export interface Api {
   restoreCheckpoint(path: string, expected: number[], number: number): Promise<Snapshot>;
   compare(before: string, after: string): Promise<Change[]>;
   openInShell(path: string, reveal: boolean): Promise<void>;
+  /** Resolved Typst path from any trusted source, or null. Kept for recovery and legacy callers. */
   bundledTypst(): Promise<string | null>;
+  /** Where Typst was found (or why not). */
+  typstStatus(): Promise<TypstStatus>;
+  /** Save a vetted Typst location in the app settings; null clears it. Rejects with the reason. */
+  setTypstPath(path: string | null): Promise<TypstStatus>;
+  pdfPublishingStatus(): Promise<PdfPublishingStatus>;
+  enablePdfPublishing(): Promise<EnablePdfResult>;
   recovery(): Promise<RecoveryReport[]>;
   restoreRecovery(record: string, expected: number[]): Promise<Snapshot>;
   /** Unfinished publication transactions; read-only. */
@@ -92,6 +118,58 @@ export interface Api {
   automationRun(id: string, key: string, trigger: AutomationTrigger, today: string): Promise<RunOutcome>;
   inspectBuiltinAttempts(id: string, key: string, today: string): Promise<AttemptInspection[]>;
   publishedReminders(today: string): Promise<PublishedReviewEntry[]>;
+  // Candidate approval governance
+  captureCandidate(path: string, number: number, expected: number[], actor: string): Promise<number[]>;
+  candidateDigest(id: string, number: number): Promise<number[]>;
+  withdrawCandidate(id: string, number: number, actor: string, reason: string): Promise<CandidateWithdrawal>;
+  supersedeCandidate(id: string, number: number, successor: number, actor: string): Promise<CandidateSupersession>;
+  candidateWithdrawal(id: string, number: number): Promise<CandidateWithdrawal | null>;
+  candidateSupersession(id: string, number: number): Promise<CandidateSupersession | null>;
+  approvedSnapshot(id: string, number: number): Promise<[ApprovalCandidate, FinalApproval]>;
+  // Document move, rename and move recovery
+  movePreflight(from: string, to: string, expected: number[]): Promise<MovePreflight>;
+  moveUnlinkedDocument(id: string, from: string, to: string, expected: number[]): Promise<Snapshot>;
+  resumeRenameDocument(from: string, to: string, expected: number[]): Promise<Snapshot>;
+  linkedMovePreview(from: string, to: string, expected: number[]): Promise<[LinkedMovePlan, string]>;
+  reserveLinkedMove(id: string, from: string, to: string, expected: number[], previewDigest: string): Promise<void>;
+  executeLinkedMove(id: string): Promise<Snapshot>;
+  listMoveRecords(): Promise<[string, MoveRecord, MoveRecordStatus][]>;
+  retryMove(id: string): Promise<Snapshot>;
+  listLinkedMigrations(): Promise<string[]>;
+  inspectLinkedMove(id: string): Promise<[string, LinkedMoveArtifactState][]>;
+  migrationProgress(id: string): Promise<string[]>;
+  resumeLinkedMove(id: string): Promise<void>;
+  rollbackLinkedMove(id: string): Promise<void>;
+  acknowledgeMigration(id: string): Promise<void>;
+  // Raster assets
+  importDocumentAsset(path: string, bytes: number[]): Promise<string>;
+  // Register and published review dashboard
+  documentRegister(): Promise<string>;
+  publishedReviews(today: string): Promise<PublishedReviewEntry[]>;
+  // Batch & theme-only rebuild publishing
+  listProfiles(): Promise<OutputProfile[]>;
+  createProfile(profile: OutputProfile): Promise<void>;
+  currentImpact(): Promise<PublicationImpactReport[]>;
+  publicationPrepare(id: string, profile: string, theme: string, selection: PublicationSelection[], renderer: string | null): Promise<PublicationJournal>;
+  publicationRebuild(previous: string, id: string, theme: string, renderer: string | null): Promise<void>;
+  publicationPlan(id: string): Promise<PublicationJournal>;
+  publicationStageHtml(id: string, name: string, theme: string): Promise<void>;
+  publicationStagePdf(id: string, name: string, theme: string, renderer: string): Promise<void>;
+  publicationSeal(id: string): Promise<void>;
+  publicationArchive(id: string): Promise<void>;
+  publicationReady(id: string, renderer: string | null): Promise<void>;
+  publicationCommit(id: string, renderer: string | null): Promise<void>;
+  publicationAbort(id: string): Promise<void>;
+  publicationManifestChanges(previous: string, id: string): Promise<ManifestChange[]>;
+  lifecycleReserve(previous: string, id: string, allowRemoval: boolean, renderer: string | null): Promise<void>;
+  lifecycleApply(id: string, rollback: boolean, allowRemoval: boolean, renderer: string | null): Promise<void>;
+  publicationReplacementCheck(previous: string, id: string, renderer: string | null): Promise<void>;
+  publicationReplacementReserve(previous: string, id: string, renderer: string | null): Promise<void>;
+  publicationReplacementExecute(id: string, renderer: string | null): Promise<void>;
+  publicationRestoreMissing(id: string, name: string, renderer: string | null): Promise<void>;
+  // Reference lookup and metadata diagnostics
+  resolveDocumentReference(id: string): Promise<DocumentReference>;
+  metadataDiagnostics(path: string): Promise<MetadataDiagnostic[]>;
 }
 
 export const tauriApi: Api = {
@@ -144,6 +222,10 @@ export const tauriApi: Api = {
       return null;
     }
   },
+  typstStatus: () => invoke('typst_status'),
+  setTypstPath: (path) => invoke('set_typst_path', { path }),
+  pdfPublishingStatus: () => invoke('pdf_publishing_status'),
+  enablePdfPublishing: () => invoke('enable_pdf_publishing'),
   listThemes: () => invoke('list_themes'),
   createTheme: (id, yaml) => invoke('create_theme', { id, yaml }),
   themeDigest: (id) => invoke('theme_digest', { id }),
@@ -172,6 +254,52 @@ export const tauriApi: Api = {
   automationRun: (id, key, trigger, today) => invoke('automation_run', { id, key, trigger, today }),
   inspectBuiltinAttempts: (id, key, today) => invoke('inspect_builtin_attempts', { id, key, today }),
   publishedReminders: (today) => invoke('published_reminders', { today }),
+  captureCandidate: (path, number, expected, actor) => invoke('capture_candidate', { path, number, expected, actor }),
+  candidateDigest: (id, number) => invoke('candidate_digest', { id, number }),
+  withdrawCandidate: (id, number, actor, reason) => invoke('withdraw_candidate', { id, number, actor, reason }),
+  supersedeCandidate: (id, number, successor, actor) => invoke('supersede_candidate', { id, number, successor, actor }),
+  candidateWithdrawal: (id, number) => invoke('candidate_withdrawal', { id, number }),
+  candidateSupersession: (id, number) => invoke('candidate_supersession', { id, number }),
+  approvedSnapshot: (id, number) => invoke('approved_snapshot', { id, number }),
+  movePreflight: (from, to, expected) => invoke('move_preflight', { from, to, expected }),
+  moveUnlinkedDocument: (id, from, to, expected) => invoke('move_unlinked_document', { id, from, to, expected }),
+  resumeRenameDocument: (from, to, expected) => invoke('resume_rename_document', { from, to, expected }),
+  linkedMovePreview: (from, to, expected) => invoke('linked_move_preview', { from, to, expected }),
+  reserveLinkedMove: (id, from, to, expected, previewDigest) => invoke('reserve_linked_move', { id, from, to, expected, previewDigest }),
+  executeLinkedMove: (id) => invoke('execute_linked_move', { id }),
+  listMoveRecords: () => invoke('list_move_records'),
+  retryMove: (id) => invoke('retry_move', { id }),
+  listLinkedMigrations: () => invoke('list_linked_migrations'),
+  inspectLinkedMove: (id) => invoke('inspect_linked_move', { id }),
+  migrationProgress: (id) => invoke('migration_progress', { id }),
+  resumeLinkedMove: (id) => invoke('resume_linked_move', { id }),
+  rollbackLinkedMove: (id) => invoke('rollback_linked_move', { id }),
+  acknowledgeMigration: (id) => invoke('acknowledge_migration', { id }),
+  importDocumentAsset: (path, bytes) => invoke('import_document_asset', { path, bytes }),
+  documentRegister: () => invoke('document_register'),
+  publishedReviews: (today) => invoke('published_reviews', { today }),
+  listProfiles: () => invoke('list_profiles'),
+  createProfile: (profile) => invoke('create_profile', { profile }),
+  currentImpact: () => invoke('current_impact'),
+  publicationPrepare: (id, profile, theme, selection, renderer) => invoke('publication_prepare', { id, profile, theme, selection, renderer }),
+  publicationRebuild: (previous, id, theme, renderer) => invoke('publication_rebuild', { previous, id, theme, renderer }),
+  publicationPlan: (id) => invoke('publication_plan', { id }),
+  publicationStageHtml: (id, name, theme) => invoke('publication_stage_html', { id, name, theme }),
+  publicationStagePdf: (id, name, theme, renderer) => invoke('publication_stage_pdf', { id, name, theme, renderer }),
+  publicationSeal: (id) => invoke('publication_seal', { id }),
+  publicationArchive: (id) => invoke('publication_archive', { id }),
+  publicationReady: (id, renderer) => invoke('publication_ready', { id, renderer }),
+  publicationCommit: (id, renderer) => invoke('publication_commit', { id, renderer }),
+  publicationAbort: (id) => invoke('publication_abort', { id }),
+  publicationManifestChanges: (previous, id) => invoke('publication_manifest_changes', { previous, id }),
+  lifecycleReserve: (previous, id, allowRemoval, renderer) => invoke('lifecycle_reserve', { previous, id, allowRemoval, renderer }),
+  lifecycleApply: (id, rollback, allowRemoval, renderer) => invoke('lifecycle_apply', { id, rollback, allowRemoval, renderer }),
+  publicationReplacementCheck: (previous, id, renderer) => invoke('publication_replacement_check', { previous, id, renderer }),
+  publicationReplacementReserve: (previous, id, renderer) => invoke('publication_replacement_reserve', { previous, id, renderer }),
+  publicationReplacementExecute: (id, renderer) => invoke('publication_replacement_execute', { id, renderer }),
+  publicationRestoreMissing: (id, name, renderer) => invoke('publication_restore_missing', { id, name, renderer }),
+  resolveDocumentReference: (id) => invoke('resolve_document_reference', { id }),
+  metadataDiagnostics: (path) => invoke('metadata_diagnostics', { path }),
 };
 
 export const ApiContext = createContext<Api>(tauriApi);

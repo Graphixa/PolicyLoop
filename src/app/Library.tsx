@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { useApi } from './api';
 import { editedLabel, formatDate, reviewLine, stateLabel, versionCell } from './labels';
-import { Empty, StateChip } from './ui';
+import { Banner, Empty, StateChip, message } from './ui';
 import type { DocState, DocumentSummary } from './types';
 
 type SortKey = 'title' | 'edited' | 'review';
@@ -13,6 +14,7 @@ export function Library({
   initialCollection,
   onOpen,
   onNew,
+  onMove,
 }: {
   summaries: DocumentSummary[];
   today: string;
@@ -20,11 +22,32 @@ export function Library({
   initialCollection?: string;
   onOpen: (path: string) => void;
   onNew: () => void;
+  onMove?: (summary: DocumentSummary) => void;
 }) {
+  const api = useApi();
   const [query, setQuery] = useState('');
   const [state, setState] = useState<DocState | ''>('');
   const [collection, setCollection] = useState(initialCollection ?? '');
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'edited', asc: false });
+  const [refId, setRefId] = useState('');
+  const [refError, setRefError] = useState('');
+  const [refBusy, setRefBusy] = useState(false);
+
+  async function findById() {
+    const id = refId.trim();
+    if (!id) return;
+    setRefBusy(true);
+    setRefError('');
+    try {
+      const ref = await api.resolveDocumentReference(id);
+      setRefId('');
+      onOpen(ref.path);
+    } catch (e) {
+      setRefError(message(e));
+    } finally {
+      setRefBusy(false);
+    }
+  }
 
   const collections = useMemo(() => [...new Set(summaries.map((s) => s.collection).filter((c): c is string => !!c))].sort(), [summaries]);
   const rows = useMemo(() => {
@@ -88,7 +111,31 @@ export function Library({
             ))}
           </select>
         </label>
+        <form
+          style={{ display: 'inline-flex', gap: 'var(--space-2)', alignItems: 'center' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void findById();
+          }}
+        >
+          <label className="pl-field">
+            <span className="pl-sr-only">Find by document ID</span>
+            <input
+              placeholder="Open by ID (e.g. CLI-001)"
+              value={refId}
+              disabled={refBusy}
+              onChange={(e) => {
+                setRefId(e.target.value);
+                setRefError('');
+              }}
+            />
+          </label>
+          <button type="submit" className="pl-btn" disabled={refBusy || !refId.trim()}>
+            Find by ID
+          </button>
+        </form>
       </div>
+      {refError && <Banner tone="danger">{refError}</Banner>}
       {summaries.length === 0 ? (
         <Empty title="Your library is empty" action={<button type="button" className="pl-btn pl-btn-primary" onClick={onNew}>New policy</button>}>
           Create a policy to start writing.
@@ -109,6 +156,7 @@ export function Library({
                 <th scope="col">Version</th>
                 {header('review', 'Review date')}
                 {header('edited', 'Edited')}
+                {onMove && <th scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -119,6 +167,7 @@ export function Library({
                       {s.title}
                     </button>
                     {s.id && <span className="pl-id">{s.id}</span>}
+                    {s.duplicate_id && <span className="pl-problem">Duplicate ID</span>}
                     {s.problem && <span className="pl-problem">{s.problem}</span>}
                   </th>
                   <td>{collectionName(s.collection)}</td>
@@ -130,6 +179,13 @@ export function Library({
                     {s.review_date ? formatDate(s.review_date) : '—'}
                   </td>
                   <td>{editedLabel(s.last_edited_unix, now)}</td>
+                  {onMove && (
+                    <td>
+                      <button type="button" className="pl-btn pl-btn-small" aria-label={`Move or rename ${s.title}`} onClick={() => onMove(s)}>
+                        Move
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

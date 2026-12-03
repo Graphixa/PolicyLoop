@@ -166,23 +166,51 @@ fn replace_theme(id:String,expected:[u8;32],yaml:String,state:tauri::State<'_,Se
 fn draft_preview(path:String,theme:String,state:tauri::State<'_,Session>)->Result<policyloop_core::render::Preview,String>{
  desktop::with_workspace(&state,|w|w.preview_document(Path::new(&path),&theme))
 }
+fn typst_settings_file(app:&tauri::AppHandle)->Result<std::path::PathBuf,String>{
+ let dir=app.path().app_config_dir().map_err(|e|e.to_string())?;
+ std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+ Ok(dir.join("typst-renderer.json"))
+}
+/// Search order: bundled resource, chosen location (app settings), POLICYLOOP_TYPST, Program Files.
+fn resolve_typst(app:&tauri::AppHandle,state:&Session)->Result<desktop::TypstStatus,String>{
+ let search=desktop::TypstSearch{
+  resource_dir:app.path().resource_dir().ok(),
+  configured:desktop::read_typst_setting(&FileRecentStorage::new(typst_settings_file(app)?)),
+  environment:std::env::var_os("POLICYLOOP_TYPST").filter(|v|!v.is_empty()).map(std::path::PathBuf::from),
+  program_files:cfg!(windows).then(||std::path::PathBuf::from(desktop::PROGRAM_FILES_TYPST)),
+  forbidden:desktop::workspace_roots(state)?,
+ };
+ Ok(desktop::resolve_typst(&desktop::SystemTypstProbe,&search))
+}
 #[tauri::command]
-fn bundled_typst(app:tauri::AppHandle)->Result<String,String>{
- let root=app.path().resource_dir().map_err(|e|e.to_string())?;
- let path=root.join("renderer").join(if cfg!(windows){"typst.exe"}else{"typst"});
- let meta=std::fs::symlink_metadata(&path).map_err(|_|"Bundled Typst is not installed".to_string())?;
- if !meta.is_file()||meta.file_type().is_symlink(){return Err("Invalid bundled renderer".into());}
- let canonical=std::fs::canonicalize(&path).map_err(|e|e.to_string())?;
- if !canonical.starts_with(std::fs::canonicalize(root).map_err(|e|e.to_string())?){return Err("Renderer escapes resource directory".into());}
- let output=std::process::Command::new(&canonical).arg("--version").output().map_err(|e|e.to_string())?;
- if !output.status.success(){return Err("Bundled Typst failed identity check".into());}
- let version=String::from_utf8_lossy(&output.stdout);
- if !version.contains("0.13.1"){return Err(format!("Unexpected bundled Typst version: {}",version.trim()));}
- canonical.into_os_string().into_string().map_err(|_|"Renderer path is not UTF-8".into())
+fn typst_status(app:tauri::AppHandle,state:tauri::State<'_,Session>)->Result<desktop::TypstStatus,String>{
+ resolve_typst(&app,&state)
+}
+/// Save a vetted Typst location in the app settings, or clear it with `null`.
+#[tauri::command]
+fn set_typst_path(path:Option<String>,app:tauri::AppHandle,state:tauri::State<'_,Session>)->Result<desktop::TypstStatus,String>{
+ desktop::write_typst_setting(&FileRecentStorage::new(typst_settings_file(&app)?),&desktop::SystemTypstProbe,path.as_deref(),&desktop::workspace_roots(&state)?)?;
+ resolve_typst(&app,&state)
+}
+/// Compatibility for recovery and legacy callers: the resolved Typst path from any source.
+#[tauri::command]
+fn bundled_typst(app:tauri::AppHandle,state:tauri::State<'_,Session>)->Result<String,String>{
+ let status=resolve_typst(&app,&state)?;
+ status.path.ok_or_else(||status.reason.unwrap_or_else(||"Typst was not found".into()))
+}
+#[tauri::command]
+fn pdf_publishing_status(state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PdfPublishingStatus,String>{
+ desktop::cmd_pdf_publishing_status(&state)
+}
+#[tauri::command]
+fn enable_pdf_publishing(app:tauri::AppHandle,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::EnablePdfResult,String>{
+ let status=resolve_typst(&app,&state)?;
+ desktop::cmd_enable_pdf_publishing(&state,&status)
 }
 #[tauri::command]
 fn draft_pdf(path:String,theme:String,executable:String,state:tauri::State<'_,Session>)->Result<Vec<u8>,String>{
- desktop::with_workspace(&state,|w|w.compile_draft_pdf(Path::new(&path),&theme,Path::new(&executable)))
+ let (executable,_)=desktop::check_typst(&desktop::SystemTypstProbe,Path::new(&executable),None,&desktop::workspace_roots(&state)?).map_err(|r|r.message)?;
+ desktop::with_workspace(&state,|w|w.compile_draft_pdf(Path::new(&path),&theme,&executable))
 }
 #[tauri::command]
 fn create_custom_template(id:String,template:policyloop_core::templates::CustomTemplate,state:tauri::State<'_,Session>)->Result<(),String>{
@@ -520,7 +548,8 @@ fn return_document_to_draft(path:String,expected:[u8;32],reason:String,state:tau
  desktop::cmd_return_document_to_draft(&state,&path,expected,&reason)
 }
 #[tauri::command]
-fn publish_document(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishResult,String>{
+fn publish_document(path:String,expected:[u8;32],mut options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishResult,String>{
+ desktop::vet_publish_renderer(&state,&mut options,&desktop::SystemTypstProbe)?;
  desktop::cmd_publish_document(&state,&path,expected,&options)
 }
 #[tauri::command]
@@ -528,7 +557,8 @@ fn create_policy(path:String,id:String,title:String,collection:String,fields:std
  desktop::cmd_create_policy(&state,&path,&id,&title,&collection,&fields)
 }
 #[tauri::command]
-fn publish_plan(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishPlan,String>{
+fn publish_plan(path:String,expected:[u8;32],mut options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishPlan,String>{
+ desktop::vet_publish_renderer(&state,&mut options,&desktop::SystemTypstProbe)?;
  desktop::cmd_publish_plan(&state,&path,expected,&options)
 }
 #[tauri::command]
@@ -560,7 +590,7 @@ fn forget_workspace(source:String,app:tauri::AppHandle)->Result<(),String>{
 }
 fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(Session::default())
-        .invoke_handler(tauri::generate_handler![workspace_status,interrupted_publications,document_summaries,send_for_approval,approve_document,return_document_to_draft,publish_document,publish_plan,create_policy,published_documents,open_in_shell,recent_workspaces,remember_workspace,forget_workspace,resume_backup_export,inspect_restore_target,prepare_profile_migration,list_profiles,fork_profile,inspect_builtin_attempts,backup_inspection,backup_reconcile,lifecycle_apply,lifecycle_reserve,lifecycle_inspect,lifecycle_cancel,publication_manifest_changes,publication_replacement_events, publication_replacement_restore,publication_replacement_rollback,bundled_typst,migration_progress, acknowledge_migration, linked_move_preview, list_linked_migrations, rollback_linked_move, resume_linked_move, reserve_linked_move, execute_linked_move, inspect_linked_move, linked_move_plan, move_preflight,list_component_paths, validate_component_reference, component_impact, open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, resume_rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, candidate_withdrawal, candidate_supersession, approved_snapshot, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default, custom_template_snapshot, replace_custom_template, list_move_records, retry_move])
+        .invoke_handler(tauri::generate_handler![workspace_status,interrupted_publications,document_summaries,send_for_approval,approve_document,return_document_to_draft,publish_document,publish_plan,create_policy,published_documents,open_in_shell,recent_workspaces,remember_workspace,forget_workspace,resume_backup_export,inspect_restore_target,prepare_profile_migration,list_profiles,fork_profile,inspect_builtin_attempts,backup_inspection,backup_reconcile,lifecycle_apply,lifecycle_reserve,lifecycle_inspect,lifecycle_cancel,publication_manifest_changes,publication_replacement_events, publication_replacement_restore,publication_replacement_rollback,bundled_typst,typst_status,set_typst_path,pdf_publishing_status,enable_pdf_publishing,migration_progress, acknowledge_migration, linked_move_preview, list_linked_migrations, rollback_linked_move, resume_linked_move, reserve_linked_move, execute_linked_move, inspect_linked_move, linked_move_plan, move_preflight,list_component_paths, validate_component_reference, component_impact, open_workspace, initialise_workspace, close_workspace, list_documents, read_document, save_document, create_document, list_collections, create_collection, inspect_recovery, checkpoint_document, list_revisions, restore_checkpoint, request_review, review_request, return_to_draft, returned, compare_revision, document_register, review_dashboard, restore_recovery, resume_rename_document, import_document_asset, metadata_diagnostics, published_reviews, published_reminders, current_impact, capture_candidate, candidate_digest, approve_candidate, withdraw_candidate, supersede_candidate, candidate_withdrawal, candidate_supersession, approved_snapshot, list_themes, create_theme, theme_digest, replace_theme, draft_preview, draft_pdf, create_custom_template, create_custom_draft, create_profile, read_profile, replace_profile, create_automation, automation_plan, automation_run, backup_workspace, verify_backup, restore_backup, publication_prepare, publication_plan, publication_stage_html, publication_stage_pdf, publication_seal, publication_archive, publication_ready, publication_commit, publication_resume, publication_abort, publication_stage_inspect, publication_staff_inspect, publication_rebuild, publication_replacement_check, publication_replacement_reserve, publication_replacement_execute, publication_replacement_inspect, publication_restore_missing, convert_docx_review, accept_docx_review, discard_docx_review, resolve_document_reference, move_unlinked_document, custom_default, set_custom_default, create_default_draft, inspect_move, list_custom_templates, clear_custom_default, custom_template_snapshot, replace_custom_template, list_move_records, retry_move])
         .run(tauri::generate_context!())
         .expect("PolicyLoop desktop startup failed");
 }

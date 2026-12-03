@@ -256,7 +256,7 @@ describe('autosave', () => {
     expect(host.querySelector('.tiptap')!.textContent).toContain('Everyone.');
     await click('Try again');
     expect((await api.readDocument('draft.md')).text).toContain('Everyone.');
-  });
+  }, 15000);
 
   it('never autosaves a document that is locked for approval', async () => {
     const api = library();

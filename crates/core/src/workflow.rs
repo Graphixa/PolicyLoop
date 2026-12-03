@@ -24,6 +24,9 @@ use std::{
 const MAX_REVISION_BYTES: u64 = 32 * 1024 * 1024;
 const DEFAULT_PROFILE: &str = "staff";
 const DEFAULT_THEME: &str = "default";
+const PDF_SUCCESSOR_SUFFIX: &str = "-pdf";
+/// Typst release PolicyLoop is tested and packaged with; other versions are rejected.
+pub const PINNED_TYPST_VERSION: &str = "0.13.1";
 
 fn other(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
@@ -334,13 +337,34 @@ impl WriterGuard {
         )
     }
 
-    fn ensure_default_profile(&self, name: &str, pdf: bool) -> io::Result<()> {
-        match self.output_profile(name) {
-            Ok(_) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                self.create_output_profile(&OutputProfile { schema_version: 1, name: name.into(), pdf, html: true })
+    /// Any prepared journal (committed, aborted or open) names this profile. Profiles with
+    /// history are immutable. An unreadable journal counts as history, which is the safe answer.
+    fn profile_has_history(&self, name: &str) -> io::Result<bool> {
+        let root = self.source.join("publications");
+        for (i, item) in fs::read_dir(&root)?.enumerate() {
+            if i >= 20000 {
+                return Err(other("Publication enumeration limit"));
             }
-            Err(e) => Err(e),
+            let item = item?;
+            if let Some(id) = item.file_name().to_str().and_then(|n| n.strip_suffix(".prepared.json")) {
+                match self.prepared_publication(id) {
+                    Ok(journal) if !journal.manifest.profile.eq_ignore_ascii_case(name) => {}
+                    _ => return Ok(true),
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Profile used when nothing is current yet: `staff`, or its HTML+PDF successor once
+    /// PDF publishing was enabled for a `staff` profile that can no longer change (ADR-017).
+    fn default_profile(&self) -> String {
+        let successor = format!("{DEFAULT_PROFILE}{PDF_SUCCESSOR_SUFFIX}");
+        let base_html_only = self.output_profile(DEFAULT_PROFILE).is_ok_and(|p| !p.pdf);
+        if base_html_only && self.output_profile(&successor).is_ok_and(|p| p.pdf && p.html) {
+            successor
+        } else {
+            DEFAULT_PROFILE.to_owned()
         }
     }
 
@@ -353,10 +377,140 @@ impl WriterGuard {
         }
         let profile = match &options.profile {
             Some(profile) => profile.clone(),
-            None => current.first().map_or_else(|| DEFAULT_PROFILE.to_owned(), |(_, m)| m.profile.clone()),
+            None => current.first().map_or_else(|| self.default_profile(), |(_, m)| m.profile.clone()),
         };
         let previous = current.into_iter().find(|(_, m)| m.profile.eq_ignore_ascii_case(&profile));
         Ok((profile, previous))
+    }
+
+    /// The profile the next publish uses. A missing default profile becomes HTML+PDF when a
+    /// renderer is supplied; an unused HTML-only default profile is upgraded the same way
+    /// (`true` in the result). Profiles with history are never changed here.
+    fn planned_profile(&self, name: &str, explicit: bool, renderer: bool) -> io::Result<(OutputProfile, bool)> {
+        let html_pdf = |pdf: bool| OutputProfile { schema_version: 1, name: name.into(), pdf, html: true };
+        match self.output_profile(name) {
+            Ok(p) if !p.pdf && p.html && renderer && !explicit && !self.profile_has_history(name)? => Ok((html_pdf(true), true)),
+            Ok(p) => Ok((p, false)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((html_pdf(renderer), false)),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn pdf_unavailable(profile: &OutputProfile, explicit: bool, renderer: bool) -> Option<PdfUnavailable> {
+        let (kind, message) = if profile.pdf {
+            if renderer {
+                return None;
+            }
+            (
+                PdfUnavailableKind::RendererMissing,
+                format!("This workspace publishes PDFs, but Typst {PINNED_TYPST_VERSION} was not found on this computer. Choose the Typst location in Settings > Publishing, then publish again."),
+            )
+        } else if !renderer {
+            (
+                PdfUnavailableKind::RendererMissing,
+                format!("PDF output needs Typst {PINNED_TYPST_VERSION}, which was not found on this computer, so only the web page will be published. Choose the Typst location in Settings > Publishing to add PDFs."),
+            )
+        } else if explicit {
+            (PdfUnavailableKind::Other, format!("The selected output profile \u{201c}{}\u{201d} publishes web pages only.", profile.name))
+        } else {
+            (
+                PdfUnavailableKind::WorkspaceHtmlOnly,
+                "This workspace was first published as web pages only, so PDFs are not created yet. Use Enable PDF publishing to add a PDF for every published document; the current web pages stay published.".to_owned(),
+            )
+        };
+        Some(PdfUnavailable { kind, message })
+    }
+
+    /// What `enable_pdf_publishing` would do now. Read-only.
+    pub fn pdf_publishing_status(&self) -> io::Result<PdfPublishingStatus> {
+        let (name, previous) = self.publication_target(&PublishOptions::default())?;
+        let profile = match self.output_profile(&name) {
+            Ok(p) => Some(p),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        let next_step = match &profile {
+            None => EnablePdfChange::Created,
+            Some(p) if p.pdf => EnablePdfChange::AlreadyEnabled,
+            Some(_) if previous.is_some() => EnablePdfChange::Migrated,
+            Some(_) if self.profile_has_history(&name)? => EnablePdfChange::Forked,
+            Some(_) => EnablePdfChange::Upgraded,
+        };
+        let formats = profile.as_ref().map_or_else(Vec::new, |p| {
+            [(p.html, "html"), (p.pdf, "pdf")].into_iter().filter(|(on, _)| *on).map(|(_, f)| f.to_owned()).collect()
+        });
+        let published_documents = previous
+            .as_ref()
+            .map_or(0, |(_, m)| m.entries.iter().map(|e| e.id.as_str()).collect::<BTreeSet<_>>().len() as u32);
+        Ok(PdfPublishingStatus { profile: name, formats, published_documents, next_step })
+    }
+
+    /// Make the workspace publish HTML and PDF from now on (ADR-017). Profiles stay immutable:
+    /// a missing or unused profile is created or replaced; a profile with history gets an
+    /// HTML+PDF successor, and documents already published are migrated to it through the
+    /// journalled changed-set lifecycle with their existing approved revisions. Staff output
+    /// changes only in the final lifecycle step; any earlier failure aborts and keeps it as it was.
+    pub fn enable_pdf_publishing(&self, renderer: &Path, theme: Option<&str>) -> io::Result<EnablePdfResult> {
+        let theme = theme.unwrap_or(DEFAULT_THEME);
+        let (name, previous) = self.publication_target(&PublishOptions::default())?;
+        let html_pdf = |name: &str| OutputProfile { schema_version: 1, name: name.into(), pdf: true, html: true };
+        let done = |profile: &str, change, transaction_id, files| EnablePdfResult { profile: profile.into(), change, transaction_id, files };
+        let existing = match self.output_profile(&name) {
+            Ok(p) => p,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.create_output_profile(&html_pdf(&name))?;
+                return Ok(done(&name, EnablePdfChange::Created, None, Vec::new()));
+            }
+            Err(e) => return Err(e),
+        };
+        if existing.pdf {
+            return Ok(done(&name, EnablePdfChange::AlreadyEnabled, None, Vec::new()));
+        }
+        if previous.is_none() && !self.profile_has_history(&name)? {
+            self.replace_unused_output_profile(&existing, &html_pdf(&name))?;
+            return Ok(done(&name, EnablePdfChange::Upgraded, None, Vec::new()));
+        }
+        let successor = format!("{name}{PDF_SUCCESSOR_SUFFIX}");
+        match self.output_profile(&successor) {
+            Ok(p) if p.pdf && p.html => {}
+            Ok(_) => {
+                return Err(other(format!(
+                    "A profile named \u{201c}{successor}\u{201d} already exists with different formats. Use the advanced output profile tools to migrate this workspace."
+                )))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => self.fork_output_profile(&existing, &html_pdf(&successor))?,
+            Err(e) => return Err(e),
+        }
+        let Some((previous, _)) = previous else {
+            return Ok(done(&successor, EnablePdfChange::Forked, None, Vec::new()));
+        };
+
+        let transaction = self.next_transaction_id()?;
+        let staged = (|| -> io::Result<Vec<String>> {
+            let journal = self.prepare_profile_migration(&previous, &transaction, &successor, theme, Some(renderer))?;
+            for entry in &journal.manifest.entries {
+                if entry.output_name.ends_with(".html") {
+                    self.stage_approved_html(&transaction, &entry.output_name, theme)?;
+                } else {
+                    self.stage_approved_pdf(&transaction, &entry.output_name, theme, renderer)?;
+                }
+            }
+            self.seal_publication_stage(&transaction)?;
+            self.archive_sealed_stage(&transaction)?;
+            self.mark_publication_ready_with_renderer(&transaction, Some(renderer))?;
+            self.reserve_lifecycle(&previous, &transaction, false, Some(renderer))?;
+            Ok(journal.manifest.entries.iter().map(|e| e.output_name.clone()).collect())
+        })();
+        let files = match staged {
+            Ok(files) => files,
+            Err(e) => {
+                let _ = self.abort_publication(&transaction);
+                return Err(e);
+            }
+        };
+        self.apply_lifecycle(&transaction, false, false, Some(renderer))
+            .map_err(|e| other(format!("{e} (publication {transaction} needs recovery if it was interrupted)")))?;
+        Ok(done(&successor, EnablePdfChange::Migrated, Some(transaction), files))
     }
 
     /// Read-only description of what publishing would do, including the rendered page.
@@ -370,13 +524,9 @@ impl WriterGuard {
         let theme = options.theme.as_deref().unwrap_or(DEFAULT_THEME);
         self.ensure_default_theme(theme, options.brand.as_deref())?;
         let (profile_name, previous) = self.publication_target(options)?;
-        let profile = match self.output_profile(&profile_name) {
-            Ok(profile) => profile,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                OutputProfile { schema_version: 1, name: profile_name.clone(), pdf: options.renderer.is_some(), html: true }
-            }
-            Err(e) => return Err(e),
-        };
+        let explicit = options.profile.is_some();
+        let renderer = options.renderer.is_some();
+        let (profile, _) = self.planned_profile(&profile_name, explicit, renderer)?;
         let mut formats = Vec::new();
         let mut files = Vec::new();
         for (enabled, extension) in [(profile.html, "html"), (profile.pdf, "pdf")] {
@@ -385,9 +535,7 @@ impl WriterGuard {
                 files.push(profile.filename(&id, extension)?);
             }
         }
-        if profile.pdf && options.renderer.is_none() {
-            return Err(other("PDF publishing needs the bundled renderer, which was not found"));
-        }
+        let pdf_unavailable_reason = Self::pdf_unavailable(&profile, explicit, renderer);
         let preview = self.preview_approved(&id, revision, theme)?;
         Ok(PublishPlan {
             id,
@@ -399,6 +547,8 @@ impl WriterGuard {
             files,
             output_folder: self.output.clone(),
             replaces_existing: previous.is_some() && summary.live_version.is_some(),
+            can_publish: renderer || !profile.pdf,
+            pdf_unavailable_reason,
             html: preview.html,
         })
     }
@@ -434,7 +584,18 @@ impl WriterGuard {
         self.ensure_default_theme(theme, options.brand.as_deref())?;
 
         let (profile, previous) = self.publication_target(options)?;
-        self.ensure_default_profile(&profile, renderer.is_some())?;
+        let (planned, upgrade) = self.planned_profile(&profile, options.profile.is_some(), renderer.is_some())?;
+        if planned.pdf && renderer.is_none() {
+            return Err(other(format!("PDF publishing needs Typst {PINNED_TYPST_VERSION}, which was not found. Choose the Typst location in Settings > Publishing.")));
+        }
+        if upgrade {
+            self.replace_unused_output_profile(&self.output_profile(&profile)?, &planned)?;
+        } else if let Err(e) = self.output_profile(&profile) {
+            if e.kind() != io::ErrorKind::NotFound {
+                return Err(e);
+            }
+            self.create_output_profile(&planned)?;
+        }
 
         let mut selected: BTreeMap<String, u64> = BTreeMap::new();
         if let Some((_, manifest)) = &previous {
@@ -568,8 +729,65 @@ pub struct PublishPlan {
     pub files: Vec<String>,
     pub output_folder: PathBuf,
     pub replaces_existing: bool,
+    /// False when the profile needs PDF but no renderer was supplied.
+    pub can_publish: bool,
+    /// Why PDF will not be produced (or blocks publishing), if it will not.
+    pub pdf_unavailable_reason: Option<PdfUnavailable>,
     /// Rendered approved page, for the preview step.
     pub html: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfUnavailableKind {
+    /// No trusted Typst renderer was supplied.
+    RendererMissing,
+    /// The workspace's default profile is HTML-only and has history; `enable_pdf_publishing` fixes it.
+    WorkspaceHtmlOnly,
+    /// An explicitly selected profile is HTML-only.
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PdfUnavailable {
+    pub kind: PdfUnavailableKind,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnablePdfChange {
+    /// The profile already produces PDF.
+    AlreadyEnabled,
+    /// No profile existed; an HTML+PDF profile was created.
+    Created,
+    /// An unused HTML-only profile was replaced with HTML+PDF.
+    Upgraded,
+    /// An HTML+PDF successor profile was created; nothing was current to migrate.
+    Forked,
+    /// Published documents were migrated to an HTML+PDF successor profile.
+    Migrated,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct EnablePdfResult {
+    /// Profile future publishes use.
+    pub profile: String,
+    pub change: EnablePdfChange,
+    pub transaction_id: Option<String>,
+    /// Staff files of the migrated publication.
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct PdfPublishingStatus {
+    /// Profile the next publish uses.
+    pub profile: String,
+    /// Formats that profile produces; empty when it does not exist yet.
+    pub formats: Vec<String>,
+    pub published_documents: u32,
+    /// What `enable_pdf_publishing` would do now.
+    pub next_step: EnablePdfChange,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -630,6 +848,181 @@ mod tests {
 
     fn summary(guard: &WriterGuard, id: &str) -> DocumentSummary {
         guard.document_summaries("2026-12-02").unwrap().into_iter().find(|s| s.id.as_deref() == Some(id)).unwrap()
+    }
+
+    /// Create or edit `name`, then send it for approval and approve it.
+    fn approved(guard: &WriterGuard, name: &str, id: &str, body: &str) -> (PathBuf, [u8; 32]) {
+        let path = PathBuf::from(name);
+        let saved = match guard.read_document(&path) {
+            Ok(current) => guard.replace_managed_document(&path, current.hash, &source(id, body)).unwrap(),
+            Err(_) => guard.create_managed_document(&path, &source(id, body)).unwrap(),
+        };
+        guard.send_for_approval(&path, saved.hash, "Admin").unwrap();
+        guard.approve_document(&path, saved.hash, "Admin").unwrap();
+        (path, saved.hash)
+    }
+
+    fn staff_files(temp: &tempfile::TempDir) -> BTreeMap<String, Vec<u8>> {
+        fs::read_dir(temp.path().join("staff"))
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (e.file_name().to_string_lossy().into_owned(), fs::read(e.path()).unwrap())
+            })
+            .collect()
+    }
+
+    fn html_only(name: &str) -> OutputProfile {
+        OutputProfile { schema_version: 1, name: name.into(), pdf: false, html: true }
+    }
+
+    #[test]
+    fn plan_reports_why_pdf_is_unavailable() {
+        let (temp, guard) = workspace();
+        // Planning and HTML-only publishing never run the renderer, so a placeholder path is enough.
+        let fake = temp.path().join("typst.exe");
+        let none = PublishOptions::default();
+        let with = PublishOptions { renderer: Some(fake.clone()), ..Default::default() };
+        let (a, a_hash) = approved(&guard, "a.md", "A", "Body A.");
+
+        let plan = guard.publish_plan(&a, a_hash, &none).unwrap();
+        assert_eq!((plan.formats.clone(), plan.can_publish), (vec!["html".to_owned()], true));
+        assert_eq!(plan.pdf_unavailable_reason.unwrap().kind, PdfUnavailableKind::RendererMissing);
+
+        let plan = guard.publish_plan(&a, a_hash, &with).unwrap();
+        assert_eq!(plan.formats, ["html", "pdf"], "a new workspace with Typst publishes HTML and PDF");
+        assert!(plan.pdf_unavailable_reason.is_none() && plan.can_publish);
+
+        // A first publish without Typst records an HTML-only profile, which is reported, not hidden.
+        guard.publish_document(&a, a_hash, &none).unwrap();
+        let (b, b_hash) = approved(&guard, "b.md", "B", "Body B.");
+        let plan = guard.publish_plan(&b, b_hash, &with).unwrap();
+        assert_eq!(plan.formats, ["html"]);
+        let reason = plan.pdf_unavailable_reason.unwrap();
+        assert_eq!(reason.kind, PdfUnavailableKind::WorkspaceHtmlOnly);
+        assert!(reason.message.contains("Enable PDF publishing"), "{}", reason.message);
+        let status = guard.pdf_publishing_status().unwrap();
+        assert_eq!((status.profile.as_str(), status.formats.clone(), status.published_documents), ("staff", vec!["html".to_owned()], 1));
+        assert_eq!(status.next_step, EnablePdfChange::Migrated);
+
+        guard.create_output_profile(&html_only("web")).unwrap();
+        let explicit = PublishOptions { renderer: Some(fake), profile: Some("web".into()), ..Default::default() };
+        assert_eq!(guard.publish_plan(&b, b_hash, &explicit).unwrap().pdf_unavailable_reason.unwrap().kind, PdfUnavailableKind::Other);
+
+        guard.create_output_profile(&OutputProfile { schema_version: 1, name: "print".into(), pdf: true, html: true }).unwrap();
+        let print = PublishOptions { profile: Some("print".into()), ..Default::default() };
+        let plan = guard.publish_plan(&b, b_hash, &print).unwrap();
+        assert_eq!((plan.formats.clone(), plan.can_publish), (vec!["html".to_owned(), "pdf".to_owned()], false));
+        assert_eq!(plan.pdf_unavailable_reason.unwrap().kind, PdfUnavailableKind::RendererMissing);
+        let before = staff_files(&temp);
+        assert!(guard.publish_document(&b, b_hash, &print).is_err());
+        assert_eq!(staff_files(&temp), before);
+    }
+
+    #[test]
+    fn enable_pdf_publishing_creates_upgrades_or_forks_profiles_without_staff_writes() {
+        let (temp, guard) = workspace();
+        let fake = temp.path().join("typst.exe");
+        assert_eq!(guard.pdf_publishing_status().unwrap().next_step, EnablePdfChange::Created);
+        let created = guard.enable_pdf_publishing(&fake, None).unwrap();
+        assert_eq!((created.profile.as_str(), created.change), ("staff", EnablePdfChange::Created));
+        assert!(guard.output_profile("staff").unwrap().pdf);
+        assert_eq!(guard.enable_pdf_publishing(&fake, None).unwrap().change, EnablePdfChange::AlreadyEnabled);
+
+        // An unused HTML-only default profile: publishing with Typst would upgrade it, and so does enabling.
+        let (temp, guard) = workspace();
+        let fake = temp.path().join("typst.exe");
+        guard.create_output_profile(&html_only("staff")).unwrap();
+        let (a, hash) = approved(&guard, "a.md", "A", "Body A.");
+        let with = PublishOptions { renderer: Some(fake.clone()), ..Default::default() };
+        assert_eq!(guard.publish_plan(&a, hash, &with).unwrap().formats, ["html", "pdf"]);
+        assert!(!guard.output_profile("staff").unwrap().pdf, "planning is read-only");
+        assert_eq!(guard.pdf_publishing_status().unwrap().next_step, EnablePdfChange::Upgraded);
+        assert_eq!(guard.enable_pdf_publishing(&fake, None).unwrap().change, EnablePdfChange::Upgraded);
+        assert!(guard.output_profile("staff").unwrap().pdf);
+
+        // An HTML-only profile whose only history is an abandoned attempt cannot change, so it gets a successor.
+        let (temp, guard) = workspace();
+        let fake = temp.path().join("typst.exe");
+        let (a, hash) = approved(&guard, "a.md", "A", "Body A.");
+        guard.publish_plan(&a, hash, &PublishOptions::default()).unwrap();
+        guard.create_output_profile(&html_only("staff")).unwrap();
+        let revision = summary(&guard, "A").checkpoint.unwrap();
+        guard
+            .prepare_selected_publication("abandoned", "staff", DEFAULT_THEME, &[PublicationSelection { id: "A".into(), revision }], None)
+            .unwrap();
+        guard.abort_publication("abandoned").unwrap();
+        assert_eq!(guard.pdf_publishing_status().unwrap().next_step, EnablePdfChange::Forked);
+        let forked = guard.enable_pdf_publishing(&fake, None).unwrap();
+        assert_eq!((forked.profile.as_str(), forked.change), ("staff-pdf", EnablePdfChange::Forked));
+        assert!(!guard.output_profile("staff").unwrap().pdf, "profiles with history are immutable");
+        let plan = guard.publish_plan(&a, hash, &PublishOptions { renderer: Some(fake), ..Default::default() }).unwrap();
+        assert_eq!((plan.profile.as_str(), plan.formats.clone()), ("staff-pdf", vec!["html".to_owned(), "pdf".to_owned()]));
+        assert_eq!(guard.pdf_publishing_status().unwrap().next_step, EnablePdfChange::AlreadyEnabled);
+        assert!(staff_files(&temp).is_empty());
+    }
+
+    #[test]
+    fn failed_pdf_migration_keeps_staff_output_and_can_be_retried() {
+        let (temp, guard) = workspace();
+        let (a, hash) = approved(&guard, "a.md", "A", "Body A.");
+        guard.publish_document(&a, hash, &PublishOptions::default()).unwrap();
+        let before = staff_files(&temp);
+        let missing = temp.path().join("missing").join("typst.exe");
+        assert!(guard.enable_pdf_publishing(&missing, None).is_err());
+        assert_eq!(staff_files(&temp), before, "a renderer failure must not touch staff output");
+        assert!(guard.interrupted_publications().unwrap().is_empty(), "failed migration is aborted cleanly");
+        assert_eq!(guard.pdf_publishing_status().unwrap().next_step, EnablePdfChange::Migrated);
+        assert_eq!(guard.published_documents("2026-12-03").unwrap()[0].files.len(), 1);
+    }
+
+    #[test]
+    fn html_only_workspace_enables_pdf_and_republishes_with_pdf_when_typst_available() {
+        let Some(typst) = crate::render::pinned_typst_executable() else {
+            eprintln!("skipping: pinned Typst 0.13.1 not available");
+            return;
+        };
+        let (temp, guard) = workspace();
+        let none = PublishOptions::default();
+        let (a, a_hash) = approved(&guard, "a.md", "A", "Body A.");
+        guard.publish_document(&a, a_hash, &none).unwrap();
+        let (b, b_hash) = approved(&guard, "b.md", "B", "Body B.");
+        guard.publish_document(&b, b_hash, &none).unwrap();
+        let before = staff_files(&temp);
+        assert_eq!(before.len(), 2);
+
+        let enabled = guard.enable_pdf_publishing(&typst, None).unwrap();
+        assert_eq!((enabled.profile.as_str(), enabled.change), ("staff-pdf", EnablePdfChange::Migrated));
+        assert_eq!(enabled.files.len(), 4);
+        let after = staff_files(&temp);
+        assert_eq!(after.len(), 4);
+        for (name, bytes) in &before {
+            assert_eq!(after.get(name), Some(bytes), "published web page {name} keeps its bytes");
+        }
+        let pdfs: Vec<_> = after.iter().filter(|(n, _)| n.ends_with(".pdf")).collect();
+        assert_eq!(pdfs.len(), 2);
+        assert!(pdfs.iter().all(|(_, b)| b.starts_with(b"%PDF-")));
+        let published = guard.published_documents("2026-12-03").unwrap();
+        assert!(published.iter().all(|d| d.version == 1 && d.files.len() == 2 && d.files.iter().all(|f| f.state == StaffArtifactState::Matching)));
+        assert!(guard.interrupted_publications().unwrap().is_empty());
+        assert_eq!(guard.enable_pdf_publishing(&typst, None).unwrap().change, EnablePdfChange::AlreadyEnabled);
+
+        let with = PublishOptions { renderer: Some(typst.clone()), ..Default::default() };
+        let (a, a2) = approved(&guard, "a.md", "A", "Body A, revised.");
+        let plan = guard.publish_plan(&a, a2, &with).unwrap();
+        assert_eq!((plan.profile.as_str(), plan.formats.clone()), ("staff-pdf", vec!["html".to_owned(), "pdf".to_owned()]));
+        assert!(plan.pdf_unavailable_reason.is_none());
+        let second = guard.publish_document(&a, a2, &with).unwrap();
+        assert_eq!((second.version, second.previous_version, second.files.len()), (2, Some(1), 2));
+        let last = staff_files(&temp);
+        let html = second.files.iter().find(|f| f.ends_with(".html")).unwrap();
+        let pdf = second.files.iter().find(|f| f.ends_with(".pdf")).unwrap();
+        assert!(String::from_utf8_lossy(&last[html]).contains("Body A, revised."));
+        assert!(last[pdf].starts_with(b"%PDF-") && last[pdf] != after[pdf]);
+        for (name, bytes) in after.iter().filter(|(n, _)| !second.files.contains(n)) {
+            assert_eq!(last.get(name), Some(bytes), "other document {name} is unchanged");
+        }
+        eprintln!("enable_pdf_publishing migrated {:?}; v2 files {:?}", enabled.files, second.files);
     }
 
     #[test]

@@ -10,7 +10,8 @@ export function OperationsPanel({open,disabled,run}:{open:boolean;disabled:boole
  const [destination,setDestination]=useState('');
  const [staff,setStaff]=useState('');
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
- return <details><summary>Local operations and backups</summary>
+ return <section className="panel-operations">
+ <h2>Backup and local operations</h2>
  {open&&<fieldset disabled={disabled}><legend>Automation</legend>
  <label>Automation YAML <textarea rows={7} value={yaml} onChange={e=>setYaml(e.target.value)}/></label>
  <button onClick={()=>void run(async()=>{await invoke('create_automation',{yaml});setResult('Automation created.');})}>Create automation</button>
@@ -33,5 +34,5 @@ export function OperationsPanel({open,disabled,run}:{open:boolean;disabled:boole
  {!open&&<><label>New private directory <input value={destination} onChange={e=>setDestination(e.target.value)}/></label><label>Separate staff directory <input value={staff} onChange={e=>setStaff(e.target.value)}/></label><button disabled={!backup||!destination||!staff} onClick={()=>void run(async()=>{if(!window.confirm('Restore into a new private directory? Staff output will not be restored.'))return;await invoke('restore_backup',{backup,destination,staff});setResult('Restored. Open the new workspace explicitly.');})}>Restore backup</button><button disabled={!backup||!destination} onClick={()=>void run(async()=>setResult(JSON.stringify(await invoke('inspect_restore_target',{backup,destination}),null,2)))}>Inspect interrupted restore</button></>}
  </fieldset>
  {result&&<pre role="status">{result}</pre>}
- </details>;
+ </section>;
 }

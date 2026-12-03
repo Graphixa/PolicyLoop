@@ -16,8 +16,17 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  const args={id,renderer:renderer.trim()||null};
  const action=(command:string,params:Record<string,unknown>,confirmation?:string)=>void run(async()=>{if(confirmation&&!window.confirm(confirmation))return;const response=await invoke(command,params);setResult(response==null?'Operation completed: '+command:JSON.stringify(response,null,2));});
  const loaded=plan?.transaction_id===id?plan:null;
- return <details><summary>Publication and recovery (experimental)</summary>
+ return <section className="panel-publication">
+ <h2>Publish approved revisions</h2>
  <p>Use approved revisions only. Preparation, staging and archiving are private. Staff writes require explicit confirmation and exclusive access to the output directory.</p>
+ <ol className="publish-stepper" aria-label="Publication steps">
+  <li>Select approved revisions</li>
+  <li>Prepare</li>
+  <li>Stage artefacts</li>
+  <li>Seal &amp; archive</li>
+  <li>Ready</li>
+  <li>Commit or resume</li>
+ </ol>
  <fieldset disabled={disabled}><legend>Prepare publication</legend>
  <label>Transaction ID <input value={id} onChange={e=>{setId(e.target.value);setPlan(null);setResult('');}}/></label>
  <label>Output profile <input value={profile} onChange={e=>setProfile(e.target.value)}/></label>
@@ -67,5 +76,5 @@ export function PublicationPanel({disabled,run}:{disabled:boolean;run:(action:()
  <button disabled={!id||!artifact.trim()} onClick={()=>action('publication_replacement_restore',{...args,name:artifact,previous:false},'Restore missing next-generation artefact from verified archive?')}>Restore missing next artefact</button>
  </fieldset>
  {result&&<pre role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</pre>}
- </details>;
+ </section>;
 }

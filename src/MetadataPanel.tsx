@@ -19,7 +19,9 @@ export function MetadataPanel({source,disabled,onChange}:{source:string;disabled
    onChange(next);setEditingSource(null);setValue('');setError('');
   }catch(e){setError(String(e));}
  }
- return <details><summary>Edit document metadata</summary>
+ return <section className="panel-metadata">
+ <h2>Document metadata</h2>
+ <p className="helper-text">Unknown fields are preserved. Apply updates the working editor only; save separately. YAML formatting may be normalised.</p>
  {!supported?<p>Structured editing is unavailable for this frontmatter. Use source mode to preserve unsupported YAML.</p>:<fieldset disabled={disabled}><legend>String metadata fields</legend>
  <table><thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead><tbody>{fields.map(([k,v])=><tr key={k}><td>{k}</td><td>{v} {!protectedKeys.has(k)&&<button aria-label={'Edit '+k} onClick={()=>{setField(k);setValue(v);setEditingSource(source);setError('');}}>Edit</button>}</td></tr>)}</tbody></table>
  <label>Field <input maxLength={80} value={field} onChange={e=>{setField(e.target.value);setValue('');setEditingSource(source);}}/></label>
@@ -28,5 +30,5 @@ export function MetadataPanel({source,disabled,onChange}:{source:string;disabled
  <button disabled={protectedKeys.has(field)||editingSource!==source} onClick={apply}>Apply to working editor</button>
  </fieldset>}
  {error&&<p role="alert">{error}</p>}
- </details>;
+ </section>;
 }

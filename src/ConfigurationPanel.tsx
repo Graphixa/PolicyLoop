@@ -30,7 +30,8 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  const [successor,setSuccessor]=useState('');
  const [message,setMessage]=useState('');
  useEffect(()=>{void invoke<string>('bundled_typst').then(path=>{setRenderer(path);setMessage('Using built-in Typst.');}).catch(()=>{});},[]);
- return <details><summary>Private configuration</summary>
+ return <section className="panel-configuration">
+ <h2>Brand &amp; templates</h2>
  <fieldset disabled={disabled}><legend>Themes and saved-draft previews</legend>
  <label>Theme ID <input value={theme} onChange={e=>{setTheme(e.target.value);setDigest(null);setPreview(null);}}/></label>
  <button onClick={()=>void run(async()=>setThemes(JSON.stringify(await invoke('list_themes'),null,2)))}>List themes</button>
@@ -87,5 +88,5 @@ export function ConfigurationPanel({active,disabled,dirty,run,refresh}:{active:{
  <button disabled={!expected||(!profile.pdf&&!profile.html)} onClick={()=>void run(async()=>{if(!expected||!window.confirm('Replace this unused profile?'))return;await invoke('replace_profile',{expected,next:profile});setExpected(null);setMessage('Profile replaced.');})}>Replace unused profile</button>
  </fieldset>
  {message&&<p role="status">{message}</p>}
- </details>;
+ </section>;
 }

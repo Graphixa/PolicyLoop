@@ -8,7 +8,8 @@ export function ImportPanel({disabled,dirty,run,refresh}:{disabled:boolean;dirty
  const [path,setPath]=useState('');
  const [metadata,setMetadata]=useState('{"id":"","title":"","collection":""}');
  const [message,setMessage]=useState('');
- return <details><summary>DOCX import (optional Pandoc)</summary>
+ return <section className="panel-import">
+ <h2>Import DOCX</h2>
  <p>Use a trusted local Pandoc executable. Conversion may lose formatting; inspect Markdown and media before creating a private draft.</p>
  <fieldset disabled={disabled}><legend>Convert and review</legend>
  <label>Absolute Pandoc executable path <input value={executable} onChange={e=>setExecutable(e.target.value)}/></label>
@@ -24,5 +25,5 @@ export function ImportPanel({disabled,dirty,run,refresh}:{disabled:boolean;dirty
  <button onClick={()=>void run(async()=>{await invoke('discard_docx_review');setReview(null);})}>Discard conversion</button>
  </>}
  </fieldset>{message&&<p role="status">{message}</p>}
- </details>;
+ </section>;
 }

@@ -1,41 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use policyloop_core::{workspace::Workspace, locking::WriterGuard, library::Entry};
-use std::{path::Path, sync::Mutex};
+mod desktop;
+use desktop::{
+    ExplorerShell, FileRecentStorage, RecentWorkspace, Session, Snapshot, WorkspaceStatus,
+};
+use policyloop_core::library::Entry;
+use std::path::Path;
 use tauri::Manager;
-#[derive(Default)]
-struct Session(Mutex<Option<ActiveWorkspace>>);
-struct ActiveWorkspace { guard: WriterGuard, cache: policyloop_core::index::LibraryCache, output:std::path::PathBuf, source:std::path::PathBuf, name:String, conversion:Option<policyloop_core::import::ConversionReview> }
-impl std::ops::Deref for ActiveWorkspace {
- type Target=WriterGuard;
- fn deref(&self)->&WriterGuard { &self.guard }
-}
-impl ActiveWorkspace {
- fn open(workspace:&Workspace)->Result<Self,String>{
-  let guard=WriterGuard::acquire(workspace).map_err(|e|e.to_string())?;
-  let cache=policyloop_core::index::LibraryCache::persistent(&workspace.roots.source).map_err(|e|e.to_string())?;
-  Ok(Self{guard,cache,output:workspace.roots.output.clone(),source:workspace.roots.source.clone(),name:workspace.manifest.name.clone(),conversion:None})
- }
-}
 #[tauri::command]
 fn open_workspace(source: String, output: String, state: tauri::State<'_, Session>) -> Result<String, String> {
-    let mut session = state.0.lock().map_err(|_| "Session unavailable".to_string())?;
-    if session.is_some() { return Err("Close the existing workspace first".into()); }
-    let workspace = Workspace::open(Path::new(&source), Path::new(&output)).map_err(|e| e.to_string())?;
-    *session = Some(ActiveWorkspace::open(&workspace)?);
-    Ok(workspace.manifest.name)
+    desktop::cmd_open_workspace(&state, &source, &output)
 }
 #[tauri::command]
 fn initialise_workspace(source: String, output: String, name: String, state: tauri::State<'_, Session>) -> Result<String, String> {
-    let mut session = state.0.lock().map_err(|_| "Session unavailable".to_string())?;
-    if session.is_some() { return Err("Close the existing workspace first".into()); }
-    let workspace = Workspace::initialise(Path::new(&source), Path::new(&output), &name).map_err(|e| e.to_string())?;
-    *session = Some(ActiveWorkspace::open(&workspace)?);
-    Ok(workspace.manifest.name)
+    desktop::cmd_initialise_workspace(&state, &source, &output, &name)
 }
 #[tauri::command]
 fn close_workspace(state: tauri::State<'_, Session>) -> Result<(), String> {
-    *state.0.lock().map_err(|_| "Session unavailable".to_string())? = None;
-    Ok(())
+    desktop::cmd_close_workspace(&state)
 }
 #[tauri::command]
 fn list_documents(force: Option<bool>, state: tauri::State<'_, Session>) -> Result<Vec<Entry>, String> {
@@ -45,16 +26,11 @@ fn list_documents(force: Option<bool>, state: tauri::State<'_, Session>) -> Resu
 }
 #[tauri::command]
 fn read_document(path: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
-    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.read_document(Path::new(&path)).map(Snapshot::from).map_err(|e| e.to_string())
-}
-#[derive(serde::Serialize)]
-struct Snapshot { text: String, hash: [u8; 32] }
-impl From<policyloop_core::documents::DocumentSnapshot> for Snapshot {
-    fn from(value: policyloop_core::documents::DocumentSnapshot) -> Self { Self { text: value.text, hash: value.hash } }
+    desktop::cmd_read_document(&state, &path)
 }
 #[tauri::command]
 fn save_document(path: String, expected: [u8; 32], text: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
-    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.replace_managed_document(Path::new(&path), expected, &text).map(Snapshot::from).map_err(|e| e.to_string())
+    desktop::cmd_save_document(&state, &path, expected, &text)
 }
 #[tauri::command]
 fn create_document(path: String, text: String, state: tauri::State<'_, Session>) -> Result<Snapshot, String> {
@@ -66,7 +42,7 @@ fn list_collections(state: tauri::State<'_, Session>) -> Result<Vec<policyloop_c
 }
 #[tauri::command]
 fn create_collection(id: String, schema: policyloop_core::collections::Collection, state: tauri::State<'_, Session>) -> Result<(), String> {
-    state.0.lock().map_err(|_| "Session unavailable".to_string())?.as_ref().ok_or("No open workspace".to_string())?.create_collection(&id,schema).map_err(|e|e.to_string())
+    desktop::cmd_create_collection(&state, &id, schema)
 }
 #[tauri::command]
 fn inspect_recovery(state: tauri::State<'_, Session>) -> Result<Vec<policyloop_core::recovery::RecoveryReport>, String> {
@@ -198,8 +174,7 @@ fn list_themes(state:tauri::State<'_,Session>)->Result<std::collections::BTreeMa
 }
 #[tauri::command]
 fn create_theme(id:String,yaml:String,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- policyloop_core::theme::Theme::parse(&yaml).and_then(|t|g.create_theme(&id,t)).map_err(|e|e.to_string())
+ desktop::cmd_create_theme(&state,&id,&yaml)
 }
 #[tauri::command]
 fn theme_digest(id:String,state:tauri::State<'_,Session>)->Result<[u8;32],String>{
@@ -296,8 +271,7 @@ fn restore_backup(backup:String,destination:String,staff:String,state:tauri::Sta
 }
 #[tauri::command]
 fn publication_prepare(id:String,profile:String,theme:String,selection:Vec<policyloop_core::publication::PublicationSelection>,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<policyloop_core::publication::PublicationJournal,String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.prepare_selected_publication(&id,&profile,&theme,&selection,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_prepare(&state,&id,&profile,&theme,&selection,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_plan(id:String,state:tauri::State<'_,Session>)->Result<policyloop_core::publication::PublicationJournal,String>{
@@ -306,8 +280,7 @@ fn publication_plan(id:String,state:tauri::State<'_,Session>)->Result<policyloop
 }
 #[tauri::command]
 fn publication_stage_html(id:String,name:String,theme:String,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.stage_approved_html(&id,&name,&theme).map_err(|e|e.to_string())
+ desktop::cmd_publication_stage_html(&state,&id,&name,&theme)
 }
 #[tauri::command]
 fn publication_stage_pdf(id:String,name:String,theme:String,renderer:String,state:tauri::State<'_,Session>)->Result<(),String>{
@@ -316,39 +289,32 @@ fn publication_stage_pdf(id:String,name:String,theme:String,renderer:String,stat
 }
 #[tauri::command]
 fn publication_seal(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.seal_publication_stage(&id).map_err(|e|e.to_string())
+ desktop::cmd_publication_seal(&state,&id)
 }
 #[tauri::command]
 fn publication_archive(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.archive_sealed_stage(&id).map_err(|e|e.to_string())
+ desktop::cmd_publication_archive(&state,&id)
 }
 #[tauri::command]
 fn publication_ready(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.mark_publication_ready_with_renderer(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_ready(&state,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_commit(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.commit_new_publication(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_commit(&state,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_resume(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.resume_new_publication(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_resume(&state,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_abort(id:String,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.abort_publication(&id).map_err(|e|e.to_string())
+ desktop::cmd_publication_abort(&state,&id)
 }
 /// Read-only list of unfinished publication transactions. Recovery uses the existing resume and abort commands.
 #[tauri::command]
 fn interrupted_publications(state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::InterruptedPublication>,String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.interrupted_publications().map_err(|e|e.to_string())
+ desktop::cmd_interrupted_publications(&state)
 }
 #[tauri::command]
 fn publication_stage_inspect(id:String,state:tauri::State<'_,Session>)->Result<String,String>{
@@ -372,8 +338,7 @@ fn publication_replacement_check(previous:String,id:String,renderer:Option<Strin
 }
 #[tauri::command]
 fn publication_replacement_reserve(previous:String,id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.reserve_publication_replacement(&previous,&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_replacement_reserve(&state,&previous,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_manifest_changes(previous:String,id:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::ManifestChange>,String>{
@@ -392,13 +357,11 @@ fn publication_replacement_restore(id:String,name:String,previous:bool,renderer:
 }
 #[tauri::command]
 fn publication_replacement_rollback(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.rollback_publication_replacement(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_replacement_rollback(&state,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_replacement_execute(id:String,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;let g=&session.as_ref().ok_or("No open workspace".to_string())?.guard;
- g.execute_publication_replacement(&id,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_publication_replacement_execute(&state,&id,renderer.as_deref())
 }
 #[tauri::command]
 fn publication_replacement_inspect(id:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::ReplacementInspection>,String>{
@@ -573,8 +536,7 @@ fn retry_move(id:String,state:tauri::State<'_,Session>)->Result<Snapshot,String>
 }
 #[tauri::command]
 fn lifecycle_reserve(previous:String,id:String,allow_removal:bool,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
- s.as_ref().ok_or("No open workspace".to_string())?.guard.reserve_lifecycle(&previous,&id,allow_removal,renderer.as_deref().map(Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_lifecycle_reserve(&state,&previous,&id,allow_removal,renderer.as_deref())
 }
 #[tauri::command]
 fn lifecycle_inspect(id:String,state:tauri::State<'_,Session>)->Result<Vec<(policyloop_core::publication::ManifestChange,String)>,String>{
@@ -588,8 +550,7 @@ fn lifecycle_cancel(id:String,state:tauri::State<'_,Session>)->Result<(),String>
 }
 #[tauri::command]
 fn lifecycle_apply(id:String,rollback:bool,allow_removal:bool,renderer:Option<String>,state:tauri::State<'_,Session>)->Result<(),String>{
- let s=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
- s.as_ref().ok_or("No open workspace".to_string())?.guard.apply_lifecycle(&id,rollback,allow_removal,renderer.as_deref().map(std::path::Path::new)).map_err(|e|e.to_string())
+ desktop::cmd_lifecycle_apply(&state,&id,rollback,allow_removal,renderer.as_deref())
 }
 #[tauri::command]
 fn list_profiles(state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::publication::OutputProfile>,String>{
@@ -626,111 +587,64 @@ fn inspect_restore_target(backup:String,destination:String)->Result<Vec<(String,
  policyloop_core::backup::inspect_restore(std::path::Path::new(&backup),std::path::Path::new(&destination)).map_err(|e|e.to_string())
 }
 // ---- Desktop workflow (ADR-015) -------------------------------------------------
-fn with_workspace<T>(state:&tauri::State<'_,Session>,action:impl FnOnce(&ActiveWorkspace)->std::io::Result<T>)->Result<T,String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
- let workspace=session.as_ref().ok_or("No open workspace".to_string())?;
- action(workspace).map_err(|e|e.to_string())
-}
-#[derive(serde::Serialize)]
-struct WorkspaceStatus{name:String,source:String,output:String}
-fn display_path(path:&Path)->String{
- let text=path.to_string_lossy().into_owned();
- text.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(text)
-}
 #[tauri::command]
 fn workspace_status(state:tauri::State<'_,Session>)->Result<Option<WorkspaceStatus>,String>{
- let session=state.0.lock().map_err(|_|"Session unavailable".to_string())?;
- Ok(session.as_ref().map(|w|WorkspaceStatus{name:w.name.clone(),source:display_path(&w.source),output:display_path(&w.output)}))
+ desktop::cmd_workspace_status(&state)
 }
 #[tauri::command]
 fn document_summaries(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::workflow::DocumentSummary>,String>{
- with_workspace(&state,|w|w.guard.document_summaries(&today))
+ desktop::cmd_document_summaries(&state,&today)
 }
 #[tauri::command]
 fn send_for_approval(path:String,expected:[u8;32],reviewer:String,state:tauri::State<'_,Session>)->Result<u64,String>{
- with_workspace(&state,|w|w.guard.send_for_approval(Path::new(&path),expected,&reviewer))
+ desktop::cmd_send_for_approval(&state,&path,expected,&reviewer)
 }
 #[tauri::command]
 fn approve_document(path:String,expected:[u8;32],actor:String,state:tauri::State<'_,Session>)->Result<u64,String>{
- with_workspace(&state,|w|w.guard.approve_document(Path::new(&path),expected,&actor))
+ desktop::cmd_approve_document(&state,&path,expected,&actor)
 }
 #[tauri::command]
 fn return_document_to_draft(path:String,expected:[u8;32],reason:String,state:tauri::State<'_,Session>)->Result<(),String>{
- with_workspace(&state,|w|w.guard.return_document_to_draft(Path::new(&path),expected,&reason))
+ desktop::cmd_return_document_to_draft(&state,&path,expected,&reason)
 }
 #[tauri::command]
 fn publish_document(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishResult,String>{
- with_workspace(&state,|w|w.guard.publish_document(Path::new(&path),expected,&options))
+ desktop::cmd_publish_document(&state,&path,expected,&options)
 }
 #[tauri::command]
 fn create_policy(path:String,id:String,title:String,collection:String,fields:std::collections::BTreeMap<String,String>,state:tauri::State<'_,Session>)->Result<Snapshot,String>{
- with_workspace(&state,|w|w.guard.create_policy(Path::new(&path),&id,&title,&collection,&fields).map(Snapshot::from))
+ desktop::cmd_create_policy(&state,&path,&id,&title,&collection,&fields)
 }
 #[tauri::command]
 fn publish_plan(path:String,expected:[u8;32],options:policyloop_core::workflow::PublishOptions,state:tauri::State<'_,Session>)->Result<policyloop_core::workflow::PublishPlan,String>{
- with_workspace(&state,|w|w.guard.publish_plan(Path::new(&path),expected,&options))
+ desktop::cmd_publish_plan(&state,&path,expected,&options)
 }
 #[tauri::command]
 fn published_documents(today:String,state:tauri::State<'_,Session>)->Result<Vec<policyloop_core::workflow::PublishedDocument>,String>{
- with_workspace(&state,|w|w.guard.published_documents(&today))
+ desktop::cmd_published_documents(&state,&today)
 }
 /// Show a file or folder inside the private or staff root in Windows Explorer, or open a staff file.
 #[tauri::command]
 fn open_in_shell(path:String,reveal:bool,state:tauri::State<'_,Session>)->Result<(),String>{
- with_workspace(&state,|w|{
-  let target=std::fs::canonicalize(&path)?;
-  let inside_staff=target.starts_with(&w.output);
-  if !inside_staff&&!target.starts_with(&w.source){return Err(std::io::Error::other("Path is outside the workspace folders"));}
-  if !reveal&&(!inside_staff||!target.is_file()){return Err(std::io::Error::other("Only published files can be opened"));}
-  open_with_shell(&target,reveal)
- })
+ desktop::cmd_open_in_shell(&state,&path,reveal,&ExplorerShell)
 }
-#[cfg(windows)]
-fn open_with_shell(target:&Path,reveal:bool)->std::io::Result<()>{
- let shown=display_path(target);
- let mut command=std::process::Command::new("explorer.exe");
- if reveal&&target.is_file(){command.arg(format!("/select,{shown}"));}else{command.arg(&shown);}
- // Explorer reports success with a non-zero exit code, so only spawn failures are errors.
- command.spawn().map(|_|())
-}
-#[cfg(not(windows))]
-fn open_with_shell(_target:&Path,_reveal:bool)->std::io::Result<()>{Err(std::io::Error::other("Opening files is supported on Windows only"))}
 
-#[derive(serde::Serialize,serde::Deserialize,Clone)]
-struct RecentWorkspace{name:String,source:String,output:String}
 fn recent_file(app:&tauri::AppHandle)->Result<std::path::PathBuf,String>{
  let dir=app.path().app_config_dir().map_err(|e|e.to_string())?;
  std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
  Ok(dir.join("recent-workspaces.json"))
 }
-fn read_recent(path:&Path)->Vec<RecentWorkspace>{
- use std::io::Read;
- let mut bytes=Vec::new();
- if std::fs::File::open(path).and_then(|f|f.take(65537).read_to_end(&mut bytes)).is_err()||bytes.len()>65536{return Vec::new();}
- serde_json::from_slice(&bytes).unwrap_or_default()
-}
-fn valid_recent(text:&str)->bool{!text.trim().is_empty()&&text.len()<=1024&&!text.chars().any(char::is_control)}
 #[tauri::command]
-fn recent_workspaces(app:tauri::AppHandle)->Result<Vec<RecentWorkspace>,String>{Ok(read_recent(&recent_file(&app)?))}
+fn recent_workspaces(app:tauri::AppHandle)->Result<Vec<RecentWorkspace>,String>{
+ Ok(desktop::read_recent_from(&FileRecentStorage::new(recent_file(&app)?)))
+}
 #[tauri::command]
 fn remember_workspace(name:String,source:String,output:String,app:tauri::AppHandle)->Result<(),String>{
- if !valid_recent(&name)||!valid_recent(&source)||!valid_recent(&output){return Err("Invalid workspace record".into());}
- let file=recent_file(&app)?;
- let mut list=read_recent(&file);
- list.retain(|r|!r.source.eq_ignore_ascii_case(&source));
- list.insert(0,RecentWorkspace{name,source,output});list.truncate(8);
- let temp=file.with_extension("json.tmp");
- std::fs::write(&temp,serde_json::to_vec(&list).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
- std::fs::rename(&temp,&file).map_err(|e|e.to_string())
+ desktop::remember_workspace_in(&FileRecentStorage::new(recent_file(&app)?),name,source,output)
 }
 #[tauri::command]
 fn forget_workspace(source:String,app:tauri::AppHandle)->Result<(),String>{
- let file=recent_file(&app)?;
- let mut list=read_recent(&file);
- list.retain(|r|!r.source.eq_ignore_ascii_case(&source));
- let temp=file.with_extension("json.tmp");
- std::fs::write(&temp,serde_json::to_vec(&list).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
- std::fs::rename(&temp,&file).map_err(|e|e.to_string())
+ desktop::forget_workspace_in(&FileRecentStorage::new(recent_file(&app)?),&source)
 }
 fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init()).manage(Session::default())

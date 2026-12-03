@@ -107,17 +107,39 @@ fn valid_pdf_envelope(bytes:&[u8])->bool{
 }
 
 #[cfg(test)]
+pub(crate) fn pinned_typst_executable()->Option<std::path::PathBuf>{
+ const PINNED_VERSION:&str="0.13.1";
+ let mut candidates:Vec<(std::path::PathBuf,bool)>=Vec::new();
+ if let Ok(path)=std::env::var("POLICYLOOP_TYPST"){
+  if !path.trim().is_empty(){candidates.push((std::path::PathBuf::from(path),false));}
+ }
+ candidates.push((std::path::PathBuf::from(r"C:\Program Files\PolicyLoop\renderer\typst.exe"),false));
+ if let Some(paths)=std::env::var_os("PATH"){
+  let exe_name=if cfg!(windows){"typst.exe"}else{"typst"};
+  for dir in std::env::split_paths(&paths){candidates.push((dir.join(exe_name),true));}
+ }
+ for (candidate,allow_symlink_wrapper) in candidates{
+  let Ok(meta)=std::fs::symlink_metadata(&candidate) else{continue;};
+  if !allow_symlink_wrapper&&(!meta.is_file()||meta.file_type().is_symlink()){continue;}
+  let Ok(canonical)=std::fs::canonicalize(&candidate) else{continue;};
+  let Ok(canon_meta)=std::fs::symlink_metadata(&canonical) else{continue;};
+  if !canon_meta.is_file()||canon_meta.file_type().is_symlink(){continue;}
+  let Ok(output)=std::process::Command::new(&canonical).arg("--version").output() else{continue;};
+  if !output.status.success(){continue;}
+  let version=String::from_utf8_lossy(&output.stdout);
+  if version.split_whitespace().any(|token|token==PINNED_VERSION){return Some(canonical);}
+  eprintln!("skipping Typst candidate {} ({}): expected pinned version {PINNED_VERSION}",canonical.display(),version.trim());
+ }
+ None
+}
+
+#[cfg(test)]
 mod draft_pdf_runtime_tests {
  use super::*;
- use std::path::{Path,PathBuf};
- fn typst_executable()->Option<PathBuf>{
-  if let Ok(path)=std::env::var("POLICYLOOP_TYPST"){let p=PathBuf::from(path);if p.is_file(){return Some(p);}}
-  let installed=PathBuf::from(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
-  if installed.is_file(){Some(installed)}else{None}
- }
+ use std::path::Path;
  #[test]
  fn compiles_happy_path_draft_pdf_when_typst_available(){
-  let Some(executable)=typst_executable() else {eprintln!("skipping: Typst not available");return;};
+  let Some(executable)=pinned_typst_executable() else {eprintln!("skipping: pinned Typst 0.13.1 not available");return;};
   let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
   std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
   let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
@@ -133,7 +155,7 @@ mod draft_pdf_runtime_tests {
  }
  #[test]
  fn approved_pdf_is_deterministic_across_seconds(){
-  let Some(executable)=typst_executable() else {eprintln!("skipping: Typst not available");return;};
+  let Some(executable)=pinned_typst_executable() else {eprintln!("skipping: pinned Typst 0.13.1 not available");return;};
   let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
   std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
   let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();

@@ -13,6 +13,7 @@ import type { Change, DocumentSummary, PublishResult, Revision, Snapshot } from 
 
 type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 type InspectorTab = 'properties' | 'outline' | 'history' | 'approval';
+const inspectorOrder: InspectorTab[] = ['properties', 'outline', 'history', 'approval'];
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 /**
@@ -37,8 +38,17 @@ const safeFields = (source: string): Record<string, string> => {
   }
 };
 
+type CompareState = {
+  title: string;
+  beforeLabel: string;
+  afterLabel: string;
+  changes: Change[];
+};
+
 export type DocumentTabProps = {
   path: string;
+  tabId?: string;
+  panelId?: string;
   summary: DocumentSummary | undefined;
   visible: boolean;
   today: string;
@@ -51,7 +61,7 @@ export type DocumentTabProps = {
   onPublished: (result: PublishResult, title: string) => void;
 };
 
-export function DocumentTab({ path, summary, visible, today, actor, collectionName, autosaveMs = 1200, pollMs = 4000, ...parent }: DocumentTabProps) {
+export function DocumentTab({ path, tabId, panelId, summary, visible, today, actor, collectionName, autosaveMs = 1200, pollMs = 4000, ...parent }: DocumentTabProps) {
   const api = useApi();
   // Callbacks from the parent change identity on every render; keep them out of effect dependencies.
   const callbacks = useRef(parent);
@@ -72,7 +82,7 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
   const [modeNotice, setModeNotice] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [conflict, setConflict] = useState<Snapshot | null>(null);
-  const [comparison, setComparison] = useState<Change[] | null>(null);
+  const [comparison, setComparison] = useState<CompareState | null>(null);
   const [adopted, setAdopted] = useState('');
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
@@ -208,7 +218,7 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
     return () => window.clearTimeout(timer);
   }, [loaded, readOnly, conflict, visualError, saveStatus, source, save, autosaveMs]);
 
-  // Notice edits made by another program, on focus and every few seconds while this tab is showing.
+  // Notice edits made by another program (or recovery), immediately on becoming visible, on focus and periodically.
   useEffect(() => {
     if (!loaded || !visible) return;
     let running = false;
@@ -229,6 +239,7 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
         running = false;
       }
     };
+    void check();
     const id = window.setInterval(() => void check(), pollMs);
     window.addEventListener('focus', check);
     return () => {
@@ -310,6 +321,20 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
     }
   };
 
+  const moveInspector = (e: KeyboardEvent, current: InspectorTab) => {
+    const i = inspectorOrder.indexOf(current);
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (i + 1) % inspectorOrder.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + inspectorOrder.length) % inspectorOrder.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = inspectorOrder.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const target = inspectorOrder[next];
+    setInspector(target);
+    requestAnimationFrame(() => document.getElementById(`tab-${target}-${path}`)?.focus());
+  };
+
   const outline = useMemo(
     () =>
       body
@@ -321,13 +346,17 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
   );
   const words = body.trim() ? body.trim().split(/\s+/).length : 0;
 
+  const panelAttrs = panelId
+    ? { id: panelId, role: 'tabpanel' as const, 'aria-labelledby': tabId }
+    : {};
+
   if (loadError)
     return (
-      <div className="pl-doc" hidden={!visible}>
+      <div className="pl-doc" hidden={!visible} {...panelAttrs}>
         <Banner tone="danger">This document could not be opened. {loadError}</Banner>
       </div>
     );
-  if (!loaded) return <div className="pl-doc" hidden={!visible} aria-busy="true" />;
+  if (!loaded) return <div className="pl-doc" hidden={!visible} aria-busy="true" {...panelAttrs} />;
 
   const lockText: Record<string, string> = {
     awaiting_approval: 'Awaiting approval. Editing is locked so that what you approve is exactly what gets published.',
@@ -336,7 +365,7 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
   };
 
   return (
-    <div className="pl-doc" hidden={!visible} ref={root} onKeyDown={keyHandler}>
+    <div className="pl-doc" hidden={!visible} ref={root} onKeyDown={keyHandler} {...panelAttrs}>
       <header className="pl-doc-head">
         <div className="pl-doc-title">
           <input
@@ -392,14 +421,27 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
               >
                 Keep my changes
               </button>
-              <button type="button" className="pl-btn pl-btn-small" onClick={() => {
+              <button
+                type="button"
+                className="pl-btn pl-btn-small"
+                onClick={() => {
                   if (source !== savedRef.current && !window.confirm('Discard your unsaved changes and use the version on disk?')) return;
                   adopt(conflict);
                   onChanged();
-                }}>
+                }}
+              >
                 Use the version on disk
               </button>
-              <button type="button" className="pl-btn pl-btn-small" onClick={() => void api.compare(conflict.text, sourceRef.current).then(setComparison, (e) => setActionError(message(e)))}>
+              <button
+                type="button"
+                className="pl-btn pl-btn-small"
+                onClick={() =>
+                  void api.compare(conflict.text, sourceRef.current).then(
+                    (changes) => setComparison({ title: 'Compare versions', beforeLabel: 'On disk', afterLabel: 'Yours', changes }),
+                    (e) => setActionError(message(e)),
+                  )
+                }
+              >
                 Compare
               </button>
             </>
@@ -468,8 +510,18 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
 
         <aside className="pl-inspector" aria-label="Document details">
           <div className="pl-inspector-tabs" role="tablist" aria-label="Details">
-            {(['properties', 'outline', 'history', 'approval'] as InspectorTab[]).map((t) => (
-              <button key={t} type="button" role="tab" id={`tab-${t}-${path}`} aria-selected={inspector === t} aria-controls={`panel-${path}`} onClick={() => setInspector(t)}>
+            {inspectorOrder.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`tab-${t}-${path}`}
+                aria-selected={inspector === t}
+                aria-controls={`panel-${path}`}
+                tabIndex={inspector === t ? 0 : -1}
+                onClick={() => setInspector(t)}
+                onKeyDown={(e) => moveInspector(e, t)}
+              >
                 {t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
@@ -538,7 +590,13 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
                   type="button"
                   className="pl-btn pl-btn-small"
                   disabled={!!busy || readOnly}
-                  onClick={() => void run('restore-point', (h) => api.checkpoint(path, h, 'Restore point saved by administrator'))}
+                  onClick={() =>
+                    void run('restore-point', async (h) => {
+                      const created = await api.checkpoint(path, h, 'Restore point saved by administrator');
+                      if (summary?.id) setRevisions(await api.revisions(summary.id));
+                      else setRevisions((prev) => [...prev, created]);
+                    })
+                  }
                 >
                   Save restore point
                 </button>
@@ -552,17 +610,38 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
                           <strong>Restore point {r.number}</strong>
                           <span>{r.summary}</span>
                         </div>
-                        <button
-                          type="button"
-                          className="pl-btn pl-btn-small"
-                          disabled={readOnly || !!busy}
-                          onClick={() => {
-                            if (!window.confirm(`Replace the current text with restore point ${r.number}? Your current text is kept in your recovery files.`)) return;
-                            void run('restore', async (h) => adopt(await api.restoreCheckpoint(path, h, r.number)));
-                          }}
-                        >
-                          Restore
-                        </button>
+                        <div className="pl-history-actions">
+                          <button
+                            type="button"
+                            className="pl-btn pl-btn-small"
+                            disabled={!!busy}
+                            onClick={() =>
+                              void api.compare(r.source, sourceRef.current).then(
+                                (changes) =>
+                                  setComparison({
+                                    title: `Compare with restore point ${r.number}`,
+                                    beforeLabel: `Restore point ${r.number}`,
+                                    afterLabel: 'Current text',
+                                    changes,
+                                  }),
+                                (e) => setActionError(message(e)),
+                              )
+                            }
+                          >
+                            Compare
+                          </button>
+                          <button
+                            type="button"
+                            className="pl-btn pl-btn-small"
+                            disabled={readOnly || !!busy}
+                            onClick={() => {
+                              if (!window.confirm(`Replace the current text with restore point ${r.number}? Your current text is kept in your recovery files.`)) return;
+                              void run('restore', async (h) => adopt(await api.restoreCheckpoint(path, h, r.number)));
+                            }}
+                          >
+                            Restore
+                          </button>
+                        </div>
                       </li>
                     ))}
                   </ol>
@@ -583,8 +662,8 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
         </aside>
       </div>
 
-      <footer className="pl-statusbar" role="status">
-        <span>
+      <footer className="pl-statusbar">
+        <span role="status" aria-live="polite" aria-atomic="true">
           {saveStatus === 'saved' && 'Saved'}
           {saveStatus === 'saving' && 'Saving…'}
           {saveStatus === 'unsaved' && (readOnly ? 'Unsaved changes' : 'Unsaved changes — saving shortly')}
@@ -623,28 +702,30 @@ export function DocumentTab({ path, summary, visible, today, actor, collectionNa
         />
       )}
       {comparison && (
-        <Dialog title="Compare versions" wide onClose={() => setComparison(null)} footer={<button type="button" className="pl-btn" onClick={() => setComparison(null)}>Close</button>}>
-          {comparison.length === 0 ? (
+        <Dialog title={comparison.title} wide onClose={() => setComparison(null)} footer={<button type="button" className="pl-btn" onClick={() => setComparison(null)}>Close</button>}>
+          {comparison.changes.length === 0 ? (
             <p>The two versions are identical.</p>
           ) : (
-            <table className="pl-table">
-              <thead>
-                <tr>
-                  <th scope="col">Line</th>
-                  <th scope="col">On disk</th>
-                  <th scope="col">Yours</th>
-                </tr>
-              </thead>
-              <tbody>
-                {comparison.map((c) => (
-                  <tr key={c.line}>
-                    <td>{c.line}</td>
-                    <td className="pl-diff-before">{c.before ?? '—'}</td>
-                    <td className="pl-diff-after">{c.after ?? '—'}</td>
+            <div className="pl-table-wrap">
+              <table className="pl-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Line</th>
+                    <th scope="col">{comparison.beforeLabel}</th>
+                    <th scope="col">{comparison.afterLabel}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {comparison.changes.map((c) => (
+                    <tr key={c.line}>
+                      <td>{c.line}</td>
+                      <td className="pl-diff-before">{c.before ?? '—'}</td>
+                      <td className="pl-diff-after">{c.after ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Dialog>
       )}

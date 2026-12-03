@@ -24,5 +24,6 @@
 - ADR-011: publication journal semantics and platform-specific replacement (P1/P4).
 - ADR-012: optional Pandoc distribution/licence approach (P5).
 - ADR-013: exact release installer/signing and performance targets (P6).
+- Decision request (2026-12-03, UX-03/UX-05 frontend completion): enabling `blockquote` or `horizontalRule` inside the Tiptap visual editor requires first extending `crates/format` + `src/format.ts` / `src/roundtrip.ts` round-trip gates so source bytes and canonical syntax cannot be lost; additionally, implementing a document-level "Used in" inspector tab and enumerating saved workspace automations requires backend commands (`component_impact` currently accepts only `components/` and `assets/`, and no `list_automations` Tauri command exists).
 
 Record date, status, context, alternatives, decision, consequences and evidence for each resolved ADR. Do not silently change accepted decisions.

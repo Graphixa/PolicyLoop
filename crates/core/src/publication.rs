@@ -230,13 +230,12 @@ mod staging_tests{
   assert_eq!(std::fs::read_dir(&o).unwrap().count(),0);
  }
  #[test]fn executable_digest_is_deterministic_for_versioned_renderer(){
-  let path=std::path::Path::new(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
-  if !path.is_file(){eprintln!("skipping: bundled Typst not installed");return;}
-  let first=executable_digest(path).unwrap();
-  let second=executable_digest(path).unwrap();
+  assert!(executable_digest(std::path::Path::new("relative.bin")).is_err());
+  let Some(path)=crate::render::pinned_typst_executable() else {eprintln!("skipping: pinned Typst 0.13.1 not available");return;};
+  let first=executable_digest(&path).unwrap();
+  let second=executable_digest(&path).unwrap();
   assert_eq!(first,second);
   assert_ne!(first,[0;32]);
-  assert!(executable_digest(std::path::Path::new("relative.bin")).is_err());
  }
 }
 
@@ -735,7 +734,16 @@ impl crate::locking::WriterGuard{
    let journal=if safe_name(&id){self.prepared_publication(&id).map_err(|e|e.to_string())}else{Err("Unrecognised transaction name".to_string())};
    out.push(match journal{
     Ok(journal)=>{
-     let (stage,problem)=match self.inspect_publication_stage(&id){Ok(s)=>(Some(s),None),Err(e)=>(None,Some(e.to_string()))};
+     let (stage,mut problem)=match self.inspect_publication_stage(&id){Ok(s)=>(Some(s),None),Err(e)=>(None,Some(e.to_string()))};
+     if problem.is_none(){
+      let record_check=match kind{
+       InterruptedKind::Lifecycle=>self.lifecycle_record(&id).map(|_|()),
+       InterruptedKind::Replacement=>self.replacement_reservation(&id).map(|_|()),
+       InterruptedKind::CommitStarted=>self.verify_commit_reservation_readable(&id,&journal),
+       InterruptedKind::Prepared=>Ok(()),
+      };
+      if let Err(err)=record_check{problem=Some(err.to_string());}
+     }
      InterruptedPublication{
       transaction_id:id,kind,profile:Some(journal.manifest.profile),files:journal.manifest.entries.into_iter().map(|e|e.output_name).collect(),stage,
       can_resume:problem.is_none()&&kind!=InterruptedKind::Prepared,
@@ -746,6 +754,20 @@ impl crate::locking::WriterGuard{
    });
   }
   Ok(out)
+ }
+ fn verify_commit_reservation_readable(&self,id:&str,journal:&PublicationJournal)->io::Result<()>{
+  use std::{fs,io::Read};
+  let path=self.source.join("publications").join(format!("{id}.committing.json"));
+  let m=fs::symlink_metadata(&path)?;
+  if !m.is_file()||m.file_type().is_symlink()||m.len()>16*1024*1024{return Err(io::Error::other("Invalid commit reservation"));}
+  let mut bytes=Vec::new();fs::File::open(path)?.take(16*1024*1024+1).read_to_end(&mut bytes)?;
+  if bytes.len()>16*1024*1024{return Err(io::Error::other("Reservation size limit"));}
+  let reserved:PublicationJournal=serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+  reserved.validate()?;
+  if reserved.transaction_id!=id||reserved.stage!=PublicationStage::Staged||reserved.manifest!=journal.manifest||journal.manifest.entries.is_empty(){
+   return Err(io::Error::other("Reservation mismatch"));
+  }
+  Ok(())
  }
 }
 
@@ -1233,8 +1255,8 @@ mod publication_acceptance {
  }
  #[test]
  fn approved_pdf_publication_compiles_and_preserves_staff_on_interrupt(){
-  let executable=Path::new(r"C:\Program Files\PolicyLoop\renderer\typst.exe");
-  if !executable.is_file(){eprintln!("skipping: bundled Typst not installed");return;}
+  let Some(executable)=crate::render::pinned_typst_executable() else {eprintln!("skipping: pinned Typst 0.13.1 not available");return;};
+  let executable=executable.as_path();
   let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
   fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
   let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();
@@ -1606,7 +1628,7 @@ impl crate::locking::WriterGuard{
    if let Some(prior)=revisions.insert(e.id.as_str(),(e.revision,e.source_hash)){if prior!=(e.revision,e.source_hash){return Err(io::Error::other("Ambiguous previous approved revision"));}}
   }
   let mut expected=std::collections::BTreeSet::new();
-  for (id,_) in &revisions{for ext in ["html","pdf"]{if (ext=="html"&&profile.html)||(ext=="pdf"&&profile.pdf){expected.insert(profile.filename(id,ext)?);}}}
+  for id in revisions.keys(){for ext in ["html","pdf"]{if (ext=="html"&&profile.html)||(ext=="pdf"&&profile.pdf){expected.insert(profile.filename(id,ext)?);}}}
   for e in &new.entries{
    if revisions.get(e.id.as_str())!=Some(&(e.revision,e.source_hash))||!expected.remove(&e.output_name){return Err(io::Error::other("Migration changes approved selection or format"));}
   }
@@ -1724,5 +1746,85 @@ mod interrupted_listing_tests {
   let listed=g.interrupted_publications().unwrap();
   assert_eq!(listed.len(),1);
   assert!(listed[0].problem.is_some()&&!listed[0].can_resume&&!listed[0].can_roll_back);
+ }
+ #[test]
+ fn lifecycle_transaction_is_listed_and_resumes_and_rolls_back(){
+  let (_t,g,s,o,selection)=fixture();
+  ready(&g,"first",&selection);
+  g.commit_new_html_publication("first").unwrap();
+  let initial_staff=snapshot(&o);
+  // Publish updated theme via lifecycle reservation -> listed as Lifecycle.
+  g.create_theme("next",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Updated\n  accent: '#123456'\n  body_size: 12\n  heading_size: 20\n").unwrap()).unwrap();
+  for tx in ["lc_rb","lc_fw"]{
+   let plan=g.prepare_selected_publication(tx,"staff","next",&selection,None).unwrap();
+   for entry in &plan.manifest.entries{g.stage_approved_html(tx,&entry.output_name,"next").unwrap();}
+   g.seal_publication_stage(tx).unwrap();g.archive_sealed_stage(tx).unwrap();
+  }
+  g.reserve_lifecycle("first","lc_rb",false,None).unwrap();
+  let listed=g.interrupted_publications().unwrap();
+  let lc:Vec<_>=listed.iter().filter(|i|i.transaction_id=="lc_rb").collect();
+  assert_eq!(lc.len(),1);
+  assert_eq!((lc[0].kind,lc[0].can_resume,lc[0].can_roll_back),(InterruptedKind::Lifecycle,true,true));
+  assert!(lc[0].problem.is_none());
+  // Simulate partial staff write before rollback: replace one staff file with next archive bytes.
+  let first_name=&initial_staff[0].0;
+  let next_bytes=fs::read(s.join("publications/archives/lc_rb").join(first_name)).unwrap();
+  fs::write(o.join(first_name),&next_bytes).unwrap();
+  g.apply_lifecycle("lc_rb",true,false,None).unwrap();
+  assert_eq!(snapshot(&o),initial_staff,"rollback restores previous staff bytes");
+  assert!(!g.interrupted_publications().unwrap().iter().any(|i|i.transaction_id=="lc_rb"));
+  // Now reserve and resume forward on lc_fw.
+  g.reserve_lifecycle("first","lc_fw",false,None).unwrap();
+  assert_eq!(g.interrupted_publications().unwrap().iter().filter(|i|i.kind==InterruptedKind::Lifecycle).count(),1);
+  g.apply_lifecycle("lc_fw",false,false,None).unwrap();
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  assert_eq!(g.current_publications().unwrap(),vec!["lc_fw".to_string()]);
+  assert!(fs::read_to_string(o.join(first_name)).unwrap().contains("Updated"));
+ }
+ #[test]
+ fn replacement_transaction_is_listed_and_resumes_and_rolls_back(){
+  let (_t,g,s,o,selection)=fixture();
+  ready(&g,"first",&selection);
+  g.commit_new_html_publication("first").unwrap();
+  let initial_staff=snapshot(&o);
+  g.create_theme("next",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Replaced\n  accent: '#123456'\n  body_size: 12\n  heading_size: 20\n").unwrap()).unwrap();
+  for tx in ["rep_rb","rep_fw"]{
+   let plan=g.prepare_selected_publication(tx,"staff","next",&selection,None).unwrap();
+   for entry in &plan.manifest.entries{g.stage_approved_html(tx,&entry.output_name,"next").unwrap();}
+   g.seal_publication_stage(tx).unwrap();g.archive_sealed_stage(tx).unwrap();
+  }
+  g.reserve_publication_replacement("first","rep_rb",None).unwrap();
+  let listed=g.interrupted_publications().unwrap();
+  assert_eq!(listed.len(),2);
+  let rep=listed.iter().find(|i|i.transaction_id=="rep_rb").unwrap();
+  assert_eq!((rep.kind,rep.can_resume,rep.can_roll_back),(InterruptedKind::Replacement,true,true));
+  assert!(rep.problem.is_none());
+  // Simulate partial replacement of one file, then roll back.
+  let first_name=&initial_staff[0].0;
+  fs::write(o.join(first_name),fs::read(s.join("publications/archives/rep_rb").join(first_name)).unwrap()).unwrap();
+  g.rollback_publication_replacement("rep_rb",None).unwrap();
+  assert_eq!(snapshot(&o),initial_staff,"replacement rollback restores previous bytes");
+  assert!(!g.interrupted_publications().unwrap().iter().any(|i|i.transaction_id=="rep_rb"));
+  // Reserve and execute forward replacement.
+  g.reserve_publication_replacement("first","rep_fw",None).unwrap();
+  g.execute_publication_replacement("rep_fw",None).unwrap();
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  assert_eq!(g.current_publications().unwrap(),vec!["rep_fw".to_string()]);
+  assert!(fs::read_to_string(o.join(first_name)).unwrap().contains("Replaced"));
+ }
+ #[test]
+ fn corrupt_lifecycle_and_commit_reservations_report_problem_without_actions(){
+  let (_t,g,s,_o,selection)=fixture();
+  ready(&g,"first",&selection);
+  g.commit_new_html_publication("first").unwrap();
+  ready(&g,"bad_lc",&selection);
+  fs::write(s.join("publications/bad_lc.lifecycle.json"),b"corrupt").unwrap();
+  ready(&g,"bad_cm",&selection);
+  fs::write(s.join("publications/bad_cm.committing.json"),b"corrupt").unwrap();
+  let listed=g.interrupted_publications().unwrap();
+  assert_eq!(listed.len(),2);
+  for item in listed{
+   assert!(!item.can_resume&&!item.can_roll_back&&item.problem.is_some());
+  }
  }
 }

@@ -4,6 +4,7 @@ import { Empty, StateChip } from './ui';
 import type { DocState, DocumentSummary } from './types';
 
 type SortKey = 'title' | 'edited' | 'review';
+const collator = new Intl.Collator('en-AU');
 
 export function Library({
   summaries,
@@ -36,11 +37,12 @@ export function Library({
     );
     const dir = sort.asc ? 1 : -1;
     return [...list].sort((a, b) => {
-      if (sort.key === 'title') return dir * a.title.localeCompare(b.title, 'en-AU');
+      if (sort.key === 'title') return dir * collator.compare(a.title, b.title);
       if (sort.key === 'review') return dir * (a.review_date ?? '9999').localeCompare(b.review_date ?? '9999');
       return dir * (a.last_edited_unix - b.last_edited_unix);
     });
   }, [summaries, query, state, collection, sort]);
+  const now = new Date();
 
   const header = (key: SortKey, label: string) => (
     <th scope="col" aria-sort={sort.key === key ? (sort.asc ? 'ascending' : 'descending') : 'none'}>
@@ -94,43 +96,45 @@ export function Library({
       ) : rows.length === 0 ? (
         <Empty title="No documents match">Try a different search or clear the filters.</Empty>
       ) : (
-        <table className="pl-table">
-          <caption className="pl-sr-only">
-            Documents ({rows.length} shown of {summaries.length})
-          </caption>
-          <thead>
-            <tr>
-              {header('title', 'Title')}
-              <th scope="col">Collection</th>
-              <th scope="col">Status</th>
-              <th scope="col">Version</th>
-              {header('review', 'Review date')}
-              {header('edited', 'Edited')}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr key={s.path}>
-                <th scope="row">
-                  <button type="button" className="pl-link" onClick={() => onOpen(s.path)}>
-                    {s.title}
-                  </button>
-                  {s.id && <span className="pl-id">{s.id}</span>}
-                  {s.problem && <span className="pl-problem">{s.problem}</span>}
-                </th>
-                <td>{collectionName(s.collection)}</td>
-                <td>
-                  <StateChip state={s.state} />
-                </td>
-                <td>{versionCell(s)}</td>
-                <td className={s.review_status === 'overdue' ? 'pl-overdue' : undefined} title={reviewLine(s.review_status, s.review_date, today)}>
-                  {s.review_date ? formatDate(s.review_date) : '—'}
-                </td>
-                <td>{editedLabel(s.last_edited_unix)}</td>
+        <div className="pl-table-wrap">
+          <table className="pl-table">
+            <caption className="pl-sr-only">
+              Documents ({rows.length} shown of {summaries.length})
+            </caption>
+            <thead>
+              <tr>
+                {header('title', 'Title')}
+                <th scope="col">Collection</th>
+                <th scope="col">Status</th>
+                <th scope="col">Version</th>
+                {header('review', 'Review date')}
+                {header('edited', 'Edited')}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((s) => (
+                <tr key={s.path}>
+                  <th scope="row">
+                    <button type="button" className="pl-link" onClick={() => onOpen(s.path)}>
+                      {s.title}
+                    </button>
+                    {s.id && <span className="pl-id">{s.id}</span>}
+                    {s.problem && <span className="pl-problem">{s.problem}</span>}
+                  </th>
+                  <td>{collectionName(s.collection)}</td>
+                  <td>
+                    <StateChip state={s.state} />
+                  </td>
+                  <td>{versionCell(s)}</td>
+                  <td className={s.review_status === 'overdue' ? 'pl-overdue' : undefined} title={reviewLine(s.review_status, s.review_date, today)}>
+                    {s.review_date ? formatDate(s.review_date) : '—'}
+                  </td>
+                  <td>{editedLabel(s.last_edited_unix, now)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

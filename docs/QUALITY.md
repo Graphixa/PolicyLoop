@@ -15,13 +15,13 @@ Rust unit tests for schema, state transitions, hashes, path validation and depen
 
 ## CI and definition of done
 
-Once scaffolded: cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, frontend lint/typecheck/test/build using pinned package manager, Windows packaging smoke test. Exact scripts documented after phase 0. CI must not use real policies or credentials.
+Once scaffolded: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --no-fail-fast`, frontend lint/typecheck/test/build using pinned package manager, and Windows packaging smoke test. Because there is no root `Cargo.toml` workspace manifest, Rust commands must run against each manifest (`crates/format/Cargo.toml`, `crates/core/Cargo.toml`, `src-tauri/Cargo.toml`). CI must not use real policies or credentials.
 
 Release requires all mandatory user stories verified, documented known limitations, no critical data loss/security issues, dependency licence review, offline installer, checksum, backup and migration instructions. Measure 250-document indexing and batch build on recorded hardware; establish thresholds after spike rather than inventing guarantees. Local publish does not certify remote sync or compliance.
 
 ## Synthetic performance and resilience checks
 
-Run `cargo test -p policyloop-core --test library_baseline -- --nocapture` from the repository root. Record hardware, OS, build profile, scan duration and stable-ID lookup duration. The fixture creates 250 synthetic documents in a temporary workspace and checks that staff output stays empty. This is a measurement harness, not an established performance threshold.
+Run `cargo test --manifest-path crates/core/Cargo.toml --test library_baseline -- --nocapture` from the repository root. Record hardware, OS, build profile, scan duration and stable-ID lookup duration. The fixture creates 250 synthetic documents in a temporary workspace and checks that staff output stays empty. This is a measurement harness, not an established performance threshold.
 
 Run the document resilience tests to check that destination collisions and oversized replacement requests preserve original bytes. Actual disk exhaustion, process termination, read-only staff output and external sync races require separate controlled Windows tests. Never perform failure injection against a live workspace.
 
@@ -31,4 +31,26 @@ Keyboard acceptance: verify skip navigation, visible focus, logical tab order, e
 
 The core test `approved_only_publication_resumes_without_replacing_matching_files` exercises two documents from checkpoint and review through approval, draft divergence, HTML planning, staging, archive, readiness, interrupted commitment and resume. It asserts that unapproved planning fails, staff output remains empty before commitment, a conflicting external artifact blocks resume without overwrite, and final HTML contains approved rather than later draft content.
 
-Run from the Rust workspace with `cargo test -p policyloop-core approved_only_publication_resumes_without_replacing_matching_files`. Record actual results separately. This is controlled interruption, not a real process crash or PDF/Windows acceptance test.
+Run from the repository root with `cargo test --manifest-path crates/core/Cargo.toml approved_only_publication_resumes_without_replacing_matching_files`. Record actual results separately. This is controlled interruption, not a real process crash or PDF/Windows acceptance test.
+
+## Recorded verification results (2026-12-03)
+
+Environment: Windows 11 Pro, `Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz`, 31.9 GB RAM, `rustc 1.94.0 (4a4ef493e 2026-03-02)`, local Typst at `C:\Program Files\PolicyLoop\renderer\typst.exe` (`typst 0.13.1 (8ace67d9)`). All Rust runs used the unoptimised `test` / `dev` profile.
+
+- `cargo test --manifest-path crates/format/Cargo.toml --no-fail-fast`: 43 passed, 0 failed (lib: 43).
+- `cargo test --manifest-path crates/core/Cargo.toml --no-fail-fast`: 101 passed, 0 failed (lib: 97, bin `policyloop`: 3, integration `library_baseline`: 1).
+- `cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast`: 5 passed, 0 failed (`desktop::tests` covering recent workspaces DI/store, `open_in_shell` root/traversal/symlink/junction checks, end-to-end command-layer workflow and failure cases, and interrupted-publishing listing/resume/rollback).
+- `cargo check --manifest-path src-tauri/Cargo.toml`: clean (0 errors, 0 warnings).
+- `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: clean (0 warnings, exit 0).
+- `cargo clippy --manifest-path crates/core/Cargo.toml --all-targets`: 0 warnings in `publication.rs`, `render.rs`, `workflow.rs`; fails `-D warnings` on 10 pre-existing warnings (7 lib, 3 test) in untouched modules (`theme.rs`, `index.rs`, `review_dates.rs`, `approval.rs`, `revisions.rs`, `assets.rs`).
+- `cargo clippy --manifest-path crates/format/Cargo.toml --all-targets`: fails `-D warnings` on 10 pre-existing warnings (9 lib, 1 test) in untouched modules (`html.rs`, `rich.rs`, `typst.rs`, `presentation.rs`).
+- `cargo fmt --check`: exits non-zero across pre-existing compactly formatted files in `crates/format`, `crates/core` and `src-tauri/src/main.rs`; `rustfmt --edition 2021 --check src-tauri/src/desktop.rs` passes cleanly.
+- `cargo test --manifest-path crates/core/Cargo.toml --test library_baseline -- --nocapture`: 1 passed (`250 synthetic documents: scan=160.9952ms, stable ID lookup=153.3344ms`).
+- `cargo test --manifest-path crates/core/Cargo.toml approved_only_publication_resumes_without_replacing_matching_files`: 1 passed.
+- `cargo test --manifest-path crates/core/Cargo.toml publishes_single_document_with_pdf_when_typst_available -- --nocapture`: 1 passed (`workflow single-document PDF publish (v1) elapsed=837.0016ms`, `v2 lifecycle elapsed=970.8602ms` with pinned Typst `0.13.1`).
+- `publication::publication_acceptance::approved_pdf_publication_compiles_and_preserves_staff_on_interrupt`: passes with pinned Typst `0.13.1` (deterministic PDF creation timestamp via ADR-016); skips cleanly only if pinned Typst `0.13.1` is absent.
+- `npx tsc --noEmit`: exit 0 (clean).
+- `npx vitest run`: 17 test files passed (17), 235 tests passed (235), including `src/designTokens.test.ts` (49), `src/app/App.test.tsx` (27), `src/app/App.accessibility.test.tsx` (9), `src/app/App.features.test.tsx` (8) and `src/app/App.perf.test.tsx` (1).
+- `src/app/App.perf.test.tsx` (250 synthetic documents in jsdom against `FakeBackend`): `summaries+published=3.9ms`, `Home=151.2ms`, `Library=357.7ms`, `filter=18.0ms`, `sort=118.5ms`.
+- `npx vite build`: exit 0 (205 modules transformed; `LegacyApp` code-split into a lazy chunk).
+- Browser layout inspection (`/?open=1` at `640×400` CSS px, simulating 200% zoom on `1280×800`): `overflowX=false` across Home, Library, Settings and Document editor (`editorHeight=498.5px`, `inspectorHeight=336.2px`, `statusHeight=27px`). Screen-reader and Tauri-window passes remain pending.

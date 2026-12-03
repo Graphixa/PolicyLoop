@@ -38,13 +38,18 @@ export function Dialog({ title, onClose, children, wide, footer, blocking }: { t
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
     node?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    if (node && !node.contains(document.activeElement)) node.querySelector<HTMLElement>(focusable)?.focus();
-    return () => previous?.focus?.();
+    if (node && !node.contains(document.activeElement)) {
+      (node.querySelector<HTMLElement>(focusable) ?? node).focus();
+    }
+    return () => {
+      if (previous && document.contains(previous)) previous.focus?.();
+    };
   }, []);
   return (
     <div className="pl-scrim" onMouseDown={(e) => !blocking && e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
+        tabIndex={-1}
         className={`pl-dialog${wide ? ' pl-dialog-wide' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -53,16 +58,21 @@ export function Dialog({ title, onClose, children, wide, footer, blocking }: { t
           if (e.key === 'Escape') {
             e.stopPropagation();
             if (!blocking) onClose();
+            return;
           }
           if (e.key === 'Tab' && ref.current) {
             const items = Array.from(ref.current.querySelectorAll<HTMLElement>(focusable));
-            if (!items.length) return;
+            if (!items.length) {
+              e.preventDefault();
+              return;
+            }
             const first = items[0];
             const last = items[items.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            const current = document.activeElement as HTMLElement | null;
+            if (e.shiftKey && (current === first || current === ref.current || !ref.current.contains(current))) {
               e.preventDefault();
               last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
+            } else if (!e.shiftKey && (current === last || !ref.current.contains(current))) {
               e.preventDefault();
               first.focus();
             }

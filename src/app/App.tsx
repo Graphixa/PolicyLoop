@@ -9,7 +9,7 @@ import { viewLabel, type View } from './nav';
 import { NewPolicyDialog } from './NewPolicyDialog';
 import { Published } from './Published';
 import { Reviews } from './Reviews';
-import { Settings } from './Settings';
+import { Settings, type SettingsSection } from './Settings';
 import { Banner } from './ui';
 import { Welcome } from './Welcome';
 import { todayIso } from './labels';
@@ -33,6 +33,9 @@ const readActor = () => {
 
 type DocTab = { path: string; title: string; dirty: boolean };
 
+const tabIdOf = (id: string) => `wstab-${id.replace(/[^\w-]/g, '_')}`;
+const panelIdOf = (id: string) => `wspanel-${id.replace(/[^\w-]/g, '_')}`;
+
 export function App({ api = tauriApi }: { api?: Api }) {
   const [booting, setBooting] = useState(true);
   const [workspace, setWorkspace] = useState<WorkspaceStatus | null>(null);
@@ -45,6 +48,7 @@ export function App({ api = tauriApi }: { api?: Api }) {
   const [interruptedCheck, setInterruptedCheck] = useState('');
   const [loadError, setLoadError] = useState('');
   const [view, setView] = useState<View>('home');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [tabs, setTabs] = useState<DocTab[]>([]);
   const [active, setActive] = useState<'workspace' | string>('workspace');
   const [creating, setCreating] = useState(false);
@@ -72,6 +76,14 @@ export function App({ api = tauriApi }: { api?: Api }) {
       setLoadError('');
     } catch (e) {
       if (n === sequence.current) setLoadError(e instanceof Error ? e.message : String(e));
+    }
+  }, [api]);
+
+  const refreshRecovery = useCallback(async () => {
+    try {
+      setRecovery(await api.recovery());
+    } catch {
+      setRecovery([]);
     }
   }, [api]);
 
@@ -103,16 +115,17 @@ export function App({ api = tauriApi }: { api?: Api }) {
   useEffect(() => {
     if (!workspace) return;
     void refresh();
-    void api.recovery().then(setRecovery, () => setRecovery([]));
+    void refreshRecovery();
     setLaterChosen(false);
     void checkInterrupted();
-  }, [workspace, api, refresh, checkInterrupted]);
+  }, [workspace, refresh, refreshRecovery, checkInterrupted]);
 
   // After Resume or Roll back, re-read what is still unfinished and what staff can now see.
   const afterRecovery = useCallback(async () => {
     await checkInterrupted();
     await refresh();
-  }, [checkInterrupted, refresh]);
+    await refreshRecovery();
+  }, [checkInterrupted, refresh, refreshRecovery]);
 
   // Library and the Review dates screen read dates; keep them honest if the app stays open past midnight.
   useEffect(() => {
@@ -120,46 +133,84 @@ export function App({ api = tauriApi }: { api?: Api }) {
     return () => window.clearInterval(id);
   }, [refresh]);
 
-  const collectionName = useCallback((id: string | null) => (id ? (collections.find((c) => c.id === id)?.schema.name ?? id) : '—'), [collections]);
+  const collectionMap = useMemo(() => new Map(collections.map((c) => [c.id, c.schema.name])), [collections]);
+  const collectionName = useCallback((id: string | null) => (id ? (collectionMap.get(id) ?? id) : '—'), [collectionMap]);
   const byPath = useMemo(() => new Map(summaries.map((s) => [s.path, s])), [summaries]);
+  const pathById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of summaries) if (s.id) map.set(s.id, s.path);
+    return map;
+  }, [summaries]);
+  const pathFor = useCallback((id: string) => pathById.get(id) ?? null, [pathById]);
 
   const open = useCallback((path: string) => {
     setTabs((t) => (t.some((x) => x.path === path) ? t : [...t, { path, title: path, dirty: false }]));
     setActive(path);
   }, []);
 
-  const close = (path: string) => {
-    const index = tabs.findIndex((x) => x.path === path);
-    const tab = tabs[index];
-    if (!tab) return;
-    if (tab.dirty && !window.confirm(`“${tab.title}” has changes that are not saved. Close it anyway?`)) return;
-    const next = tabs.filter((x) => x.path !== path);
-    setTabs(next);
-    if (active === path) setActive((next[index] ?? next[index - 1])?.path ?? 'workspace');
-  };
+  const close = useCallback(
+    (path: string) => {
+      const index = tabs.findIndex((x) => x.path === path);
+      const tab = tabs[index];
+      if (!tab) return;
+      if (tab.dirty && !window.confirm(`“${tab.title}” has changes that are not saved. Close it anyway?`)) return;
+      const next = tabs.filter((x) => x.path !== path);
+      const nextActive = active === path ? ((next[index] ?? next[index - 1])?.path ?? 'workspace') : active;
+      const activeEl = document.activeElement;
+      const tabNode = document.getElementById(tabIdOf(path))?.parentElement;
+      const panelNode = document.getElementById(panelIdOf(path));
+      const focusWasInClosed = Boolean(activeEl && (tabNode?.contains(activeEl) || panelNode?.contains(activeEl)));
 
-  const goto = (next: View) => {
+      setTabs(next);
+      if (active === path) setActive(nextActive);
+      if (active === path || focusWasInClosed) {
+        requestAnimationFrame(() => document.getElementById(tabIdOf(nextActive))?.focus());
+      }
+    },
+    [tabs, active],
+  );
+
+  const goto = (next: View, section?: SettingsSection) => {
     setView(next);
+    if (section) setSettingsSection(section);
     setActive('workspace');
   };
 
   const order = useMemo(() => ['workspace', ...tabs.map((t) => t.path)], [tabs]);
-  const step = (dir: 1 | -1) => setActive((a) => order[(order.indexOf(a) + dir + order.length) % order.length]);
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const next = order[(order.indexOf(active) + dir + order.length) % order.length];
+      setActive(next);
+      const activeEl = document.activeElement;
+      const inTabsOrMain = Boolean(activeEl && (activeEl.closest('[role="tablist"]') || document.getElementById('main')?.contains(activeEl)));
+      if (inTabsOrMain) {
+        requestAnimationFrame(() => document.getElementById(tabIdOf(next))?.focus());
+      }
+    },
+    [order, active],
+  );
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || creating) return;
-    const key = e.key.toLowerCase();
-    if (key === 'w' && active !== 'workspace') {
-      e.preventDefault();
-      close(active);
-    } else if (key === 'n' && !e.shiftKey) {
-      e.preventDefault();
-      setCreating(true);
-    } else if (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') {
-      e.preventDefault();
-      step(e.key === 'PageUp' || e.shiftKey ? -1 : 1);
-    }
-  };
+  const interruptedOpen = interrupted.length > 0 && !laterChosen;
+  useEffect(() => {
+    if (!workspace) return;
+    const handleGlobalKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (creating || interruptedOpen || document.querySelector('[role="dialog"]')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'w' && active !== 'workspace') {
+        e.preventDefault();
+        close(active);
+      } else if (key === 'n' && !e.shiftKey) {
+        e.preventDefault();
+        setCreating(true);
+      } else if (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault();
+        step(e.key === 'PageUp' || e.shiftKey ? -1 : 1);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [workspace, creating, interruptedOpen, active, close, step]);
 
   if (booting) return <div className="pl-app" aria-busy="true" />;
 
@@ -170,7 +221,10 @@ export function App({ api = tauriApi }: { api?: Api }) {
           <Welcome onOpened={setWorkspace} />
         </div>
       ) : (
-        <div className="pl-app" onKeyDown={onKeyDown}>
+        <div className="pl-app">
+          <a className="pl-skip" href="#main">
+            Skip to main content
+          </a>
           <div className="pl-body">
             <nav className="pl-nav" aria-label="Main">
               <div className="pl-brand">PolicyLoop</div>
@@ -207,70 +261,83 @@ export function App({ api = tauriApi }: { api?: Api }) {
                 onSelect={setActive}
                 onClose={close}
               />
-              <div className="pl-content">
+              <main id="main" className="pl-content" tabIndex={-1} aria-label={active === 'workspace' ? viewLabel[view] : (byPath.get(active)?.title ?? active)}>
                 {loadError && <Banner tone="danger">The library could not be loaded. {loadError}</Banner>}
-                {active === 'workspace' && (
-                  <main id="main" className="pl-view" tabIndex={-1} aria-label={viewLabel[view]}>
-                    {view === 'home' && (
-                      <>
-                        {interruptedCheck && (
-                          <Banner tone="warn">
-                            PolicyLoop could not check for an interrupted publication. {interruptedCheck} Staff files were not changed. Look under Settings → Maintenance before publishing again.
-                          </Banner>
-                        )}
-                        {recovery.length > 0 && (
-                          <Banner
-                            tone="warn"
-                            actions={
-                              <button type="button" className="pl-btn pl-btn-small" onClick={() => goto('settings')}>
-                                Open Settings
-                              </button>
-                            }
-                          >
-                            PolicyLoop found {recovery.length} interrupted {recovery.length === 1 ? 'save' : 'saves'} from last time. Your documents were not changed. Review them under Settings → Maintenance → Recovery.
-                          </Banner>
-                        )}
-                        <Home workspace={workspace} summaries={summaries} publishedCount={published.length} today={today} onOpen={open} onNew={() => setCreating(true)} onView={goto} />
-                      </>
-                    )}
-                    {view === 'library' && <Library summaries={summaries} today={today} collectionName={collectionName} onOpen={open} onNew={() => setCreating(true)} />}
-                    {view === 'published' && (
-                      <Published
-                        items={published}
-                        today={today}
-                        collectionName={collectionName}
-                        onOpen={open}
-                        onRecheck={() => void refresh()}
-                        pathFor={(id) => summaries.find((s) => s.id === id)?.path ?? null}
-                      />
-                    )}
-                    {view === 'reviews' && <Reviews summaries={summaries} today={today} onOpen={open} onChanged={() => void refresh()} />}
-                    {view === 'settings' && (
-                      <Settings
-                        workspace={workspace}
-                        actor={actor}
-                        onActor={setActor}
-                        onSwitch={() => {
-                          if (tabs.some((t) => t.dirty) && !window.confirm('Some documents have unsaved changes. Switch workspace anyway?')) return;
-                          void api.closeWorkspace().then(() => {
-                            setWorkspace(null);
-                            setTabs([]);
-                            setActive('workspace');
-                            setView('home');
-                            setSummaries([]);
-                            setPublished([]);
-                            setInterrupted([]);
-                            setInterruptedCheck('');
-                          });
-                        }}
-                      />
-                    )}
-                  </main>
-                )}
+                <div
+                  id={panelIdOf('workspace')}
+                  role="tabpanel"
+                  aria-labelledby={tabIdOf('workspace')}
+                  className="pl-view"
+                  hidden={active !== 'workspace'}
+                >
+                  {view === 'home' && (
+                    <>
+                      {interruptedCheck && (
+                        <Banner tone="warn">
+                          PolicyLoop could not check for an interrupted publication. {interruptedCheck} Staff files were not changed. Look under Settings → Maintenance before publishing again.
+                        </Banner>
+                      )}
+                      {recovery.length > 0 && (
+                        <Banner
+                          tone="warn"
+                          actions={
+                            <button type="button" className="pl-btn pl-btn-small" onClick={() => goto('settings', 'maintenance')}>
+                              Open Settings
+                            </button>
+                          }
+                        >
+                          PolicyLoop found {recovery.length} interrupted {recovery.length === 1 ? 'save' : 'saves'} from last time. Your documents were not changed. Review them under Settings → Maintenance → Recovery.
+                        </Banner>
+                      )}
+                      <Home workspace={workspace} summaries={summaries} publishedCount={published.length} today={today} onOpen={open} onNew={() => setCreating(true)} onView={(v) => goto(v)} />
+                    </>
+                  )}
+                  {view === 'library' && <Library summaries={summaries} today={today} collectionName={collectionName} onOpen={open} onNew={() => setCreating(true)} />}
+                  {view === 'published' && (
+                    <Published
+                      items={published}
+                      today={today}
+                      collectionName={collectionName}
+                      onOpen={open}
+                      onRecheck={() => void refresh()}
+                      pathFor={pathFor}
+                    />
+                  )}
+                  {view === 'reviews' && <Reviews summaries={summaries} today={today} onOpen={open} onChanged={() => void refresh()} />}
+                  {view === 'settings' && (
+                    <Settings
+                      workspace={workspace}
+                      actor={actor}
+                      onActor={setActor}
+                      summaries={summaries}
+                      collections={collections}
+                      section={settingsSection}
+                      onSectionChange={setSettingsSection}
+                      onOpen={open}
+                      onChanged={() => void afterRecovery()}
+                      onSwitch={() => {
+                        if (tabs.some((t) => t.dirty) && !window.confirm('Some documents have unsaved changes. Switch workspace anyway?')) return;
+                        void api.closeWorkspace().then(() => {
+                          setWorkspace(null);
+                          setTabs([]);
+                          setActive('workspace');
+                          setView('home');
+                          setSettingsSection('general');
+                          setSummaries([]);
+                          setPublished([]);
+                          setInterrupted([]);
+                          setInterruptedCheck('');
+                        });
+                      }}
+                    />
+                  )}
+                </div>
                 {tabs.map((tab) => (
                   <DocumentTab
                     key={tab.path}
                     path={tab.path}
+                    tabId={tabIdOf(tab.path)}
+                    panelId={panelIdOf(tab.path)}
                     summary={byPath.get(tab.path)}
                     visible={active === tab.path}
                     today={today}
@@ -283,10 +350,10 @@ export function App({ api = tauriApi }: { api?: Api }) {
                     onPublished={() => void refresh()}
                   />
                 ))}
-              </div>
+              </main>
             </div>
           </div>
-          {interrupted.length > 0 && !laterChosen && <InterruptedPublishingDialog items={interrupted} onChanged={afterRecovery} onLater={() => setLaterChosen(true)} />}
+          {interruptedOpen && <InterruptedPublishingDialog items={interrupted} onChanged={afterRecovery} onLater={() => setLaterChosen(true)} />}
           {creating && (
             <NewPolicyDialog
               summaries={summaries}
@@ -319,7 +386,6 @@ function TabStrip({
   onClose: (path: string) => void;
 }) {
   const ids = ['workspace', ...tabs.map((t) => t.path)];
-  const idOf = (id: string) => `tab-${id.replace(/[^\w-]/g, '_')}`;
   const move = (e: KeyboardEvent, current: string) => {
     const i = ids.indexOf(current);
     let next = -1;
@@ -330,7 +396,7 @@ function TabStrip({
     if (next < 0) return;
     e.preventDefault();
     onSelect(ids[next]);
-    requestAnimationFrame(() => document.getElementById(idOf(ids[next]))?.focus());
+    requestAnimationFrame(() => document.getElementById(tabIdOf(ids[next]))?.focus());
   };
   return (
     <div className="pl-tabs" role="tablist" aria-label="Open items">
@@ -338,7 +404,8 @@ function TabStrip({
         <button
           type="button"
           role="tab"
-          id={idOf('workspace')}
+          id={tabIdOf('workspace')}
+          aria-controls={panelIdOf('workspace')}
           aria-selected={active === 'workspace'}
           tabIndex={active === 'workspace' ? 0 : -1}
           onClick={() => onSelect('workspace')}
@@ -353,7 +420,8 @@ function TabStrip({
           <button
             type="button"
             role="tab"
-            id={idOf(tab.path)}
+            id={tabIdOf(tab.path)}
+            aria-controls={panelIdOf(tab.path)}
             aria-selected={active === tab.path}
             tabIndex={active === tab.path ? 0 : -1}
             onClick={() => onSelect(tab.path)}

@@ -48,11 +48,12 @@ describe('design tokens', () => {
     ['ink', ['canvas-app', 'canvas-nav', 'canvas-doc', 'surface', 'brand-tint']],
     ['ink-muted', ['canvas-app', 'canvas-nav', 'canvas-doc', 'surface', 'brand-tint']],
     ['brand', ['canvas-app', 'canvas-nav', 'surface', 'brand-tint']],
-    ['brand-strong', ['canvas-app', 'surface', 'brand-tint']],
+    ['brand-strong', ['canvas-app', 'canvas-nav', 'canvas-doc', 'surface', 'brand-tint']],
     ['surface', ['brand', 'brand-strong']],
+    ['brand-tint', ['brand', 'brand-strong']],
     ['accent-ink', ['canvas-app', 'canvas-nav', 'canvas-doc', 'surface', 'accent-tint']],
-    ['danger', ['canvas-app', 'surface', 'danger-tint']],
-    ['success', ['canvas-app', 'surface', 'success-tint']],
+    ['danger', ['canvas-app', 'canvas-nav', 'surface', 'danger-tint']],
+    ['success', ['canvas-app', 'canvas-nav', 'surface', 'success-tint']],
   ];
   for (const [fg, backgrounds] of text) {
     for (const bg of backgrounds) {
@@ -65,8 +66,8 @@ describe('design tokens', () => {
   // Control borders and status graphics are non-text UI (WCAG 1.4.11, 3:1).
   const graphics: [string, string[]][] = [
     ['border-strong', ['canvas-app', 'canvas-nav', 'canvas-doc', 'surface']],
-    ['accent', ['canvas-app', 'surface']],
-    ['brand', ['canvas-app', 'surface']],
+    ['accent', ['canvas-app', 'canvas-nav', 'surface']],
+    ['brand', ['canvas-app', 'canvas-nav', 'surface']],
   ];
   for (const [fg, backgrounds] of graphics) {
     for (const bg of backgrounds) {

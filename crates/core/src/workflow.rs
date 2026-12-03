@@ -403,6 +403,22 @@ impl WriterGuard {
         })
     }
 
+    fn next_transaction_id(&self) -> io::Result<String> {
+        let millis = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_millis();
+        let dir = self.source.join("publications");
+        let base = format!("pub-{millis}");
+        if fs::symlink_metadata(dir.join(format!("{base}.prepared.json"))).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            return Ok(base);
+        }
+        for n in 1..1000u32 {
+            let candidate = format!("{base}-{n}");
+            if fs::symlink_metadata(dir.join(format!("{candidate}.prepared.json"))).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+                return Ok(candidate);
+            }
+        }
+        Err(other("Unable to allocate unique publication transaction ID"))
+    }
+
     /// Approved -> Published. Prepares a successor of the current publication that
     /// contains this document's approved revision, stages and verifies it, then
     /// commits it (first publication) or applies the changed-set lifecycle.
@@ -430,8 +446,7 @@ impl WriterGuard {
         let selection: Vec<PublicationSelection> =
             selected.into_iter().map(|(id, revision)| PublicationSelection { id, revision }).collect();
 
-        let millis = SystemTime::now().duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_millis();
-        let transaction = format!("pub-{millis}");
+        let transaction = self.next_transaction_id()?;
         let staged = (|| -> io::Result<Vec<String>> {
             let journal = self.prepare_selected_publication(&transaction, &profile, theme, &selection, renderer)?;
             for entry in &journal.manifest.entries {
@@ -749,5 +764,70 @@ mod tests {
         assert_eq!(s.owner.as_deref(), Some("Practice manager"));
         assert_eq!(s.review_date.as_deref(), Some("2027-06-30"));
         assert!(guard.create_policy(Path::new("again.md"), "POL-001", "Again", "unknown-collection", &fields).is_err());
+    }
+
+    #[test]
+    fn publishes_single_document_with_pdf_when_typst_available() {
+        let Some(executable) = crate::render::pinned_typst_executable() else {
+            eprintln!("skipping: pinned Typst 0.13.1 not available");
+            return;
+        };
+        let (temp, guard) = workspace();
+        let path = Path::new("pdf-policy.md");
+        let saved = guard.create_managed_document(path, &source("PDF-1", "## Purpose\n\nApproved **PDF** policy.")).unwrap();
+        guard.send_for_approval(path, saved.hash, "Admin").unwrap();
+        guard.approve_document(path, saved.hash, "Admin").unwrap();
+
+        let options = PublishOptions {
+            brand: Some("Synthetic Clinic".into()),
+            renderer: Some(executable.clone()),
+            ..Default::default()
+        };
+        let plan = guard.publish_plan(path, saved.hash, &options).unwrap();
+        assert_eq!(plan.version, 1);
+        assert_eq!(plan.formats, vec!["html".to_owned(), "pdf".to_owned()]);
+        assert_eq!(plan.files.len(), 2);
+        assert!(plan.files.iter().any(|f| f.ends_with(".html")));
+        assert!(plan.files.iter().any(|f| f.ends_with(".pdf")));
+        assert_eq!(fs::read_dir(temp.path().join("staff")).unwrap().count(), 0);
+
+        let start = std::time::Instant::now();
+        let result = guard.publish_document(path, saved.hash, &options).unwrap();
+        let first_elapsed = start.elapsed();
+        eprintln!("workflow single-document PDF publish (v1) elapsed={first_elapsed:?}");
+
+        assert_eq!(result.version, 1);
+        assert_eq!(result.files, plan.files);
+        let staff = temp.path().join("staff");
+        let pdf_name = result.files.iter().find(|f| f.ends_with(".pdf")).unwrap();
+        let html_name = result.files.iter().find(|f| f.ends_with(".html")).unwrap();
+        let pdf_bytes = fs::read(staff.join(pdf_name)).unwrap();
+        assert!(pdf_bytes.starts_with(b"%PDF-"));
+        assert!(pdf_bytes.len() > 64);
+        assert!(String::from_utf8_lossy(&fs::read(staff.join(html_name)).unwrap()).contains("Approved"));
+
+        let published = guard.published_documents("2026-12-03").unwrap();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].version, 1);
+        assert_eq!(published[0].files.len(), 2);
+        assert!(published[0].files.iter().all(|f| f.state == StaffArtifactState::Matching));
+
+        // New draft -> approve -> republish v2 with PDF keeps stable names and updates staff output.
+        let v2_draft = guard.replace_managed_document(path, saved.hash, &source("PDF-1", "## Purpose\n\nUpdated **v2 PDF** policy.")).unwrap();
+        guard.send_for_approval(path, v2_draft.hash, "Admin").unwrap();
+        guard.approve_document(path, v2_draft.hash, "Admin").unwrap();
+        let start_v2 = std::time::Instant::now();
+        let second = guard.publish_document(path, v2_draft.hash, &options).unwrap();
+        let second_elapsed = start_v2.elapsed();
+        eprintln!("workflow single-document PDF publish (v2 lifecycle) elapsed={second_elapsed:?}");
+
+        assert_eq!((second.version, second.previous_version), (2, Some(1)));
+        assert_eq!(second.files, result.files);
+        let html_v2 = fs::read_to_string(staff.join(html_name)).unwrap();
+        assert!(html_v2.contains("Updated"));
+        let pdf_v2 = fs::read(staff.join(pdf_name)).unwrap();
+        assert!(pdf_v2.starts_with(b"%PDF-") && pdf_v2 != pdf_bytes);
+        let s = summary(&guard, "PDF-1");
+        assert_eq!((s.state, s.live_version, s.next_version), (DocumentState::Published, Some(2), 3));
     }
 }

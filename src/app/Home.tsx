@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Icon } from '../icons';
 import { editedLabel, needsAttention, reviewLine, versionLine, type Attention } from './labels';
 import { Empty, StateChip } from './ui';
@@ -32,9 +33,10 @@ export function Home({
   onNew: () => void;
   onView: (view: View) => void;
 }) {
-  const attention = needsAttention(summaries, today);
-  const recent = summaries.slice(0, 6);
-  const drafts = summaries.filter((s) => s.state === 'draft').length;
+  const attention = useMemo(() => needsAttention(summaries, today), [summaries, today]);
+  const recent = useMemo(() => summaries.slice(0, 6), [summaries]);
+  const drafts = useMemo(() => summaries.filter((s) => s.state === 'draft').length, [summaries]);
+  const now = new Date();
   return (
     <div className="pl-page">
       <header className="pl-page-head">
@@ -100,7 +102,7 @@ export function Home({
                   <span className="pl-row-main">
                     <strong>{s.title}</strong>
                     <span>
-                      {versionLine(s)} · {editedLabel(s.last_edited_unix)}
+                      {versionLine(s)} · {editedLabel(s.last_edited_unix, now)}
                     </span>
                   </span>
                   <StateChip state={s.state} />

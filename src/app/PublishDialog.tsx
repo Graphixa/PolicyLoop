@@ -82,8 +82,16 @@ export function PublishDialog({
 
   return (
     <Dialog title={`Publish ${title}`} onClose={step === 'publishing' ? () => undefined : onClose} wide footer={footer}>
-      {step === 'checking' && <p role="status">Checking the approved document…</p>}
-      {step === 'publishing' && <p role="status">Publishing. Please keep PolicyLoop open.</p>}
+      {step === 'checking' && (
+        <p role="status" aria-live="polite" aria-atomic="true">
+          Checking the approved document…
+        </p>
+      )}
+      {step === 'publishing' && (
+        <p role="status" aria-live="polite" aria-atomic="true">
+          Publishing. Please keep PolicyLoop open.
+        </p>
+      )}
       {step === 'failed' && (
         <>
           <Banner tone="danger">Nothing was published. {error}</Banner>
@@ -116,7 +124,7 @@ export function PublishDialog({
         </div>
       )}
       {step === 'done' && result && (
-        <div role="status">
+        <div role="status" aria-live="polite" aria-atomic="true">
           <Banner tone="success">
             <strong>
               {title} v{result.version} is now live for staff.

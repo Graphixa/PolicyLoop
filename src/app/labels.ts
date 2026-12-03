@@ -26,6 +26,23 @@ export const interruptedLine: Record<InterruptedKind, string> = {
 export const noRollBackLine = 'Roll back is not available once publishing has started. Resume to finish it.';
 export const noResumeLine = 'There is nothing to resume. Roll back discards the unfinished publication.';
 
+export function recoveryStatusDescription(status: string): string {
+  switch (status) {
+    case 'ReplacementPresent':
+      return 'The newer save is currently on disk. You can put the earlier version back (your newer version will be kept in recovery files).';
+    case 'OriginalPresent':
+      return 'The document on disk already matches the earlier version.';
+    case 'Diverged':
+      return 'The document changed again afterwards, so automatic restore is unavailable. Inspect it in the editor.';
+    case 'LegacyRecord':
+      return 'Older recovery record without a replacement check; inspect manually.';
+    case 'Unavailable':
+      return 'The document could not be read from disk.';
+    default:
+      return status;
+  }
+}
+
 export const isReadOnly = (state: DocState) => state !== 'draft';
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -157,16 +174,28 @@ export function suggestId(collectionId: string, ids: (string | null)[]): string 
 export type Attention = { kind: 'awaiting' | 'overdue' | 'due_soon' | 'problem'; summary: DocumentSummary };
 export function needsAttention(list: DocumentSummary[], today: string): Attention[] {
   const out: Attention[] = [];
+  const seen = new Set<string>();
   for (const s of list) {
-    if (s.problem) out.push({ kind: 'problem', summary: s });
-    else if (s.state === 'awaiting_approval') out.push({ kind: 'awaiting', summary: s });
+    if (s.problem) {
+      out.push({ kind: 'problem', summary: s });
+      seen.add(s.path);
+    } else if (s.state === 'awaiting_approval') {
+      out.push({ kind: 'awaiting', summary: s });
+      seen.add(s.path);
+    }
   }
-  const seen = new Set(out.map((a) => a.summary.path));
+  const todayDay = dayNumber(today);
   for (const s of list) {
     if (seen.has(s.path)) continue; // one row per document; the more urgent reason wins
-    const group = reviewGroup(s.review_status, s.review_date, today);
-    if (group === 'overdue') out.push({ kind: 'overdue', summary: s });
-    else if (group === 'soon') out.push({ kind: 'due_soon', summary: s });
+    if (s.review_status === 'missing' || s.review_status === 'invalid') continue;
+    if (s.review_status === 'overdue') {
+      out.push({ kind: 'overdue', summary: s });
+      continue;
+    }
+    const revDay = s.review_date ? dayNumber(s.review_date) : null;
+    if (todayDay !== null && revDay !== null && revDay - todayDay <= dueSoonDays) {
+      out.push({ kind: 'due_soon', summary: s });
+    }
   }
   return out;
 }

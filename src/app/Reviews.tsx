@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApi } from './api';
 import { formatDate, reviewGroup, reviewLine, versionLine, type ReviewGroup } from './labels';
 import { updateMetadata } from '../metadata';
@@ -11,14 +11,21 @@ const groups: { key: ReviewGroup; title: string }[] = [
   { key: 'later', title: 'Later' },
   { key: 'none', title: 'No review date' },
 ];
+const collator = new Intl.Collator('en-AU');
 
 export function Reviews({ summaries, today, onOpen, onChanged }: { summaries: DocumentSummary[]; today: string; onOpen: (path: string) => void; onChanged: () => void }) {
   const [editing, setEditing] = useState<DocumentSummary | null>(null);
-  const live = summaries.filter((s) => s.problem === null);
-  const by = (key: ReviewGroup) =>
-    live
-      .filter((s) => reviewGroup(s.review_status, s.review_date, today) === key)
-      .sort((a, b) => (a.review_date ?? '').localeCompare(b.review_date ?? '') || a.title.localeCompare(b.title, 'en-AU'));
+  const grouped = useMemo(() => {
+    const map: Record<ReviewGroup, DocumentSummary[]> = { overdue: [], soon: [], later: [], none: [] };
+    for (const s of summaries) {
+      if (s.problem !== null) continue;
+      map[reviewGroup(s.review_status, s.review_date, today)].push(s);
+    }
+    for (const key of Object.keys(map) as ReviewGroup[]) {
+      map[key].sort((a, b) => (a.review_date ?? '').localeCompare(b.review_date ?? '') || collator.compare(a.title, b.title));
+    }
+    return map;
+  }, [summaries, today]);
 
   return (
     <div className="pl-page">
@@ -30,7 +37,7 @@ export function Reviews({ summaries, today, onOpen, onChanged }: { summaries: Do
       </header>
       {summaries.length === 0 && <Empty title="No documents yet">Review dates will appear here once you create policies.</Empty>}
       {groups.map(({ key, title }) => {
-        const list = by(key);
+        const list = grouped[key];
         if (!list.length) return null;
         return (
           <section key={key} className="pl-section" aria-labelledby={`rev-${key}`}>

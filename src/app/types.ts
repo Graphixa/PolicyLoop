@@ -80,3 +80,35 @@ export type InterruptedPublication = {
   problem: string | null;
 };
 export type RecoveryReport = { record: string; path: string; status: string; replacement_hash: number[] | null };
+
+export type ThemeTokens = {
+  brand?: string | null;
+  accent?: string | null;
+  body_size?: number | null;
+  heading_size?: number | null;
+  alert_accents?: Record<string, string>;
+  container_accents?: Record<string, string>;
+  boxes?: Record<string, { background?: string | null; border_pt?: number | null; padding_pt?: number | null }>;
+};
+export type ThemeConfig = { schema_version: number; extends?: string | null; tokens: ThemeTokens };
+export type DraftPreview = { source_hash: number[]; html: string; typst: string };
+
+export type CustomTemplate = { schema_version: number; name: string; body: string };
+
+export type BackupEntry = { path: string; size: number; hash: number[] };
+export type BackupManifest = { schema_version: number; entries: BackupEntry[] };
+export type BackupInspection = 'incomplete' | 'verified' | 'invalid';
+
+export type ConversionReview = { digest: number[]; markdown: string; warnings: string[]; assets: string[] };
+
+export type AutomationTrigger = 'manual' | 'review_due';
+export type RunOutcome = 'succeeded' | 'failed';
+export type AttemptInspection = { attempt: number; state: 'interrupted' | 'succeeded' | 'failed' };
+export type PublishedReviewEntry = {
+  transaction_id: string;
+  document_id: string;
+  revision: number;
+  title: string;
+  review_date: string | null;
+  status: ReviewStatus;
+};

@@ -49,6 +49,35 @@ Staff output is a separate configured root, not a child of private source. SQLit
 
 Use local workspace lock, compare source hash before writes, same-directory temp files and platform-appropriate safe replacement. Preserve recovery copies. Cloud folders are not transactional; prohibit concurrent writers across devices. Detect external changes and offer reload or save copy. Snapshot approved source, resolved substantive components, assets and metadata. Record content revision, theme/layout hashes, renderer version, fonts, build ID, output hashes and timestamps in manifest. Archive exact outputs. Build into staging, validate, journal, replace output, then commit manifest; recover interrupted steps idempotently. Batch is per-document atomic where filesystem permits, not globally atomic; report partial success. Stable filenames do not guarantee stable Drive links.
 
+### Interrupted-publishing IPC
+
+Unfinished publication transactions live under `publications/` (`{id}.prepared.json` without matching `{id}.committed.json` or `{id}.aborted.json`) and are surfaced to the desktop UI through a read-only inspection command paired with the existing recovery commands in `src-tauri/src/main.rs`:
+
+- `interrupted_publications() -> InterruptedPublication[]` (read-only; writes nothing and limits enumeration to 20,000 directory entries / 1,000 interrupted IDs). Each item has JSON shape:
+  - `transaction_id`: `string`
+  - `kind`: `"prepared" | "commit_started" | "lifecycle" | "replacement"` (`InterruptedKind`, `snake_case`)
+  - `profile`: `string | null` (output profile name when the prepared journal is readable)
+  - `files`: `string[]` (planned staff output filenames)
+  - `stage`: `"missing" | "incomplete" | "verified" | "invalid" | null` (`StageInspection`, `snake_case`)
+  - `can_resume`: `boolean` (`false` when `kind === "prepared"` or `problem !== null`)
+  - `can_roll_back`: `boolean` (`false` when `kind === "commit_started"` or `problem !== null`)
+  - `problem`: `string | null` (populated if the journal, stage or reservation record is missing, corrupt or mismatched; disables both actions)
+
+Recovery dispatch by `kind` (call `bundled_typst() -> string` when resolving `renderer: string | null`; if unavailable, pass `null` for HTML-only transactions):
+
+- `"prepared"` (private stage only; staff folder untouched):
+  - Roll back / abandon: `publication_abort({ id }) -> null`
+  - Resume: disallowed (`can_resume: false`)
+- `"commit_started"` (`{id}.committing.json` present; staff writes may be partial):
+  - Resume: `publication_resume({ id, renderer }) -> null`
+  - Roll back: disallowed (`can_roll_back: false`; core `abort_publication` refuses once commitment starts)
+- `"lifecycle"` (`{id}.lifecycle.json` present):
+  - Resume: `lifecycle_apply({ id, rollback: false, allowRemoval: false, renderer }) -> null` (Tauri 2 maps camelCase `allowRemoval` to Rust `allow_removal`)
+  - Roll back: `lifecycle_apply({ id, rollback: true, allowRemoval: false, renderer }) -> null`
+- `"replacement"` (`{id}.replacement.json` present):
+  - Resume: `publication_replacement_execute({ id, renderer }) -> null`
+  - Roll back: `publication_replacement_rollback({ id, renderer }) -> null`
+
 ## Theme and automation
 
 YAML tokens control typography, colour, spacing, page layout, logo and table/callout styling. Templates inherit base theme with collection overrides. Validate tokens and preview actual PDF. Dependency graph distinguishes substantive content from presentation; changes to templates that alter meaning require review. Automation triggers manual, publish, review due and scheduled CLI; actions rebuild, register export, backup and local notifications. Idempotency keys, bounded retries, dry run and audit events. No background execution when machine is off.

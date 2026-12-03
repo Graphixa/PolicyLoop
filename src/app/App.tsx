@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../icons';
 import { ApiContext, tauriApi, type Api } from './api';
 import { DocumentTab } from './DocumentTab';
 import { Home } from './Home';
+import { InterruptedPublishingDialog } from './InterruptedPublishingDialog';
 import { Library } from './Library';
 import { viewLabel, type View } from './nav';
 import { NewPolicyDialog } from './NewPolicyDialog';
@@ -12,7 +13,7 @@ import { Settings } from './Settings';
 import { Banner } from './ui';
 import { Welcome } from './Welcome';
 import { todayIso } from './labels';
-import type { CollectionEntry, DocumentSummary, PublishedDocument, RecoveryReport, WorkspaceStatus } from './types';
+import type { CollectionEntry, DocumentSummary, InterruptedPublication, PublishedDocument, RecoveryReport, WorkspaceStatus } from './types';
 
 const navItems: { view: View; icon: IconName }[] = [
   { view: 'home', icon: 'home' },
@@ -39,6 +40,9 @@ export function App({ api = tauriApi }: { api?: Api }) {
   const [published, setPublished] = useState<PublishedDocument[]>([]);
   const [collections, setCollections] = useState<CollectionEntry[]>([]);
   const [recovery, setRecovery] = useState<RecoveryReport[]>([]);
+  const [interrupted, setInterrupted] = useState<InterruptedPublication[]>([]);
+  const [laterChosen, setLaterChosen] = useState(false);
+  const [interruptedCheck, setInterruptedCheck] = useState('');
   const [loadError, setLoadError] = useState('');
   const [view, setView] = useState<View>('home');
   const [tabs, setTabs] = useState<DocTab[]>([]);
@@ -86,11 +90,29 @@ export function App({ api = tauriApi }: { api?: Api }) {
     };
   }, [api]);
 
+  const checkInterrupted = useCallback(async () => {
+    try {
+      setInterrupted(await api.interruptedPublications());
+      setInterruptedCheck('');
+    } catch (e) {
+      setInterrupted([]);
+      setInterruptedCheck(e instanceof Error ? e.message : String(e));
+    }
+  }, [api]);
+
   useEffect(() => {
     if (!workspace) return;
     void refresh();
     void api.recovery().then(setRecovery, () => setRecovery([]));
-  }, [workspace, api, refresh]);
+    setLaterChosen(false);
+    void checkInterrupted();
+  }, [workspace, api, refresh, checkInterrupted]);
+
+  // After Resume or Roll back, re-read what is still unfinished and what staff can now see.
+  const afterRecovery = useCallback(async () => {
+    await checkInterrupted();
+    await refresh();
+  }, [checkInterrupted, refresh]);
 
   // Library and the Review dates screen read dates; keep them honest if the app stays open past midnight.
   useEffect(() => {
@@ -191,6 +213,11 @@ export function App({ api = tauriApi }: { api?: Api }) {
                   <main id="main" className="pl-view" tabIndex={-1} aria-label={viewLabel[view]}>
                     {view === 'home' && (
                       <>
+                        {interruptedCheck && (
+                          <Banner tone="warn">
+                            PolicyLoop could not check for an interrupted publication. {interruptedCheck} Staff files were not changed. Look under Settings → Maintenance before publishing again.
+                          </Banner>
+                        )}
                         {recovery.length > 0 && (
                           <Banner
                             tone="warn"
@@ -232,6 +259,8 @@ export function App({ api = tauriApi }: { api?: Api }) {
                             setView('home');
                             setSummaries([]);
                             setPublished([]);
+                            setInterrupted([]);
+                            setInterruptedCheck('');
                           });
                         }}
                       />
@@ -257,6 +286,7 @@ export function App({ api = tauriApi }: { api?: Api }) {
               </div>
             </div>
           </div>
+          {interrupted.length > 0 && !laterChosen && <InterruptedPublishingDialog items={interrupted} onChanged={afterRecovery} onLater={() => setLaterChosen(true)} />}
           {creating && (
             <NewPolicyDialog
               summaries={summaries}

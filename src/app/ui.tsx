@@ -27,8 +27,11 @@ export function Empty({ title, children, action }: { title: string; children?: R
 
 const focusable = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-/** Modal dialog: labelled, closes on Escape, keeps Tab inside, and returns focus on close. */
-export function Dialog({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+/**
+ * Modal dialog: labelled, closes on Escape, keeps Tab inside, and returns focus on close.
+ * A `blocking` dialog has no close button and ignores Escape and outside clicks, so a decision is required.
+ */
+export function Dialog({ title, onClose, children, wide, footer, blocking }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; blocking?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -39,7 +42,7 @@ export function Dialog({ title, onClose, children, wide, footer }: { title: stri
     return () => previous?.focus?.();
   }, []);
   return (
-    <div className="pl-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="pl-scrim" onMouseDown={(e) => !blocking && e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         className={`pl-dialog${wide ? ' pl-dialog-wide' : ''}`}
@@ -49,7 +52,7 @@ export function Dialog({ title, onClose, children, wide, footer }: { title: stri
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
-            onClose();
+            if (!blocking) onClose();
           }
           if (e.key === 'Tab' && ref.current) {
             const items = Array.from(ref.current.querySelectorAll<HTMLElement>(focusable));
@@ -68,9 +71,11 @@ export function Dialog({ title, onClose, children, wide, footer }: { title: stri
       >
         <header className="pl-dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="pl-btn pl-btn-quiet" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
+          {!blocking && (
+            <button type="button" className="pl-btn pl-btn-quiet" aria-label="Close" onClick={onClose}>
+              ×
+            </button>
+          )}
         </header>
         <div className="pl-dialog-body">{children}</div>
         {footer && <footer className="pl-dialog-foot">{footer}</footer>}

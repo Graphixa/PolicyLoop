@@ -8,6 +8,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 import type { Editor } from '@tiptap/core';
 import { App } from './App';
 import { FakeBackend, sampleSource } from './fakeBackend';
+import type { InterruptedPublication } from './types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -283,6 +284,114 @@ describe('published and recovery', () => {
     await mount(api);
     expect(text()).toContain('interrupted save');
     expect(text()).toContain('Your documents were not changed');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe('interrupted publishing', () => {
+  const interruptedItem = (over: Partial<InterruptedPublication> = {}): InterruptedPublication => ({
+    transaction_id: 'pub-100',
+    kind: 'lifecycle',
+    profile: 'staff',
+    files: ['POL-3.html', 'POL-1.html'],
+    stage: 'verified',
+    can_resume: true,
+    can_roll_back: true,
+    problem: null,
+    ...over,
+  });
+  const dialog = () => host.querySelector<HTMLElement>('[role="dialog"]');
+
+  it('asks at open, before anything else, and offers both Resume and Roll back', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem()];
+    await mount(api);
+    const d = dialog()!;
+    expect(d).not.toBeNull();
+    expect(d.getAttribute('aria-modal')).toBe('true');
+    expect(d.textContent).toContain('Finish or roll back an interrupted publication');
+    expect(d.textContent).toContain('pub-100');
+    expect(d.textContent).toContain('2 files');
+    expect(byText('Resume', d)).toBeDefined();
+    expect(byText('Roll back', d)).toBeDefined();
+    expect((byText('Resume', d) as HTMLButtonElement).disabled).toBe(false);
+    expect((byText('Roll back', d) as HTMLButtonElement).disabled).toBe(false);
+    expect(api.calls).toContain('interrupted_publications');
+    expect(api.calls.filter((c) => c.startsWith('resume') || c.startsWith('roll_back'))).toEqual([]);
+  });
+
+  it('cannot be dismissed with Escape or by clicking outside, and has no close button', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem()];
+    await mount(api);
+    await act(async () => {
+      dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector('.pl-scrim')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    await settle();
+    expect(dialog()).not.toBeNull();
+    expect(byText('Close', dialog()!)).toBeUndefined();
+  });
+
+  it('does not appear when nothing is interrupted', async () => {
+    const api = library();
+    await mount(api);
+    expect(api.calls).toContain('interrupted_publications');
+    expect(dialog()).toBeNull();
+    expect(text()).not.toContain('interrupted publication');
+  });
+
+  it('Resume finishes the publication and the prompt goes away', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem()];
+    await mount(api);
+    await click('Resume', dialog()!);
+    expect(api.calls).toContain('resume:pub-100');
+    expect(dialog()).toBeNull();
+  });
+
+  it('Roll back asks first, and does nothing if the administrator declines', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem()];
+    await mount(api);
+    (window.confirm as ReturnType<typeof vi.fn>).mockReturnValueOnce(false);
+    await click('Roll back', dialog()!);
+    expect(api.calls.some((c) => c.startsWith('roll_back'))).toBe(false);
+    expect(dialog()).not.toBeNull();
+    await click('Roll back', dialog()!);
+    expect(api.calls).toContain('roll_back:pub-100');
+    expect(dialog()).toBeNull();
+  });
+
+  it('shows the reason and keeps the prompt when an action fails', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem({ kind: 'commit_started', can_roll_back: false })];
+    api.failNextRecovery = 'Conflicting staff artifact; manual recovery required';
+    await mount(api);
+    await click('Resume', dialog()!);
+    expect(dialog()!.textContent).toContain('Conflicting staff artifact');
+    expect(dialog()!.textContent).toContain('Nothing else was changed');
+    await click('Resume', dialog()!);
+    expect(dialog()).toBeNull();
+  });
+
+  it('disables Roll back once publishing has started and says why', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem({ kind: 'commit_started', can_roll_back: false })];
+    await mount(api);
+    expect((byText('Roll back', dialog()!) as HTMLButtonElement).disabled).toBe(true);
+    expect(dialog()!.textContent).toContain('not available once publishing has started');
+  });
+
+  it('never traps the administrator behind a record it cannot act on', async () => {
+    const api = library();
+    api.interruptedPubs = [interruptedItem({ kind: 'prepared', can_resume: false, can_roll_back: false, files: [], stage: null, problem: 'expected value at line 1' })];
+    await mount(api);
+    expect(dialog()!.textContent).toContain('could not be read');
+    await click('Decide later', dialog()!);
+    expect(dialog()).toBeNull();
   });
 });
 

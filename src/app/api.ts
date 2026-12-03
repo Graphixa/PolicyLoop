@@ -4,6 +4,7 @@ import type {
   Change,
   CollectionEntry,
   DocumentSummary,
+  InterruptedPublication,
   PublishedDocument,
   PublishOptions,
   PublishPlan,
@@ -43,6 +44,19 @@ export interface Api {
   openInShell(path: string, reveal: boolean): Promise<void>;
   bundledTypst(): Promise<string | null>;
   recovery(): Promise<RecoveryReport[]>;
+  /** Unfinished publication transactions; read-only. */
+  interruptedPublications(): Promise<InterruptedPublication[]>;
+  resumeInterrupted(item: InterruptedPublication): Promise<void>;
+  rollBackInterrupted(item: InterruptedPublication): Promise<void>;
+}
+
+/** Recovery reuses the existing commands; the transaction kind decides which one applies. */
+async function renderer(): Promise<string | null> {
+  try {
+    return await invoke<string>('bundled_typst');
+  } catch {
+    return null;
+  }
 }
 
 export const tauriApi: Api = {
@@ -72,6 +86,21 @@ export const tauriApi: Api = {
   compare: (before, after) => invoke('compare_revision', { before, after }),
   openInShell: (path, reveal) => invoke('open_in_shell', { path, reveal }),
   recovery: () => invoke('inspect_recovery'),
+  interruptedPublications: () => invoke('interrupted_publications'),
+  resumeInterrupted: async ({ transaction_id: id, kind }) => {
+    const r = await renderer();
+    if (kind === 'commit_started') return invoke('publication_resume', { id, renderer: r });
+    if (kind === 'lifecycle') return invoke('lifecycle_apply', { id, rollback: false, allowRemoval: false, renderer: r });
+    if (kind === 'replacement') return invoke('publication_replacement_execute', { id, renderer: r });
+    throw new Error('This publication has nothing to resume.');
+  },
+  rollBackInterrupted: async ({ transaction_id: id, kind }) => {
+    const r = await renderer();
+    if (kind === 'prepared') return invoke('publication_abort', { id });
+    if (kind === 'lifecycle') return invoke('lifecycle_apply', { id, rollback: true, allowRemoval: false, renderer: r });
+    if (kind === 'replacement') return invoke('publication_replacement_rollback', { id, renderer: r });
+    throw new Error('This publication cannot be rolled back once publishing has started.');
+  },
   bundledTypst: async () => {
     try {
       return await invoke<string>('bundled_typst');

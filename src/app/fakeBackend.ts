@@ -12,6 +12,7 @@ import type {
   PublishPlan,
   PublishResult,
   RecentWorkspace,
+  InterruptedPublication,
   RecoveryReport,
   ReviewStatus,
   Revision,
@@ -311,6 +312,29 @@ export class FakeBackend implements Api {
   }
   async bundledTypst() {
     return null;
+  }
+  interruptedPubs: InterruptedPublication[] = [];
+  async interruptedPublications() {
+    this.log('interrupted_publications');
+    return [...this.interruptedPubs];
+  }
+  failNextRecovery: string | null = null;
+  private closeInterrupted(item: InterruptedPublication, action: string) {
+    this.log(`${action}:${item.transaction_id}`);
+    if (this.failNextRecovery) {
+      const message = this.failNextRecovery;
+      this.failNextRecovery = null;
+      throw new Error(message);
+    }
+    this.interruptedPubs = this.interruptedPubs.filter((x) => x.transaction_id !== item.transaction_id);
+  }
+  async resumeInterrupted(item: InterruptedPublication) {
+    if (!item.can_resume) throw new Error('This publication has nothing to resume.');
+    this.closeInterrupted(item, 'resume');
+  }
+  async rollBackInterrupted(item: InterruptedPublication) {
+    if (!item.can_roll_back) throw new Error('This publication cannot be rolled back once publishing has started.');
+    this.closeInterrupted(item, 'roll_back');
   }
   interrupted: RecoveryReport[] = [];
   async recovery() {

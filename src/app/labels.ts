@@ -1,4 +1,4 @@
-import type { DocState, DocumentSummary, ReviewStatus } from './types';
+import type { DocState, DocumentSummary, InterruptedKind, ReviewStatus } from './types';
 
 // Vocabulary is fixed in docs/UX_BRIEF.md section 3. "Review" is reserved for review dates.
 export const stateLabel: Record<DocState, string> = {
@@ -15,6 +15,16 @@ export const primaryActionFor: Record<DocState, { action: PrimaryAction; label: 
   approved: { action: 'publish', label: 'Publish' },
   published: { action: 'new_draft', label: 'Create new draft' },
 };
+
+/** Plain-language account of an unfinished publication, by how far it got (docs/UX_BRIEF.md section 8). */
+export const interruptedLine: Record<InterruptedKind, string> = {
+  prepared: 'This publication was prepared but not published. The staff folder has not been changed.',
+  commit_started: 'Publishing started and may have stopped part-way, so some files may already be in the staff folder. Resume adds the missing files and never overwrites a file that is different.',
+  lifecycle: 'An update to the published documents started and stopped part-way. Resume finishes it. Roll back puts the earlier files back.',
+  replacement: 'A replacement of the published documents started and stopped part-way. Resume finishes it. Roll back puts the earlier files back.',
+};
+export const noRollBackLine = 'Roll back is not available once publishing has started. Resume to finish it.';
+export const noResumeLine = 'There is nothing to resume. Roll back discards the unfinished publication.';
 
 export const isReadOnly = (state: DocState) => state !== 'draft';
 

@@ -680,6 +680,75 @@ impl crate::locking::WriterGuard{
  }
 }
 
+/// How far an unfinished publication transaction got, which decides the recovery actions.
+#[derive(Debug,Serialize,PartialEq,Eq,Clone,Copy)]
+#[serde(rename_all="snake_case")]
+pub enum InterruptedKind{
+ /// Planned or staged privately; staff output was never touched.
+ Prepared,
+ /// First-time commit started; staff output may be partly written. Resume only.
+ CommitStarted,
+ /// Changed-set lifecycle reserved or part applied over an earlier publication.
+ Lifecycle,
+ /// Whole-publication replacement reserved or part applied.
+ Replacement,
+}
+#[derive(Debug,Serialize)]
+pub struct InterruptedPublication{
+ pub transaction_id:String,pub kind:InterruptedKind,pub profile:Option<String>,
+ /// Output file names the transaction would publish.
+ pub files:Vec<String>,pub stage:Option<StageInspection>,
+ /// Existing recovery commands that apply: `publication_resume`/`lifecycle_apply`/`publication_replacement_execute`.
+ pub can_resume:bool,
+ /// `publication_abort`/`lifecycle_apply` (rollback)/`publication_replacement_rollback`.
+ pub can_roll_back:bool,
+ /// Set when the journal could not be read; no action is offered for such a record.
+ pub problem:Option<String>,
+}
+const MAX_PUBLICATION_ENTRIES:usize=20000;
+const MAX_INTERRUPTED:usize=1000;
+impl crate::locking::WriterGuard{
+ /// Read-only list of publication transactions that were started and neither committed nor aborted.
+ /// Writes nothing, and does not attempt recovery. Sorted by transaction ID.
+ pub fn interrupted_publications(&self)->io::Result<Vec<InterruptedPublication>>{
+  use std::fs;
+  let root=self.source.join("publications");
+  let m=fs::symlink_metadata(&root)?;
+  if !m.is_dir()||m.file_type().is_symlink()||fs::canonicalize(&root)?!=root{return Err(io::Error::other("Invalid publication directory"));}
+  let exists=|name:String|->io::Result<bool>{match fs::symlink_metadata(root.join(name)){Ok(_)=>Ok(true),Err(e) if e.kind()==io::ErrorKind::NotFound=>Ok(false),Err(e)=>Err(e)}};
+  let mut ids=std::collections::BTreeSet::new();
+  for (i,item) in fs::read_dir(&root)?.enumerate(){
+   if i>=MAX_PUBLICATION_ENTRIES{return Err(io::Error::new(io::ErrorKind::InvalidData,"Publication enumeration limit"));}
+   let item=item?;
+   if let Some(id)=item.file_name().to_str().and_then(|n|n.strip_suffix(".prepared.json")){
+    if !exists(format!("{id}.aborted.json"))?&&!exists(format!("{id}.committed.json"))?{ids.insert(id.to_owned());}
+   }
+  }
+  if ids.len()>MAX_INTERRUPTED{return Err(io::Error::new(io::ErrorKind::InvalidData,"Interrupted publication limit"));}
+  let mut out=Vec::new();
+  for id in ids{
+   let kind=if !safe_name(&id){InterruptedKind::Prepared}
+    else if exists(format!("{id}.replacement.json"))?{InterruptedKind::Replacement}
+    else if exists(format!("{id}.lifecycle.json"))?{InterruptedKind::Lifecycle}
+    else if exists(format!("{id}.committing.json"))?{InterruptedKind::CommitStarted}
+    else{InterruptedKind::Prepared};
+   let journal=if safe_name(&id){self.prepared_publication(&id).map_err(|e|e.to_string())}else{Err("Unrecognised transaction name".to_string())};
+   out.push(match journal{
+    Ok(journal)=>{
+     let (stage,problem)=match self.inspect_publication_stage(&id){Ok(s)=>(Some(s),None),Err(e)=>(None,Some(e.to_string()))};
+     InterruptedPublication{
+      transaction_id:id,kind,profile:Some(journal.manifest.profile),files:journal.manifest.entries.into_iter().map(|e|e.output_name).collect(),stage,
+      can_resume:problem.is_none()&&kind!=InterruptedKind::Prepared,
+      can_roll_back:problem.is_none()&&kind!=InterruptedKind::CommitStarted,problem,
+     }
+    }
+    Err(problem)=>InterruptedPublication{transaction_id:id,kind,profile:None,files:Vec::new(),stage:None,can_resume:false,can_roll_back:false,problem:Some(problem)},
+   });
+  }
+  Ok(out)
+ }
+}
+
 #[derive(Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PdfProvenance{
@@ -1566,3 +1635,94 @@ impl crate::locking::WriterGuard{
  }
 }
 
+
+#[cfg(test)]
+mod interrupted_listing_tests {
+ use super::*;
+ use std::{fs,path::{Path,PathBuf}};
+ type Fixture=(tempfile::TempDir,crate::locking::WriterGuard,PathBuf,PathBuf,Vec<PublicationSelection>);
+ /// Synthetic workspace with two approved documents and an HTML profile.
+ fn fixture()->Fixture{
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  fs::create_dir(&s).unwrap();fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Synthetic").unwrap();
+  let g=crate::locking::WriterGuard::acquire(&w).unwrap();
+  g.create_collection("policies",crate::collections::Collection{schema_version:1,name:"Policies".into(),required_metadata:vec![],review_interval_months:12}).unwrap();
+  g.create_theme("base",crate::theme::Theme::parse("schema_version: 1\ntokens:\n  brand: Synthetic\n  accent: '#245b59'\n  body_size: 11\n  heading_size: 18\n").unwrap()).unwrap();
+  g.create_output_profile(&OutputProfile{schema_version:1,name:"staff".into(),html:true,pdf:false}).unwrap();
+  let mut selection=Vec::new();
+  for id in ["A","B"]{
+   let filename=format!("{id}.md");let path=Path::new(&filename);
+   let source=format!("---\nid: {id}\ntitle: Policy {id}\ncollection: policies\n---\nApproved content {id}\n");
+   let saved=g.create_managed_document(path,&source).unwrap();
+   g.checkpoint(path,saved.hash,"Initial").unwrap();g.request_review(id,1,"Reviewer").unwrap();
+   g.capture_approval_candidate(path,1,saved.hash,"Approver").unwrap();
+   g.finalise_approval(id,1,g.approval_candidate_digest(id,1).unwrap(),"Approver").unwrap();
+   selection.push(PublicationSelection{id:id.into(),revision:1});
+  }
+  (t,g,s,o,selection)
+ }
+ fn ready(g:&crate::locking::WriterGuard,id:&str,selection:&[PublicationSelection]){
+  let plan=g.prepare_selected_publication(id,"staff","base",selection,None).unwrap();
+  for entry in &plan.manifest.entries{g.stage_approved_html(id,&entry.output_name,"base").unwrap();}
+  g.seal_publication_stage(id).unwrap();g.archive_sealed_stage(id).unwrap();g.mark_publication_ready(id).unwrap();
+ }
+ /// Every file under `dir` with its bytes, for before/after comparison.
+ fn snapshot(dir:&Path)->Vec<(String,Vec<u8>)>{
+  let mut out:Vec<_>=fs::read_dir(dir).unwrap().map(|e|{let e=e.unwrap();let p=e.path();(e.file_name().to_string_lossy().into_owned(),if p.is_file(){fs::read(p).unwrap()}else{Vec::new()})}).collect();
+  out.sort();out
+ }
+ #[test]
+ fn clean_workspace_lists_nothing(){
+  let (_t,g,s,o,selection)=fixture();
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  // A closed transaction is not unfinished either.
+  ready(&g,"done",&selection);g.commit_new_html_publication("done").unwrap();
+  let staff=snapshot(&o);let private=snapshot(&s.join("publications"));
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  assert_eq!(snapshot(&o),staff);assert_eq!(snapshot(&s.join("publications")),private);
+ }
+ #[test]
+ fn interrupted_commit_is_listed_read_only_and_resume_keeps_written_bytes(){
+  let (_t,g,s,o,selection)=fixture();
+  ready(&g,"first",&selection);
+  assert!(g.commit_new_publication_with_hook("first",None,|n|if n==1{Err(io::Error::other("Injected interruption"))}else{Ok(())}).is_err());
+  let staff=snapshot(&o);let private=snapshot(&s.join("publications"));
+  assert_eq!(staff.len(),1,"one file written before the interruption");
+  let listed=g.interrupted_publications().unwrap();
+  assert_eq!(listed.len(),1);
+  let item=&listed[0];
+  assert_eq!((item.transaction_id.as_str(),item.kind,item.can_resume,item.can_roll_back),("first",InterruptedKind::CommitStarted,true,false));
+  assert_eq!(item.profile.as_deref(),Some("staff"));assert_eq!(item.files.len(),2);assert!(item.problem.is_none());
+  assert_eq!(snapshot(&o),staff,"listing must not touch staff output");
+  assert_eq!(snapshot(&s.join("publications")),private,"listing must not touch private records");
+  // Rolling back is refused once the commit started; the transaction stays listed and staff bytes are unchanged.
+  assert!(g.abort_publication("first").is_err());
+  assert_eq!(g.interrupted_publications().unwrap().len(),1);assert_eq!(snapshot(&o),staff);
+  g.resume_new_html_publication("first").unwrap();
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  let after=snapshot(&o);assert_eq!(after.len(),2);
+  assert!(after.iter().any(|f|f==&staff[0]),"file written before the interruption keeps its exact bytes");
+ }
+ #[test]
+ fn prepared_transaction_is_listed_and_abort_leaves_staff_output_untouched(){
+  let (_t,g,_s,o,selection)=fixture();
+  ready(&g,"pending",&selection);
+  let staff=snapshot(&o);assert!(staff.is_empty());
+  let listed=g.interrupted_publications().unwrap();
+  assert_eq!(listed.len(),1);
+  assert_eq!((listed[0].kind,listed[0].can_resume,listed[0].can_roll_back),(InterruptedKind::Prepared,false,true));
+  assert_eq!(listed[0].stage,Some(StageInspection::Verified));
+  g.abort_publication("pending").unwrap();
+  assert!(g.interrupted_publications().unwrap().is_empty());
+  assert_eq!(snapshot(&o),staff,"rolling back must not write to or remove from staff output");
+ }
+ #[test]
+ fn unreadable_journal_is_listed_without_actions(){
+  let (_t,g,s,_o,_selection)=fixture();
+  fs::write(s.join("publications/broken.prepared.json"),b"not json").unwrap();
+  let listed=g.interrupted_publications().unwrap();
+  assert_eq!(listed.len(),1);
+  assert!(listed[0].problem.is_some()&&!listed[0].can_resume&&!listed[0].can_roll_back);
+ }
+}

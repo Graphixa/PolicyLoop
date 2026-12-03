@@ -8,7 +8,7 @@ Conventions:
 - New frontend code lives under `src/app/`. The previous panels are reachable under Settings > Maintenance (`src/legacy/LegacyApp.tsx`, lazily loaded) until each capability has a replacement.
 - Tests: Rust unit tests with temporary workspaces; Vitest with an in-memory fake backend (`src/app/fakeBackend.ts`) that follows the same state and version rules. The fake also powers a browser preview in `vite` development only (`/?open=1`, synthetic data).
 
-Evidence key (all run on 2026-12-02, Windows, in this workspace): `cargo test -p policyloop-core --no-fail-fast` = 86 passed, 1 failed (the failure is pre-existing, see Risks); `cargo check` in `src-tauri` clean; `tsc --noEmit` clean; `vitest run` = 14 files, 201 tests passed; `vite build` succeeded.
+Evidence key, updated 2026-12-03 after the interrupted-publishing prompt and ADR-016 deterministic PDF fix: `cargo test` in `crates/core` = 93 lib + 3 bin + 1 integration (`library_baseline`) passed, 0 failed; `cargo check` in `src-tauri` clean; `npm test` (`vitest run`) = 14 files, 209 tests passed; `npm run build` (`tsc --noEmit && vite build`) succeeded. Earlier figures (all run on 2026-12-02, Windows, in this workspace): `cargo test -p policyloop-core --no-fail-fast` = 86 passed, 1 failed (the failure is pre-existing, see Risks); `cargo check` in `src-tauri` clean; `tsc --noEmit` clean; `vitest run` = 14 files, 201 tests passed; `vite build` succeeded.
 
 ## Phase 0 — Plan and decisions
 - [x] `docs/UX_BRIEF.md` (brief, vocabulary, prototype review).
@@ -57,7 +57,7 @@ Acceptance: Draft → Awaiting approval → Approved → Published runs end to e
 
 ## Phase 5 — Published, recovery and settings (UX-05)
 - [x] Published list: open file, show in folder, staff folder check, per-file warnings for missing or changed files. Evidence: UI test with the fake shell. The real `explorer.exe` call is untested.
-- [ ] Launch-time recovery prompts. Done: a banner for interrupted saves (`inspect_recovery`), tested. Not done: interrupted publishing (Resume or Roll back) and recovery record actions; they remain in Settings > Maintenance.
+- [ ] Launch-time recovery prompts. Done: a banner for interrupted saves (`inspect_recovery`), tested; a blocking prompt for interrupted publishing (Resume or Roll back) shown on workspace open, backed by the read-only `interrupted_publications` command. Evidence 2026-12-03: `publication::interrupted_listing_tests` (4) and `App.test.tsx` "interrupted publishing" (8). Not done: recovery record actions for interrupted saves (they remain in Settings > Maintenance), a lifecycle or replacement listing test, and a run in a Tauri window.
 - [ ] Settings: You, Workspace, Publishing and Maintenance are built. Not built: Branding (theme editor with impact preview), Templates and collections, Backup, Import and Automation as first-class pages; all remain reachable through the legacy tools.
 
 ## Phase 6 — Quality and release evidence (UX-06 to UX-08)
@@ -70,7 +70,7 @@ Acceptance: Draft → Awaiting approval → Approved → Published runs end to e
 - Version numbering is derived by counting distinct published revisions per document; it must be documented as such in the user guide.
 - Single-document publish re-renders the whole current selection; PDF output may be slow for large libraries (measure in Phase 6).
 - PDF publishing needs the bundled Typst; HTML-only workspaces are supported and Settings says which formats are active. The PDF path was not exercised by the new workflow tests (they publish HTML only).
-- Pre-existing failure, not caused by this work: `publication::publication_acceptance::approved_pdf_publication_compiles_and_preserves_staff_on_interrupt` fails (PDF hash mismatch with Typst installed locally); confirmed failing on an unmodified checkout. Also `cargo clippy -D warnings` reports older warnings in other modules.
+- `publication::publication_acceptance::approved_pdf_publication_compiles_and_preserves_staff_on_interrupt` was resolved on 2026-12-03 by pinning Typst `--creation-timestamp` to `FinalApproval.approved_at_unix` (ADR-016). `cargo clippy -D warnings` still reports older warnings in other modules.
 - Existing legacy panels keep their direct commands; they remain subject to the same backend invariants. Their stylesheet loads globally once Advanced tools are opened; the new application was checked visually afterwards and was unaffected, but the CSS is not isolated.
 - Editing a document's review date changes its bytes, so a published document becomes a Draft until re-approved and republished. The Set review date dialog says so.
 - `src/tokens.css` was split from `src/style.css`; `designTokens.test.ts` reads the new file.

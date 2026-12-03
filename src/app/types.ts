@@ -67,4 +67,16 @@ export type RecentWorkspace = { name: string; source: string; output: string };
 export type CollectionEntry = { id: string; schema: { name: string; required_metadata: string[]; review_interval_months: number } };
 export type Revision = { id: string; number: number; hash: number[]; summary: string; source: string };
 export type Change = { line: number; before: string | null; after: string | null };
+export type InterruptedKind = 'prepared' | 'commit_started' | 'lifecycle' | 'replacement';
+/** An unfinished publication transaction reported by the core. stage is the private staging check. */
+export type InterruptedPublication = {
+  transaction_id: string;
+  kind: InterruptedKind;
+  profile: string | null;
+  files: string[];
+  stage: 'missing' | 'incomplete' | 'verified' | 'invalid' | null;
+  can_resume: boolean;
+  can_roll_back: boolean;
+  problem: string | null;
+};
 export type RecoveryReport = { record: string; path: string; status: string; replacement_hash: number[] | null };

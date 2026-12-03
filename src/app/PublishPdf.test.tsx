@@ -7,6 +7,7 @@ const { openMock } = vi.hoisted(() => ({ openMock: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: (...args: unknown[]) => openMock(...args) }));
 
 import { ApiContext } from './api';
+import { DocumentTab } from './DocumentTab';
 import { FakeBackend, sampleSource } from './fakeBackend';
 import { PublishDialog } from './PublishDialog';
 import { PublishingSettings } from './PublishingSettings';
@@ -194,5 +195,89 @@ describe('Settings > Publishing', () => {
     openMock.mockResolvedValue('D:\\Apps\\typst.exe');
     await click('Choose Typst location…');
     expect(fact('Location')).toBe('D:\\Apps\\typst.exe');
+  });
+});
+
+describe('Draft PDF preview', () => {
+  it('saves dirty draft edits, compiles via draft_pdf to a temp folder (never staff) and reveals via shell', async () => {
+    const api = await workspace({ typst: true });
+    api.seed('draft.md', sampleSource('POL-2', 'Hand hygiene draft', 'clinical', '2027-06-01', body));
+    const summaries = await api.summaries('2026-12-03');
+    const summary = summaries.find((s) => s.path === 'draft.md');
+
+    root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <ApiContext.Provider value={api}>
+          <DocumentTab
+            path="draft.md"
+            summary={summary}
+            visible
+            today="2026-12-03"
+            actor="Administrator"
+            collectionName={() => 'Clinical care'}
+            onChanged={() => undefined}
+            onMeta={() => undefined}
+            onPublished={() => undefined}
+          />
+        </ApiContext.Provider>,
+      ),
+    );
+    await settle();
+
+    await click('Source');
+    const area = host.querySelector<HTMLTextAreaElement>('textarea.pl-source-area')!;
+    await act(async () => {
+      const next = area.value.replace('Keep people safe.', 'Keep all patients safe.');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, next);
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+
+    await click('Preview as PDF');
+    expect((await api.readDocument('draft.md')).text).toContain('Keep all patients safe.');
+    expect(api.calls).toContain('draft_pdf:draft.md:default');
+    expect(api.calls).toContain('save_draft_pdf:draft.md');
+    expect(api.staffFiles.has('POL-2.pdf')).toBe(false);
+    expect(api.staffFiles.size).toBe(0);
+    expect(api.opened).toHaveLength(1);
+    expect(api.opened[0].reveal).toBe(true);
+    expect(api.opened[0].path).toContain('policyloop-draft-previews\\draft-draft-preview.pdf');
+    expect(api.opened[0].path).not.toContain('D:\\Staff');
+    expect(api.draftPdfPreviews.get(api.opened[0].path)).toBeDefined();
+    expect(text()).toContain('outside the staff folder');
+  });
+
+  it('shows the exact typst_status reason when Typst is unavailable', async () => {
+    const api = await workspace({ typst: false });
+    api.seed('draft.md', sampleSource('POL-2', 'Hand hygiene draft', 'clinical', '2027-06-01', body));
+    const summaries = await api.summaries('2026-12-03');
+    const summary = summaries.find((s) => s.path === 'draft.md');
+
+    root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <ApiContext.Provider value={api}>
+          <DocumentTab
+            path="draft.md"
+            summary={summary}
+            visible
+            today="2026-12-03"
+            actor="Administrator"
+            collectionName={() => 'Clinical care'}
+            onChanged={() => undefined}
+            onMeta={() => undefined}
+            onPublished={() => undefined}
+          />
+        </ApiContext.Provider>,
+      ),
+    );
+    await settle();
+
+    await click('Preview as PDF');
+    expect(text()).toContain('Typst 0.13.1 was not found. PolicyLoop looked in its own renderer folder');
+    expect(api.calls.some((c) => c.startsWith('draft_pdf:'))).toBe(false);
+    expect(api.opened).toHaveLength(0);
+    expect(api.staffFiles.size).toBe(0);
   });
 });

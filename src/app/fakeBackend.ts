@@ -934,9 +934,26 @@ export class FakeBackend implements Api {
       typst: `// Theme ${theme}\n= ${title}\n`,
     };
   }
-  async draftPdf(_path: string, _theme: string, executable: string): Promise<number[]> {
+  draftPdfPreviews = new Map<string, number[]>();
+  async draftPdf(path: string, theme: string, executable: string): Promise<number[]> {
+    this.log(`draft_pdf:${path}:${theme}`);
     if (!executable.trim()) throw new Error('Trusted Typst executable required');
-    return Array.from(new TextEncoder().encode('%PDF-1.7\n%%EOF\n'));
+    this.doc(path);
+    return Array.from(new TextEncoder().encode(`%PDF-1.7\n% ${path} (${theme})\n%%EOF\n`));
+  }
+  async saveDraftPdf(path: string, bytes: number[]): Promise<string> {
+    this.log(`save_draft_pdf:${path}`);
+    if (!this.open) throw new Error('No workspace is open');
+    const stem =
+      path
+        .replace(/^.*[\\/]/, '')
+        .replace(/\.md$/i, '')
+        .replace(/[^a-z0-9_-]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase() || 'draft';
+    const previewPath = `C:\\Users\\Local\\AppData\\Local\\Temp\\policyloop-draft-previews\\${stem}-draft-preview.pdf`;
+    this.draftPdfPreviews.set(previewPath, [...bytes]);
+    return previewPath;
   }
 
   // Templates

@@ -475,7 +475,7 @@ impl WriterGuard {
             Ok(p) if p.pdf && p.html => {}
             Ok(_) => {
                 return Err(other(format!(
-                    "A profile named \u{201c}{successor}\u{201d} already exists with different formats. Use the advanced output profile tools to migrate this workspace."
+                    "A profile named \u{201c}{successor}\u{201d} already exists with different formats. Manage custom profiles with the PolicyLoop CLI before enabling PDF publishing."
                 )))
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => self.fork_output_profile(&existing, &html_pdf(&successor))?,

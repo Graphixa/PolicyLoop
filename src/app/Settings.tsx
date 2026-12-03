@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { useApi } from './api';
 import { PublishingSettings } from './PublishingSettings';
 import {
@@ -24,8 +24,6 @@ const sections: { id: SettingsSection; label: string }[] = [
   { id: 'maintenance', label: 'Maintenance' },
 ];
 
-const Advanced = lazy(() => import('../legacy/LegacyApp').then((m) => ({ default: m.LegacyApp })));
-
 export function Settings({
   workspace,
   actor,
@@ -50,7 +48,6 @@ export function Settings({
   onChanged?: () => void;
 }) {
   const api = useApi();
-  const [advanced, setAdvanced] = useState(false);
   const [error, setError] = useState('');
   const [name, setName] = useState(actor);
   const [localSection, setLocalSection] = useState<SettingsSection>('general');
@@ -142,19 +139,6 @@ export function Settings({
         <section className="pl-section" aria-labelledby="set-adv">
           <h2 id="set-adv">Maintenance and recovery</h2>
           <RecoveryTools onOpen={onOpen} onChanged={onChanged} />
-
-          <h3>Legacy tools</h3>
-          <p className="pl-muted">Fallback interface for output profiles, raw validation and legacy workspace diagnostics.</p>
-          <button type="button" className="pl-btn" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}>
-            {advanced ? 'Hide advanced tools' : 'Show advanced tools'}
-          </button>
-          {advanced && (
-            <div className="pl-advanced">
-              <Suspense fallback={<p role="status">Loading…</p>}>
-                <Advanced attach={workspace} />
-              </Suspense>
-            </div>
-          )}
         </section>
       )}
     </div>

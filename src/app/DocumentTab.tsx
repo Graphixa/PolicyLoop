@@ -293,6 +293,35 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
     callbacks.current.onMove?.(path, title, hash);
   }
 
+  async function previewDraftPdf() {
+    setActionError('');
+    setBusy('pdf');
+    try {
+      if (!readOnly) {
+        const hash = await save();
+        if (!hash) {
+          if (!conflict) setActionError(visualError || saveError || 'Save the document first.');
+          return;
+        }
+      }
+      const status = await api.typstStatus();
+      if (!status.path) {
+        setActionError(status.reason ?? 'Typst 0.13.1 is not available on this computer. Check Settings → General → Publishing.');
+        return;
+      }
+      const themes = await api.listThemes();
+      const theme = 'default' in themes ? 'default' : (Object.keys(themes)[0] ?? 'default');
+      const bytes = await api.draftPdf(path, theme, status.path);
+      const previewPath = await api.saveDraftPdf(path, bytes);
+      await api.openInShell(previewPath, true);
+      setAdopted(`Draft PDF preview saved to ${previewPath} (outside the staff folder) and revealed in your file manager.`);
+    } catch (e) {
+      setActionError(message(e));
+    } finally {
+      setBusy('');
+    }
+  }
+
   function openImportImage() {
     if (readOnly) return;
     const flushed = visualRef.current?.flush();
@@ -413,6 +442,9 @@ export function DocumentTab({ path, tabId, panelId, summary, visible, today, act
           </div>
         </div>
         <div className="pl-doc-actions">
+          <button type="button" className="pl-btn" disabled={!!busy || !!conflict || !!visualError || !loaded} onClick={() => void previewDraftPdf()}>
+            {busy === 'pdf' ? 'Creating PDF…' : 'Preview as PDF'}
+          </button>
           {callbacks.current.onMove && (
             <button type="button" className="pl-btn" disabled={!!busy || !!conflict || !!visualError || !loaded} onClick={() => void requestMove()}>
               Move / Rename

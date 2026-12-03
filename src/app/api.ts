@@ -92,6 +92,7 @@ export interface Api {
   replaceTheme(id: string, expected: number[], yaml: string): Promise<void>;
   draftPreview(path: string, theme: string): Promise<DraftPreview>;
   draftPdf(path: string, theme: string, executable: string): Promise<number[]>;
+  saveDraftPdf(path: string, bytes: number[]): Promise<string>;
   // Templates
   listCustomTemplates(): Promise<string[]>;
   customTemplateSnapshot(id: string): Promise<[CustomTemplate, number[]]>;
@@ -232,6 +233,7 @@ export const tauriApi: Api = {
   replaceTheme: (id, expected, yaml) => invoke('replace_theme', { id, expected, yaml }),
   draftPreview: (path, theme) => invoke('draft_preview', { path, theme }),
   draftPdf: (path, theme, executable) => invoke('draft_pdf', { path, theme, executable }),
+  saveDraftPdf: (path, bytes) => invoke('save_draft_pdf', { path, bytes }),
   listCustomTemplates: () => invoke('list_custom_templates'),
   customTemplateSnapshot: (id) => invoke('custom_template_snapshot', { id }),
   createCustomTemplate: (id, template) => invoke('create_custom_template', { id, template }),

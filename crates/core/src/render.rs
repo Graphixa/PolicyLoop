@@ -30,7 +30,21 @@ impl WriterGuard{
    None=>(body,std::collections::BTreeMap::new())
   };
   let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
-  let tokens=resolve_theme(theme,&self.load_themes()?)?;
+  let mut themes=self.load_themes()?;
+  if theme=="default"&&!themes.contains_key("default"){
+   themes.insert("default".into(),crate::theme::Theme{
+    schema_version:1,
+    extends:None,
+    tokens:crate::theme::ThemeTokens{
+     brand:Some("PolicyLoop".into()),
+     accent:Some("#245b59".into()),
+     body_size:Some(11),
+     heading_size:Some(18),
+     ..Default::default()
+    },
+   });
+  }
+  let tokens=resolve_theme(theme,&themes)?;
   let settings=Presentation{
    brand:tokens.brand.ok_or_else(||io::Error::other("Missing brand"))?,
    accent:tokens.accent.ok_or_else(||io::Error::other("Missing accent"))?,
@@ -57,6 +71,18 @@ mod tests{
   let preview=g.preview_document(path,"base").unwrap();
   assert_eq!(preview.source_hash,saved.hash);assert!(preview.html.contains("<strong>Text</strong>"));
   assert_eq!(g.read_document(path).unwrap().text,source);assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+ }
+ #[test]fn preview_uses_builtin_default_theme_without_mutating_workspace(){
+  let t=tempfile::tempdir().unwrap();let s=t.path().join("private");let o=t.path().join("staff");
+  std::fs::create_dir(&s).unwrap();std::fs::create_dir(&o).unwrap();
+  let w=crate::workspace::Workspace::initialise(&s,&o,"Test").unwrap();let g=WriterGuard::acquire(&w).unwrap();
+  let path=Path::new("a.md");let source="---\ntitle: Example\n---\n\n**Text**";
+  g.create_document(path,source).unwrap();
+  let preview=g.preview_document(path,"default").unwrap();
+  assert!(preview.html.contains("<strong>Text</strong>"));
+  assert!(g.load_themes().unwrap().is_empty());
+  assert_eq!(std::fs::read_dir(o).unwrap().count(),0);
+  assert!(g.preview_document(path,"missing-custom").is_err());
  }
 }
 

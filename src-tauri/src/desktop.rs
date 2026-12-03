@@ -26,6 +26,7 @@ use std::{
 const MAX_RECENT_BYTES: usize = 65_536;
 const MAX_RECENT_ITEMS: usize = 8;
 const MAX_SHELL_PATH_LEN: usize = 4_096;
+const MAX_DRAFT_PDF_BYTES: usize = 64 * 1024 * 1024;
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
@@ -449,12 +450,149 @@ fn same_component_name(a: Option<&std::ffi::OsStr>, b: Option<&std::ffi::OsStr>)
     }
 }
 
-/// Validate that `raw_path` lies strictly inside `source` or `output`, with no
-/// traversal (`..`), relative paths, symlinks, or directory junction escapes.
-/// When `reveal` is false, only regular files inside `output` are permitted.
-pub fn validate_shell_target(
+fn valid_pdf_envelope(bytes: &[u8]) -> bool {
+    !bytes.is_empty()
+        && bytes.len() <= MAX_DRAFT_PDF_BYTES
+        && bytes.starts_with(b"%PDF-")
+        && bytes
+            .iter()
+            .rposition(|b| !b.is_ascii_whitespace())
+            .is_some_and(|end| bytes[..=end].ends_with(b"%%EOF"))
+}
+
+fn safe_draft_pdf_name(doc_path: &str) -> io::Result<String> {
+    if doc_path.trim().is_empty()
+        || doc_path.len() > 1024
+        || doc_path.chars().any(char::is_control)
+        || Path::new(doc_path)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Invalid draft path",
+        ));
+    }
+    let stem = Path::new(doc_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("draft")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let trimmed = stem.trim_matches('-');
+    let base = if trimmed.is_empty() {
+        "draft"
+    } else if trimmed.len() > 64 {
+        &trimmed[..64]
+    } else {
+        trimmed
+    };
+    Ok(format!("{base}-draft-preview.pdf"))
+}
+
+fn ensure_preview_root(
+    preview_root: &Path,
     source: &Path,
     output: &Path,
+) -> io::Result<PathBuf> {
+    if !preview_root.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Draft preview folder must be an absolute path",
+        ));
+    }
+    if preview_root
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Draft preview path traversal is not allowed",
+        ));
+    }
+    fs::create_dir_all(preview_root)?;
+    let meta = fs::symlink_metadata(preview_root)?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(io::Error::other("Invalid draft preview folder"));
+    }
+    let canon = fs::canonicalize(preview_root)?;
+    if canon.starts_with(output)
+        || output.starts_with(&canon)
+        || canon.starts_with(source)
+        || source.starts_with(&canon)
+    {
+        return Err(io::Error::other(
+            "Draft preview folder overlaps workspace folders",
+        ));
+    }
+    Ok(canon)
+}
+
+/// Write a compiled draft PDF into the bounded app/temp preview folder (never the
+/// private or staff workspace roots) and return its canonical display path.
+pub fn save_draft_pdf_preview(
+    preview_root: &Path,
+    source: &Path,
+    output: &Path,
+    doc_path: &str,
+    bytes: &[u8],
+) -> io::Result<String> {
+    if !valid_pdf_envelope(bytes) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Invalid draft PDF data",
+        ));
+    }
+    let canon_root = ensure_preview_root(preview_root, source, output)?;
+    let name = safe_draft_pdf_name(doc_path)?;
+    let target = canon_root.join(&name);
+    if let Ok(meta) = fs::symlink_metadata(&target) {
+        if !meta.is_file() || meta.file_type().is_symlink() {
+            return Err(io::Error::other("Invalid draft preview destination"));
+        }
+    }
+    let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp = canon_root.join(format!("draft-preview.{}.{n}.tmp", std::process::id()));
+    let write_result = (|| -> io::Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, &target)?;
+        Ok(())
+    })();
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    write_result?;
+    Ok(display_path(&target))
+}
+
+pub fn cmd_save_draft_pdf(
+    state: &Session,
+    preview_root: &Path,
+    doc_path: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    with_workspace(state, |w| {
+        save_draft_pdf_preview(preview_root, &w.source, &w.output, doc_path, bytes)
+    })
+}
+
+pub fn validate_shell_target_with_preview(
+    source: &Path,
+    output: &Path,
+    preview_root: Option<&Path>,
     raw_path: &str,
     reveal: bool,
 ) -> io::Result<PathBuf> {
@@ -486,10 +624,30 @@ pub fn validate_shell_target(
     }
 
     let target = fs::canonicalize(path)?;
-    let (matched_root, inside_staff) = if target.starts_with(output) {
-        (output, true)
+    let (matched_root, inside_staff, inside_preview) = if target.starts_with(output) {
+        (output.to_path_buf(), true, false)
     } else if target.starts_with(source) {
-        (source, false)
+        (source.to_path_buf(), false, false)
+    } else if let Some(preview) = preview_root.filter(|p| fs::symlink_metadata(p).is_ok()) {
+        let meta = fs::symlink_metadata(preview)?;
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            return Err(io::Error::other("Invalid draft preview folder"));
+        }
+        let preview_canon = fs::canonicalize(preview)?;
+        if preview_canon.starts_with(output)
+            || output.starts_with(&preview_canon)
+            || preview_canon.starts_with(source)
+            || source.starts_with(&preview_canon)
+        {
+            return Err(io::Error::other(
+                "Draft preview folder overlaps workspace folders",
+            ));
+        }
+        if target.starts_with(&preview_canon) {
+            (preview_canon, false, true)
+        } else {
+            return Err(io::Error::other("Path is outside the workspace folders"));
+        }
     } else {
         return Err(io::Error::other("Path is outside the workspace folders"));
     };
@@ -502,7 +660,7 @@ pub fn validate_shell_target(
             return Err(io::Error::other("Symlinks cannot be opened"));
         }
         let canonical_cur = fs::canonicalize(cur)?;
-        if canonical_cur == *matched_root {
+        if canonical_cur == matched_root {
             reached_root = true;
             break;
         }
@@ -525,20 +683,42 @@ pub fn validate_shell_target(
         ));
     }
 
-    if !reveal && (!inside_staff || !target.is_file()) {
+    if inside_preview {
+        let is_pdf = target
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+        if !reveal || !target.is_file() || !is_pdf {
+            return Err(io::Error::other(
+                "Draft previews can only be revealed as PDF files",
+            ));
+        }
+    } else if !reveal && (!inside_staff || !target.is_file()) {
         return Err(io::Error::other("Only published files can be opened"));
     }
     Ok(target)
 }
 
+#[cfg(test)]
 pub fn cmd_open_in_shell(
     state: &Session,
     path: &str,
     reveal: bool,
     opener: &dyn ShellOpener,
 ) -> Result<(), String> {
+    cmd_open_in_shell_with_preview(state, None, path, reveal, opener)
+}
+
+pub fn cmd_open_in_shell_with_preview(
+    state: &Session,
+    preview_root: Option<&Path>,
+    path: &str,
+    reveal: bool,
+    opener: &dyn ShellOpener,
+) -> Result<(), String> {
     with_workspace(state, |w| {
-        let target = validate_shell_target(&w.source, &w.output, path, reveal)?;
+        let target =
+            validate_shell_target_with_preview(&w.source, &w.output, preview_root, path, reveal)?;
         opener.open(&target, reveal)
     })
 }
@@ -2345,5 +2525,61 @@ mod tests {
         assert!(fs::read_to_string(output3.join(out3))
             .unwrap()
             .contains("Clean commit body"));
+    }
+
+    #[test]
+    fn save_draft_pdf_writes_outside_workspace_and_reveals_safely() {
+        let temp = TempDir::new("draft-pdf-preview");
+        let (session, source, output) = init_session_workspace(&temp);
+        let preview_root = temp.path().join("app-cache").join("policyloop-draft-previews");
+        let shell = FakeShell::ok();
+
+        // Happy path writes to preview_root (never source or output) and allows reveal=true only.
+        let pdf = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n";
+        let preview_path = cmd_save_draft_pdf(
+            &session,
+            &preview_root,
+            "clinical/hand-hygiene.md",
+            pdf,
+        )
+        .unwrap();
+        let saved_path = PathBuf::from(&preview_path);
+        assert!(saved_path.is_file());
+        assert_eq!(fs::read(&saved_path).unwrap(), pdf);
+        assert_eq!(fs::read_dir(&output).unwrap().count(), 0);
+        assert!(!saved_path.starts_with(&output));
+        assert!(!saved_path.starts_with(&source));
+
+        cmd_open_in_shell_with_preview(&session, Some(&preview_root), &preview_path, true, &shell)
+            .unwrap();
+        assert_eq!(shell.calls.borrow().len(), 1);
+        assert!(
+            cmd_open_in_shell_with_preview(&session, Some(&preview_root), &preview_path, false, &shell)
+                .is_err()
+        );
+        assert!(cmd_open_in_shell(&session, &preview_path, true, &shell).is_err());
+
+        // Reject non-PDF data, traversal, and overlapping workspace roots.
+        assert!(cmd_save_draft_pdf(&session, &preview_root, "doc.md", b"not-a-pdf").is_err());
+        assert!(
+            cmd_save_draft_pdf(&session, &preview_root, "../escape.md", pdf).is_err()
+        );
+        assert!(
+            cmd_save_draft_pdf(&session, &output.join("nested"), "doc.md", pdf).is_err()
+        );
+        assert!(
+            cmd_save_draft_pdf(&session, &source.join("nested"), "doc.md", pdf).is_err()
+        );
+
+        let non_pdf = preview_root.join("note.txt");
+        fs::write(&non_pdf, b"text").unwrap();
+        assert!(cmd_open_in_shell_with_preview(
+            &session,
+            Some(&preview_root),
+            &display_path(&non_pdf),
+            true,
+            &shell
+        )
+        .is_err());
     }
 }

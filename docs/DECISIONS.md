@@ -3,7 +3,7 @@
 ## Accepted product decisions
 
 - ADR-001: local-first single-author application; ordinary folders, no mandatory server.
-- ADR-002: Markdown authoritative, YAML metadata, JSON transient, SQLite rebuildable.
+- ADR-002: Markdown authoritative for document content, YAML metadata, editor JSON transient, SQLite rebuildable. Approval/history/publication records are durable even when encoded as JSON. This clarifies authority; it does not migrate stored files.
 - ADR-003: Tauri 2/Rust/React/TypeScript/Tiptap; Typst PDF and HTML/CSS digital output.
 - ADR-004: central design tokens and templates; separate content and presentation versions.
 - ADR-005: private source and separate staff publication root; external cloud ACLs.
@@ -20,3 +20,12 @@
 - ADR-013: exact release installer/signing and performance targets (P6).
 
 Record date, status, context, alternatives, decision, consequences and evidence for each resolved ADR. Do not silently change accepted decisions.
+
+
+## Documentation reconciliation — 8 December 2026
+
+Accepted decisions above remain in force. The new roadmap and interaction brief organise work within existing scope; they do not approve a new storage format. Proposals in ARCHITECTURE.md remain proposals until implemented and evidenced or resolved in a new ADR.
+
+The former “JSON transient” wording referred to editor state, not durable governance records. Markdown portability does not imply lossless transfer of branding or approval history. A canonical rich JSON format would require an explicit future decision, versioned schema, migration and tested exporters.
+
+ADR-009 is accepted on main. PR #1 carries a different historical/spike decision narrative; reconcile that record during M1 without silently overwriting accepted main decisions. Keep superseded alternatives and their evidence identifiable.

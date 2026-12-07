@@ -2,6 +2,8 @@
 
 Australian English. Use synthetic documents until release acceptance is complete.
 
+Current capabilities and blockers are maintained in [STATUS.md](STATUS.md) and [DOCUMENT_FORMAT.md](DOCUMENT_FORMAT.md). The simplified workflow in DESIGN.md is a target, not the current interface.
+
 ## Start here
 
 1. Install using the pinned setup in [SETUP.md](SETUP.md) (developers) or a verified Windows MSI ([RELEASE_READINESS.md](RELEASE_READINESS.md)). The MSI may bundle Typst under `renderer\`; publication can select **Use bundled Typst**. Online install has been smoke-tested; treat unsigned builds as experimental.
@@ -12,13 +14,13 @@ Australian English. Use synthetic documents until release acceptance is complete
 
 - Create collections and managed drafts; required metadata is validated before save.
 - Prefer source mode for unsupported syntax. Visual mode admits a guarded subset (marks, links, code, tight lists).
-- Insert tables, imported assets and `{{include:…}}` component references from the source insert panel. Scan working references before replacing a unique include.
+- Source controls can insert tables, assets and component references. Images/includes currently have draft-preview and new-approval blockers; do not rely on them for a complete publish journey. Tables/images/alerts also prevent visual entry in main. See the format matrix.
 - Autosave is optional; external edits are detected by hash and require explicit reconciliation.
 
 ## Governance
 
 - Checkpoint → request review → return for changes or capture/approve a candidate.
-- Withdraw or supersede candidates from the governance panel; use **Check candidate status** for withdrawal, supersession and approval read-back. Approval does **not** publish staff files.
+- Candidate withdrawal/supersession does not remove staff files. A currently distributed candidate made inactive can also make the published-review report fail. Inspect distribution state separately; see STATUS.md. Approval does **not** publish staff files.
 
 ## Publishing
 
@@ -32,3 +34,4 @@ Australian English. Use synthetic documents until release acceptance is complete
 - [DOCUMENT_FORMAT.md](DOCUMENT_FORMAT.md) — syntax and loss matrix
 - [SCHEDULING.md](SCHEDULING.md) — OS scheduling for reminders (no always-on agent)
 - [RELEASE_NOTES.md](RELEASE_NOTES.md) — current release narrative
+

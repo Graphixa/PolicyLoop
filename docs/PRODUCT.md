@@ -1,5 +1,7 @@
 # Product requirements
 
+**Status: intended scope and outcomes.** This is not an implementation checklist. See [STATUS.md](STATUS.md) for current capabilities and [ROADMAP.md](ROADMAP.md) for delivery priorities.
+
 ## Purpose
 
 PolicyLoop is Astro-inspired file-first publishing with rich semantic authoring and controlled document governance. Target users are small organisations, initially allied health clinics, with one administrator and many read-only consumers. It is not a clinical records system.
@@ -14,7 +16,7 @@ Workspace creation/opening; collection schemas and defaults; searchable library;
 
 ## Lifecycle
 
-New draft → in review → approved → published → superseded or withdrawn. Review is a local workflow, not independent sign-off. An existing published revision remains current while a new draft exists. Approval freezes content, metadata and substantive dependency hashes. Publish only approved snapshots. Presentation-only rebuilds retain content version, increment build ID and archive exact previous bytes. Changes to shared substantive clauses require reapproval of affected documents. Withdrawal removes current output after confirmation and preserves history. Rollback is an explicit new publication event, never history deletion.
+A revision progresses from draft through review and approval to publication. A document may simultaneously have a current published revision and a newer working draft. Review is a local workflow, not independent sign-off. An existing published revision remains current while a new draft exists. Approval freezes content, metadata and substantive dependency hashes. Publish only approved snapshots. Presentation-only rebuilds retain content version, increment build ID and archive exact previous bytes. Changes to shared substantive clauses require reapproval of affected documents. The intended published-document withdrawal journey removes current output after confirmation and preserves history. Candidate withdrawal in the current UI only revokes eligibility and does not remove staff files; completing the distribution workflow remains required. Rollback is an explicit new publication event, never history deletion.
 
 ## Core journeys
 
@@ -27,3 +29,4 @@ Multi-user editing, server hosting, authentication/SSO, staff acknowledgements, 
 ## Success
 
 A nontechnical administrator can create, revise and publish a policy without editing code; change a logo once and rebuild affected approved documents; restore history and recover from interrupted writes; staff see only the designated current outputs. All source remains readable without PolicyLoop.
+

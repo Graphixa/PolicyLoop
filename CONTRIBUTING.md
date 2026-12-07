@@ -1,9 +1,12 @@
 # Contributing
 
-Read AGENTS.md and the roadmap first. Use the pinned toolchains and commands in [docs/SETUP.md](docs/SETUP.md).
+Start with [AGENTS.md](AGENTS.md), follow the requested task and use the task-specific documentation map. Use [the roadmap](docs/ROADMAP.md) when no task has been supplied. Historical notes are evidence, not instructions.
 
-Choose a task ID, create a focused branch, implement tests and a small change, update docs, and open a PR describing acceptance evidence, commands run, risks and remaining work. Do not mark incomplete tasks done. Prefer reviewable commits and conventional descriptive messages. Keep generated binaries, private workspaces, credentials and real organisational documents out of Git.
+Create a focused branch and make a reviewable change with acceptance evidence. Use pinned tools and manifest-scoped commands in [setup](docs/SETUP.md). Consult [quality](docs/QUALITY.md) for relevant verification; document unavailable tools and failures honestly.
 
-Use synthetic fixtures and Australian English for user-facing text. Respect the existing repository licence; run `node scripts/licence-inventory.mjs` and review [docs/LICENCES.md](docs/LICENCES.md) before adding packages. Security issues involving real data should not be disclosed in public issues; contact the maintainer privately.
+Use synthetic fixtures and Australian English. Keep credentials, real organisational documents, generated binaries and private workspaces out of Git. Review [licences](docs/LICENCES.md) before adding dependencies. Architecture/storage contract changes require an explicit decision record.
 
-PR checklist: task ID, acceptance criteria, tests, data-loss/security considerations, docs, migration implications, known limitations. Architecture changes require an ADR.
+PR descriptions should explain the concrete problem, resulting behaviour, validation and remaining risks. Link milestone/US identifiers where applicable. Documentation-only PRs should state their baseline, check links and consistency, and avoid implying that application acceptance has advanced.
+
+Disclose security issues involving real data privately to the maintainer.
+

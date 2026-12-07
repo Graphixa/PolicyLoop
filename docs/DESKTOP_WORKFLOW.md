@@ -2,9 +2,11 @@
 
 Use synthetic documents only until runtime acceptance is complete. Open separate private and staff roots. Only one cooperating writer may use the workspace; prevent external edits during publication. Local actor names are recorded assertions, not authentication.
 
+Current limitations are owned by [STATUS.md](STATUS.md) and the [format matrix](DOCUMENT_FORMAT.md). This describes current engineering controls; the intended replacement is [DESIGN.md](DESIGN.md).
+
 ## Author and review
 
-Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. Visual controls cover marks, inline code, simple links, bullet/numbered lists and indent/outdent. Only canonical tight-list source that passes exact-source and editor-model checks is admitted; loose lists and unsupported syntax remain in source mode. The metadata form supports scalar string mappings; applying changes normalises YAML formatting but preserves body bytes. Save explicitly, validate metadata, create a checkpoint and request review (or return for changes). Capture a candidate for that checkpoint, inspect digests, finalise approval, or withdraw/supersede with status read-back. Approval does not write staff files.
+Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. Visual controls cover marks, inline code, simple links, bullet/numbered lists and indent/outdent. Only canonical tight-list source that passes exact-source and editor-model checks is admitted; loose lists and unsupported syntax remain in source mode. The metadata form supports scalar string mappings; the form uses guarded scalar edits and preserves body bytes; unsupported YAML structures require source mode. Save explicitly, validate metadata, create a checkpoint and request review (or return for changes). Capture a candidate for that checkpoint, inspect digests, finalise approval, or withdraw/supersede with status read-back. Approval does not write staff files.
 
 ## Configure and preview
 
@@ -24,4 +26,5 @@ DOCX conversion uses optional trusted local Pandoc. Review converted Markdown, w
 
 Controls are implementation-stage, not runtime-verified. Long operations are synchronous. No automatic publication, authenticated approval, guaranteed cloud permissions or tamper-proof audit history. Do not use live clinical data for testing.
 
-The source insertion panel discovers workspace components, validates targets, inspects saved-document impact, scans working-source includes and replaces a unique reference. Insertion validates syntax; target existence and cycles are enforced by validation and approval capture. See [USER_GUIDE.md](USER_GUIDE.md).
+The source insertion panel discovers workspace components, validates targets, inspects saved-document impact, scans working-source includes and replaces a unique reference. Insertion validates syntax; target discovery/cycle checks exist, but the current approval preflight rejects includes before expansion. Image preview/approval is also blocked; see the format matrix. See [USER_GUIDE.md](USER_GUIDE.md).
+

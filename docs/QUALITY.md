@@ -1,34 +1,40 @@
-# Quality and release criteria
+# Verification contract
 
-## Test layers
+Use synthetic data only. Report implementation, automated verification, desktop validation and acceptance separately; see [status vocabulary](README.md).
 
-Rust unit tests for schema, state transitions, hashes, path validation and dependency graph. Integration tests use temporary workspaces and fault-injected filesystem/render adapters. Frontend tests cover editor commands, metadata and diagnostics. End-to-end tests exercise create → edit → approve → publish → rebrand → restore. Use golden semantic trees and PDF text/layout checks; do not require byte-identical PDFs across renderer/font versions.
+## Commands and current CI
 
-## Mandatory regressions
+Run the manifest-scoped commands in [SETUP.md](SETUP.md). There is no root Cargo workspace. Main CI builds/tests frontend, tests core on Linux/Windows, tests format on Linux, checks the Windows desktop, and exercises Typst spike PDFs.
 
-- Markdown round trip: nested lists, tables, Unicode, escaping, frontmatter, unknown blocks, invalid input.
-- Approved revision isolation: new draft and changed shared clause cannot leak into theme rebuild.
-- Publication failure: renderer error, disk full, locked destination, interrupted journal, partial batch; prior output retained or recoverable.
-- Filesystem: traversal, symlinks, overlapping roots, duplicate IDs, case-insensitive collisions, external changes and concurrent local instances.
-- Security: unsafe HTML, remote assets, untrusted templates, imported automation, resource exhaustion.
-- Portability: open source in plain editor, delete/rebuild index, offline CLI, restore backup on clean Windows machine.
+Main currently uses npm install and unlocked Cargo commands and omits formatting/Clippy gates. This is a coverage/reproducibility gap, not the target standard. PR #1 contains stronger checks requiring reconciliation.
 
-## CI and definition of done
+Documentation-only changes require relative-link checks, command/manifest consistency, no unintended code changes, and review of conflicting claims. Do not claim application tests reran when they did not.
 
-Once scaffolded: cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, frontend lint/typecheck/test/build using pinned package manager, Windows packaging smoke test. Exact scripts documented after phase 0. CI must not use real policies or credentials.
+## Behavioural checks
 
-Release requires all mandatory user stories verified, documented known limitations, no critical data loss/security issues, dependency licence review, offline installer, checksum, backup and migration instructions. Measure 250-document indexing and batch build on recorded hardware; establish thresholds after spike rather than inventing guarantees. Local publish does not certify remote sync or compliance.
+| Contract | Required regression |
+| --- | --- |
+| Format preservation | Shared native/editor semantic fixtures; punctuation, multiline paste, metadata, CRLF, nested blocks, unsupported source |
+| Approval isolation | Images/includes resolved before approval; pinned content unaffected by later drafts or shared-clause changes |
+| Publication | Exact previewed output; prior bytes retained/recoverable; interruption, collisions, missing files and partial batches |
+| Filesystem | Traversal, symlinks/junctions, duplicate IDs, case collisions, stale hashes, competing local instances |
+| Recovery | Real process termination plus controlled fault injection; disk-full and read-only output on Windows |
+| Portability | External source readability, index deletion/rebuild, clean restore and explicit interchange losses |
+| UI | Create/edit/review/approve/publish/rebrand/restore in actual desktop; keyboard, focus and announcements |
+| Performance | 250-document scan/build on recorded hardware with measured thresholds before release |
 
-## Synthetic performance and resilience checks
+Core measurement: cargo test --manifest-path crates/core/Cargo.toml --test library_baseline -- --nocapture.
+Synthetic publication scenario: cargo test --manifest-path crates/core/Cargo.toml approved_only_publication_resumes_without_replacing_matching_files.
 
-Run `cargo test -p policyloop-core --test library_baseline -- --nocapture` from the repository root. Record hardware, OS, build profile, scan duration and stable-ID lookup duration. The fixture creates 250 synthetic documents in a temporary workspace and checks that staff output stays empty. This is a measurement harness, not an established performance threshold.
+## PDF evidence
 
-Run the document resilience tests to check that destination collisions and oversized replacement requests preserve original bytes. Actual disk exhaustion, process termination, read-only staff output and external sync races require separate controlled Windows tests. Never perform failure injection against a live workspace.
+Provision the trusted renderer explicitly for required application integration tests and fail the required job when unavailable. Tests that return early are not executed coverage. Main's approved-PDF test depends on an installed Program Files path and is not established by the separate Typst spike job.
 
-Keyboard acceptance: verify skip navigation, visible focus, logical tab order, editor entry/exit, confirmation cancellation and screen-reader announcements on Windows. Reduced-motion styling is implemented; assistive-technology acceptance remains pending.
+Check semantic content, page geometry, repeated headers, fonts and layout. Do not demand byte-identical PDFs across renderer/font versions. Preserve exact published bytes in archives. Current provenance checks recompile and compare bytes within a build path; planned improvements are in ARCHITECTURE.md.
 
-## Synthetic publication acceptance scenario
+## Completion and release
 
-The core test `approved_only_publication_resumes_without_replacing_matching_files` exercises two documents from checkpoint and review through approval, draft divergence, HTML planning, staging, archive, readiness, interrupted commitment and resume. It asserts that unapproved planning fails, staff output remains empty before commitment, a conflicting external artifact blocks resume without overwrite, and final HTML contains approved rather than later draft content.
+For behavioural changes, record command, commit, platform, outcome and remaining gaps. A targeted regression passing does not accept an entire journey. Keep failures visible and run checks appropriate to the change.
 
-Run from the Rust workspace with `cargo test -p policyloop-core approved_only_publication_resumes_without_replacing_matching_files`. Record actual results separately. This is controlled interruption, not a real process crash or PDF/Windows acceptance test.
+Release requires all mandatory user stories, no unresolved critical data-loss/security defects, offline installer acceptance, licence review, verified backup/restore, accessibility/performance evidence and documented limitations. RELEASE_READINESS.md owns packaging and installation evidence; historical progress records do not replace those gates.
+

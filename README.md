@@ -1,24 +1,20 @@
 # PolicyLoop
 
-Local-first document authoring, governance and publishing. Write policies in a Word-like semantic editor, store readable Markdown in ordinary folders, centrally manage branding, approve revisions and publish read-only PDFs or HTML to existing cloud folders.
+A local-first Windows desktop application for creating policies and procedures, reviewing revisions and publishing approved PDF/HTML files to a separate staff folder. Sources remain readable Markdown in ordinary folders.
 
-**Status:** pre-1.0. Desktop, CLI and core lifecycle code exist; Phase 0–6 roadmap parents remain open until acceptance evidence is complete. See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+**Status: pre-alpha.** Core lifecycle and desktop controls exist, but the editor and publication experience remain incomplete. Use synthetic documents until release acceptance is complete. See [current capabilities and gaps](docs/STATUS.md).
 
-## Developer entry points
+## Start here
 
-- [AGENTS.md](AGENTS.md) — mandatory engineering instructions.
-- [Setup](docs/SETUP.md) — pinned toolchains and commands.
-- [User guide](docs/USER_GUIDE.md) — authoring, governance and publishing overview.
-- [Release notes](docs/RELEASE_NOTES.md) — pre-1.0 narrative and limitations.
-- [Product requirements](docs/PRODUCT.md) — scope and lifecycle.
-- [Architecture](docs/ARCHITECTURE.md) — stack and boundaries.
-- [Document format](docs/DOCUMENT_FORMAT.md) — syntax and portability.
-- [User stories](user_stories.md) — acceptance criteria.
-- [Roadmap](docs/ROADMAP.md) — ordered tasks to 1.0.
-- [Quality and release](docs/QUALITY.md) — tests and release gates.
-- [Contributing](CONTRIBUTING.md) — development workflow.
-- [Decisions](docs/DECISIONS.md) — agreed and pending decisions.
+- [Developer setup](docs/SETUP.md) — pinned tools and manifest-scoped commands.
+- [User guide](docs/USER_GUIDE.md) — current experimental workflow and limitations.
+- [Documentation map](docs/README.md) — ownership, status labels and conflict handling.
+- [Product](docs/PRODUCT.md) and [interaction design](docs/DESIGN.md) — intended experience.
+- [Architecture](docs/ARCHITECTURE.md), [format contract](docs/DOCUMENT_FORMAT.md) and [decisions](docs/DECISIONS.md).
+- [Roadmap](docs/ROADMAP.md), [quality](docs/QUALITY.md) and [release readiness](docs/RELEASE_READINESS.md).
+- [Contributor instructions](AGENTS.md) and [contributing](CONTRIBUTING.md).
 
-Follow [docs/SETUP.md](docs/SETUP.md) for exact Node/Rust/npm pins. Prefer synthetic fixtures only.
+One administrator authors and publishes; staff read the output without installing PolicyLoop. Source and output permissions and cloud synchronisation are managed externally. Local publication does not prove remote delivery or legal compliance.
 
-Existing repository licence applies (GPL-3.0). No server, Office installation or cloud API is required for core operation.
+GPL-3.0. Core operation requires no server, Office installation or cloud API.
+

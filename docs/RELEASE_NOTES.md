@@ -2,6 +2,8 @@
 
 PolicyLoop is not tagged 1.0.0 until the gates in [RELEASE_READINESS.md](RELEASE_READINESS.md) and [QUALITY.md](QUALITY.md) pass.
 
+See [STATUS.md](STATUS.md) for the reviewed capability baseline and known approval/editor blockers. The list below records implementation, not completed user journeys.
+
 ## Current tree (2026-12-01)
 
 - Local desktop (Tauri), CLI (`policyloop`), rich Markdown format adapter, governance and publication journals.
@@ -20,3 +22,4 @@ PolicyLoop is not tagged 1.0.0 until the gates in [RELEASE_READINESS.md](RELEASE
 ## Upgrade / migration
 
 Schema version 1 only. Cross-version migration is intentionally absent. Backup before experimenting; see [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
+

@@ -1,0 +1,151 @@
+> HISTORICAL SNAPSHOT — superseded guidance from main 7786d99. Evidence only; do not follow old instructions. See ../../README.md for current ownership.
+
+# Phase 0 implementation evidence
+
+Initial spike for P0-01 through P0-05. All roadmap tasks remain unchecked until verified. No production workspace, approval or publication features.
+
+## Setup (pinned; see docs/SETUP.md)
+
+Install Node 26.14.0, npm 12.2.3, Rust via rustup (repository toolchain 1.92.0), Windows MSVC C++ build tools and WebView2. Run `npm ci`, `npm test`, `npm run build`, and crate-scoped `cargo test` as documented in SETUP.md. Browser-only: `npm run dev`. Lockfiles: `package-lock.json`, `crates/core/Cargo.lock`, `src-tauri/Cargo.lock`. Licence inventory: `node scripts/licence-inventory.mjs` → `docs/LICENCES.md`.
+
+## Renderer spike
+
+Install Typst CLI (candidate 0.13.1). From spikes/typst run typst compile example.typ and typst compile second.typ. Change accent and heading_size in theme.yaml and repeat. Verify both PDFs visually and confirm JSON inputs unchanged. These are manually prepared semantic fixtures, not yet connected to the Markdown editor. Do not use for real publication.
+
+## Evidence and limitations
+
+This implementation was authored via GitHub integration. Local environment had Node 22.16.0 and npm 10.9.2 but no Cargo or Typst on PATH. Dependency installation, compilation, tests and GUI verification have not been performed. No lockfiles yet. Tiptap visual mode intentionally accepts only a conservative plain-text/heading subset; other syntax remains in source mode. The eligibility check is a preliminary guard, not a proof of lossless round trips. Export creates a draft copy; no overwrite or workspace persistence. No production data. CSS is plain CSS for the spike; Tailwind/shadcn remain planned.
+
+## Next actions
+
+P0-01: resolve and lock dependencies, inspect licence tree and run checks. P0-02: add actual Tiptap round-trip tests including paste and unsupported nodes, verify native window and export. P0-03: compare native parsers and establish typed adapter. P0-04: connect semantic model to Typst and test pagination/tables/fonts/logo. P0-05: verify two-document theme rebuild and offline distribution. P0-06: record conformance and gate decision.
+
+## CI follow-up
+
+Initial run 46257399299: npm install succeeded on Linux and Windows. Three of four format tests passed; the directive eligibility test failed. Windows TypeScript compilation failed due to duplicate incompatible Tiptap core versions; Cargo was skipped. Follow-up pins Tiptap transitive packages, rejects directive lines, adds diagnostic labels and real editor round-trip tests. These changes await CI confirmation. Roadmap remains unchecked.
+
+## Second CI follow-up
+
+Run 46258139521: Windows frontend build passed, original format suite passed (4 tests). Editor suite failed to load @tiptap/markdown under Vitest. Windows Cargo check failed because resolved Tauri transitive dependencies require Rust 1.92. Updated candidate toolchain to 1.92.0 and configured Vitest browser/module resolution and dependency inlining; effectiveness awaits CI. Added a renderer-neutral semantic subset with explicit rejection of unsupported blocks/marks and unit tests. This is an exploratory TypeScript adapter, not the final Rust parser. No roadmap gate completed.
+
+## Third CI follow-up
+
+Run 46259489083: frontend tests and build passed. Windows frontend build passed; Cargo failed compiling tauri-build 2.2 against newer transitive tauri-utils APIs. Changed Tauri Rust requirements to compatible major ranges as an exploratory resolution; lockfiles must be captured and committed before P0-01 completion. Added independent pulldown-cmark parser candidate and CLI with strict paragraph/heading subset, synthetic Markdown fixtures and CI rendering/theme regression. Parser consumes body only, not frontmatter, and does not yet implement the full dialect or parity corpus. CI now attempts Typst rendering and checks both PDFs change while Markdown hashes remain unchanged. PDF visual verification and reproducible locks remain outstanding. No roadmap gates marked complete.
+
+## Fourth CI follow-up
+
+Run 46259885169: frontend tests/build and native parser tests (2) passed; both Markdown-to-JSON conversions passed. Typst failed on contextual page counter; Windows Cargo reached application build script but required icon.ico. Added contextual footer and deterministic placeholder icon generation. Desktop CI now uploads lockfiles for inspection. No claim of PDF or native build success until next run.
+
+## Fifth CI follow-up
+
+Run 46261075641: frontend and format jobs passed, including two actual Typst PDF compilations and recompilations after theme changes; both Markdown hashes stayed unchanged and both PDF hashes changed. PDF artefacts uploaded. Windows Cargo check was still running at inspection. Added shared expected semantic fixtures consumed by both Rust and Tiptap tests to begin cross-engine parity verification. This corpus covers only simple headings, paragraphs and Unicode; full extension conformance, visual PDF inspection and lockfile capture remain open.
+
+## Sixth CI follow-up
+
+Runs 46261075641 and 46261297184 completed successfully, including Windows Cargo check and shared editor/native parity fixtures. Added multipage Typst fixture with automated page count and final paragraph checks. Began non-mutating workspace root validation in a separate core crate as preparatory P1 work; no workspace creation or publication writes enabled. Canonical root comparison is preliminary, not a complete defence against filesystem races, Windows aliases or symlink traversal. Phase 0 remains open pending lockfiles, licence review, full required conformance and visual PDF checks.
+
+## Seventh CI follow-up
+
+Run 46261757622 completed successfully, including core root tests and multipage PDF page-count/final-paragraph checks. Added preliminary read-only workspace manifest loader with bounded UTF-8 reads, strict schema version and name validation, and tests for invalid manifests and symlink rejection. YAML library selection is provisional pending maintenance/licence review; manifest fields are intentionally minimal. No production writes or race-safe path guarantees yet. Phase 0 gate remains open.
+
+## Eighth CI follow-up
+
+Run 46262149606 passed all jobs. Added preliminary exclusive-marker workspace initialisation for existing empty private roots, creating the documented directory skeleton and manifest without touching staff output. Partial failures retain the marker and created entries for inspection; no automatic deletion. Opening rejects incomplete initialisation markers. Caller must ensure exclusive access; full locking, race-safe filesystem operations and crash recovery remain outstanding. This is not exposed through desktop IPC yet.
+
+## Ninth CI follow-up
+
+Run 46262654120 passed all jobs, including initialisation tests. Added preliminary cooperative OS file-lock guard using fs2, retained lock file, release on guard drop, and tests for second-writer exclusion and symlink rejection. Core tests now also run on Windows. This is local advisory locking only; no distributed exclusion, hostile path race protection or write integration yet. Dependency selection remains provisional. Phase 0 remains open.
+
+## Tenth CI follow-up
+
+Run 46263306387 passed all jobs, including Windows and Linux local writer exclusion tests. Added preliminary guarded existing-document read/replacement, SHA-256 byte snapshots, bounded UTF-8 reads, relative Markdown path validation, same-directory temporary staging and final hash recheck. Tests cover successful replacement and preservation of external edits. This is not yet a production persistence contract: non-cooperating external writers can race the final check, directory durability and recovery journal are not implemented, and Windows reparse-point/ACL handling needs further verification. No desktop save integration yet. Phase 0 remains open.
+
+## Eleventh CI follow-up
+
+Run 46263829594 passed all jobs, including guarded replacement and external-edit preservation. Added guarded document creation using same-directory staging and persist_noclobber, with regression coverage for existing files, invalid paths and untouched publication output. Existing parent directories are required. This is a preliminary primitive, not yet a collection-aware creation workflow; journal, hostile path race protection, shared path validator refactoring and desktop integration remain open. Phase 0 gate remains open.
+
+## Twelfth CI follow-up
+
+Run 46264304342 passed all jobs. Added preliminary pre-replacement recovery records (original bytes encoded in YAML; manual inspection only), bounded in-memory library discovery and title extraction, a provisional collection schema validator, and typed desktop open/close/list/read commands with searchable React library. Desktop editing still exports copies; no save/create IPC enabled. Recovery records are not a transactional journal, collection validation is not wired to creation, library has no persistent index or watcher, and native UI runtime has not been tested. Phase 0 remains open; all new work awaits CI.
+
+## Thirteenth CI follow-up — P0-01
+
+2026-11-29: inspected logs of run 46264855584 at e2ffa6b: frontend 13 tests passed (3 files), Linux core 14 passed, Windows core 11 passed, native format 3 passed, Windows cargo check completed. All three jobs successful. Earliest unblocked task is P0-01 (pin toolchains/package manager, commit reproducible dependency locks, inspect licence compatibility and document exact setup); no predecessor. Return to Phase 0 gate before expanding product scaffolding. CI now explicitly installs npm 10.9.2, records tool versions, captures core lockfiles and exports npm dependency inventory. This is evidence collection, not a licence audit or locked build. Next: retrieve actual generated lockfiles, commit them and switch to locked installation; inspect transitive licences against repository licence. No task marked complete. New CI changes await execution.
+
+## Desktop persistence integration
+
+Added experimental typed snapshot IPC for native read/save/create and frontend save target tracking, conflict errors, dirty-buffer prompts and beforeunload warning. Existing core lock, staging, hash checks and recovery copies remain mandatory. Native window close behaviour, asynchronous UI interactions, collection-aware creation and transactional recovery require further testing; use synthetic workspaces only. Latest reproducibility CI was still running when this change began. No roadmap gate marked complete.
+
+## Phase 1 coordinated increment
+
+Run 46265391028 passed all jobs. Added native workspace initialisation UI, duplicate ID diagnostics in library listing, required string metadata validation helper, preliminary recovery hash classification and five-second library polling. Polling is not Notify monitoring and may race an in-flight refresh; no SQLite cache yet. Recovery classification is not connected to persisted records, collection validation is not yet enforced by save/create, and native runtime tests remain outstanding. No roadmap gates closed.
+
+## Managed document enforcement
+
+Run 46265705930 passed all jobs. Desktop create/save now require id, title, collection, existing validated collection YAML and its required string fields. Duplicate IDs and changes to existing IDs are rejected before persistence. Added integrated core regression test. Collection files currently require manual setup under collections/<identifier>.yaml; no collection editor yet. Raw persistence primitives remain available internally. Validation uses a fresh scan, not SQLite; external writers can still race checks. Phase 0/1 gates remain open.
+
+## Collection authoring interface
+
+Run 46266172732 passed all jobs. Added guarded no-clobber collection creation, bounded collection discovery, typed IPC and dynamic required-string metadata form with a generic Purpose/Scope draft starter. Draft preparation does not save automatically. Added core collection creation regression. Collection editing, typed fields, configurable templates, SQLite, Notify and transactional recovery remain open. No phase gates closed; native UI runtime not verified.
+
+## Cross-group foundations
+
+Run 46266577687 passed. Added recovery record intended hashes and read-only reconciliation IPC, SQLite projection rebuild helper (in-memory test only), Notify invalidation wrapper, pure lifecycle transition rules, and editor model round-trip guard. SQLite and Notify are not yet connected to desktop sessions; no persistent index or end-to-end UI test. Lifecycle rules do not create approvals or snapshots. Existing visual syntax restrictions remain. New dependencies provisional pending lock/licence audit. No phase gates closed.
+
+## Desktop infrastructure integration
+
+Run 46267078246 passed. Desktop sessions now own a disposable in-memory SQLite projection and native Notify watcher. Manual refresh and post-save refresh force a fresh scan; periodic refresh uses invalidation, with full scan fallback when watcher startup fails. Managed write validation still scans authoritative files. Added recovery inspection UI and cancellation of stale periodic refresh responses. Persistent on-disk cache, watcher event loss resilience, native runtime tests and transactional recovery resolution remain outstanding. No phase gates closed.
+
+## Private revision checkpoints
+
+Run 46267608267 passed. Added append-only numbered private source checkpoints, SHA-256 verification, summary, guarded IPC and history browsing. Regression covers stale hash rejection and preservation of previous source. These are not approved snapshots: dependencies, approval metadata, persistent lifecycle transitions, restoration and publication remain open. History currently loads full source for each revision, bounded per record but not aggregate; pagination required. No phase gates closed.
+
+## Checkpoint restoration and roadmap evidence
+
+Run 46268041689 passed. Added guarded restoration of a historical checkpoint into the working source using managed replacement and recovery backup; prior checkpoints remain unchanged. Added aggregate history read cap (not pagination) and cleared stale history on document detachment/creation/close. Roadmap now records verified subtasks with CI IDs; no parent task or phase gate is fully verified yet. Restoration tests and desktop compilation await CI. Approval and publication remain unavailable.
+
+## Persistent review requests
+
+CI 46268623844 passed; restoration checked off in roadmap. Added append-only checkpoint-bound review requests with local reviewer label, timestamp, content hash, duplicate protection, readback validation and desktop request/status controls. Reviewer label is not authenticated identity. Approval, return-to-draft, dependency pinning, comparison and register remain outstanding. New tests await CI. No parent gate closed.
+
+## Dependency, review decision and comparison increment
+
+CI 46269231694 passed. Added bounded explicit asset/component byte pinning helper, append-only return decision tied to review hash, desktop return/status controls and side-by-side source comparison. Dependency discovery and transitive closure are not implemented; approval remains blocked. Return decision does not mutate working source; resubmission requires a new checkpoint. No structured diff or dashboard yet. New tests await CI. Roadmap reconciled.
+
+## Recursive component discovery spike
+
+CI 46269777561 passed; return decisions, explicit pinning and comparison compilation checked off. Added recursive component discovery from pinned UTF-8 bytes with cycle and resource bounds. Line-based prototype is not Markdown-aware and does not discover images or other references; approval remains disabled. Tests await CI. No parent gate closed.
+
+## Comparison and register foundations
+
+CI 46270273171 passed; recursive component prototype checked off. Added parser code-block exclusion, bounded positional line comparison and basic private CSV register with formula-prefix neutralisation, tests and IPC. No aligned diff, review date dashboard, export UI or complete dependency discovery yet. Approval remains disabled. New tests await CI.
+
+## Desktop comparison and register controls
+
+CI 46271102375 passed; prior comparison, register and code exclusion subtasks reconciled. Added desktop changed-line view tied to the exact working buffer, cleared comparison when history changes, and private CSV preview/download. Browser/WebView download behaviour requires runtime acceptance testing; positional comparison is not aligned. Approval remains disabled. New frontend build awaits CI.
+
+## P0-01 lockfile retrieval evidence
+
+CI run 46272911918 completed successfully (frontend, desktop and format jobs). Retrieved desktop-lockfiles (15314816901) and native-format-lock (15315330198); archive SHA-256 digests match GitHub metadata. Archives contain package-lock.json, crates/core/Cargo.lock, src-tauri/Cargo.lock and format/Cargo.lock (destination crates/format/Cargo.lock), plus a second core lockfile. Direct Git access from the execution environment fails DNS resolution; the connected GitHub text-write API cannot directly ingest the local archive files. Lockfiles are not yet committed, locked CI has not run, and GPL-3.0 dependency compatibility remains unverified. P0-01 remains open. Do not enable approval or publication on this evidence.
+
+## P0-06 reference-definition conformance
+
+Commit 6f1bf15 adds native parser rejection of reference definitions, including unused definitions which otherwise produce no parser events, and regression coverage for ordinary bracketed text. This independent safety increment does not require resolving P0-01 or adding dependencies. Compilation and regression execution remain pending; P0-06 is not complete. Approval and publication remain disabled.
+
+## Rendering and conformance follow-up
+
+CI 46325633186 passed the multipage table, A4 geometry, repeated header and page-number checks. New increments centralise page furniture, add a synthetic local SVG logo, select Libertinus Serif, and exercise isolated local rendering with system fonts disabled. The theme rebuild now changes logo and theme while checking Markdown and semantic JSON hashes. This is not a network-isolated or clean Windows installation test. New checks await CI.
+
+## Gate status (reconciled 2026-12-01)
+
+Product code has advanced well beyond the original spike (rich format adapter, workspace, governance, publication, CLI). Phase 0 parents stay process-gated until local/CI acceptance is recorded on the current tree.
+
+- **P0-01:** pins documented in SETUP.md; `.nvmrc` aligned to 26.14.0; licence inventory script added. Still requires a fresh inventory run and human GPL review.
+- **P0-02:** superseded by production editor/IPC; baseline US-03/04 covered by unit tests — native window acceptance still open.
+- **P0-03:** ADR-009 accepted (`pulldown-cmark` + Typst CLI).
+- **P0-04:** CI 46261075641 / multipage table and furniture checks provide PDF evidence; visual maintainer inspection still open.
+- **P0-05:** theme rebuild leaf verified (CI 46261075641). Offline distribution path exercised 2026-12-01: Typst 0.13.1 packaged into MSI; post-install `Program Files\PolicyLoop\renderer\typst.exe` runs; GUI opens. Clean-machine network-off install still open.
+- **P0-06:** loss matrix recorded in DOCUMENT_FORMAT.md; remaining gaps are fixture breadth and visual/runtime acceptance.
+
+No parent checkbox is closed solely by this documentation reconcile.
+

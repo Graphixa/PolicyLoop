@@ -12,8 +12,8 @@ Pinned toolchains (P0-01). Use these exact versions for reproducible builds.
 ## Windows prerequisites
 
 - MSVC C++ build tools
-- WebView2 Runtime (installer may bundle the Evergreen Bootstrapper for offline use)
-- Optional: Typst CLI on `PATH` for local PDF preview without a release bundle
+- WebView2 Runtime. The opt-in MSI configuration uses an offline installer strategy; clean-machine network-off acceptance remains outstanding. A bootstrapper alone is not offline evidence.
+- PDF: trusted Typst executable selected by absolute path or bundled discovery; PATH alone does not configure the desktop renderer.
 
 ## Commands
 
@@ -23,8 +23,10 @@ From the repository root:
 npm ci
 npm test
 npm run build
-cargo test --manifest-path crates/format/Cargo.toml
-cargo test --manifest-path crates/core/Cargo.toml
+cargo test --locked --manifest-path crates/format/Cargo.toml
+cargo test --locked --manifest-path crates/core/Cargo.toml
+node scripts/generate-spike-icon.mjs
+cargo check --locked --manifest-path src-tauri/Cargo.toml
 npm run tauri -- dev
 ```
 
@@ -33,3 +35,19 @@ Release packaging (Windows): supply a verified Typst directory to `scripts/build
 ## Licence inventory
 
 Run `node scripts/licence-inventory.mjs` after `npm ci` and ensure Cargo lockfiles exist. Review [LICENCES.md](LICENCES.md) against the repository GPL-3.0 licence before adding dependencies.
+
+
+## Additional engineering checks
+
+Run from the repository root. These are desired checks; main currently does not enforce all of them and existing formatting/lint failures must be reported.
+
+```text
+cargo fmt --manifest-path crates/core/Cargo.toml -- --check
+cargo fmt --manifest-path crates/format/Cargo.toml -- --check
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --manifest-path crates/format/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+```
+
+There is no root Cargo.toml, npm lint script or root Cargo workspace. npm run build includes TypeScript checking. Main CI currently uses npm install and unlocked Cargo commands; see [QUALITY.md](QUALITY.md). Browser-only npm run dev exercises the UI shell but cannot establish native IPC or desktop acceptance.

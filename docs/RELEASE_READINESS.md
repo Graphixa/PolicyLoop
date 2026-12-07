@@ -32,4 +32,9 @@ Run `powershell -File scripts/build-windows-release.ps1 -TypstDirectory <dir> -T
 ### Bundled renderer staging
 Windows release packaging requires an explicitly supplied local Typst distribution, independently verified SHA-256 and expected version. Supply `-TypstDirectory`, `-TypstSha256` and `-TypstVersion` to `scripts/build-windows-release.ps1`. The directory must contain `typst.exe` and its upstream `LICENSE`. No executable is downloaded by the script.
 
-**Recorded install identity (2026-12-01):** after MSI install, `C:\Program Files\PolicyLoop\renderer\typst.exe` executes as `typst 0.13.1` and `renderer\LICENSE` is present. Publication UI exposes **Use bundled Typst** (`bundled_typst` IPC). In-app draft PDF still requires selecting that path (or pasting the absolute executable). Upstream third-party notices review and offline package/font acceptance remain required. Converter diagnostics may contain private source information and must not be sent to staff output.
+**Recorded install identity (2026-12-01):** after MSI install, `C:\Program Files\PolicyLoop\renderer\typst.exe` executes as `typst 0.13.1` and `renderer\LICENSE` is present. Publication UI exposes **Use bundled Typst** (`bundled_typst` IPC). The current panels attempt bundled-renderer selection on load and provide an explicit selection control. End-to-end in-app PDF acceptance remains outstanding. Upstream third-party notices review and offline package/font acceptance remain required. Converter diagnostics may contain private source information and must not be sent to staff output.
+
+
+## Complete release scope
+
+Packaging evidence alone does not establish release readiness. Resolve the current blockers in [STATUS.md](STATUS.md), demonstrate every mandatory user story, and complete the [quality contract](QUALITY.md). Required PDF integration jobs must provision their renderer and fail when unavailable rather than return early. The [roadmap](ROADMAP.md) orders this work; no shortened packaging checklist supersedes it.

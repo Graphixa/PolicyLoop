@@ -1,308 +1,50 @@
-# PolicyLoop UI design brief (for Figma)
+# Interaction design
 
-**Audience:** UI design agent in Figma.  
-**Status:** Replace the current temporary “engineering shell” UI. This document is the design contract, not a pixel dump of today’s screens.  
-**Language:** Australian English in all UI copy.
+**Status: intended experience.** This is a workflow specification, not a description of the current engineering shell. Current capabilities are in STATUS.md; visual styling guidance is in [the visual reference](design/VISUAL_REFERENCE.md).
 
----
+Design for one administrator creating and maintaining policies/procedures. Staff read published files outside this application. Approval names are local recorded names, not authenticated accounts.
 
-## 1. Product in one paragraph
+## Navigation and context
 
-PolicyLoop is a **local-first** desktop app for a **single administrator** who authors policies in Markdown, approves revisions, and publishes read-only PDF/HTML into a **separate staff folder**. Staff never use this app. It is not a clinical records system, not a multi-user CMS, and not a generic “AI dashboard.”
+Use Library, Reviews, Brand & templates, and Workspace/Tools. A document opens a focused workspace with editing, details, review/history and preview. Publication can be entered from the document or an approved-selection queue.
 
-Success: a non-technical clinic admin can open a workspace, edit a policy, approve it, publish it, and change branding once without touching code.
+Always distinguish working edits, approved version and currently distributed version. Example: “Published v3 · New draft in progress”. Approval and distribution are separate facts; a single linear status badge is insufficient.
 
----
+## Journeys
 
-## 2. What exists today (do not copy)
-
-The current build is a **pre-alpha control surface**: one long scrolling page of stacked fieldsets, `<details>` accordions, raw path inputs, and dozens of equally weighted buttons (workspace, backups, metadata, tables, governance, publication, import, themes…).
-
-Problems to eliminate:
-
-- No primary task hierarchy — everything looks equally important.
-- No clear “where am I?” (library vs document vs publish vs settings).
-- Engineering labels and jargon in the main flow (“experimental”, digest hashes, IPC-shaped actions).
-- Document editing competes with recovery/ops controls on the same canvas.
-- Flat grey system UI; no brand presence beyond a small heading.
-
-**Keep functionally:** skip link, visible focus, reduced-motion respect, confirmation before destructive/governance actions, clear alerts for errors, Australian spelling.
-
----
-
-## 3. Personas and what they see
-
-| Persona | Uses this UI? | Needs |
+| Surface | User decisions | Required states and outcomes |
 | --- | --- | --- |
-| Administrator | Yes — primary | Library, edit, approve, publish, theme, reviews, backup |
-| Staff reader | No | Only published files in the staff folder (out of app scope) |
-| Developer | Rarely | Prefer CLI; advanced/ops can be secondary surfaces |
+| Welcome/workspace | Open recent workspace or choose private/staff folders | Native folder selection; overlap errors; clear permissions guidance; offline/local operation |
+| Library | Find, filter, create and open documents | Title/ID/type/owner/review date; published version and draft indicator; duplicate-ID warning |
+| Document | Write, insert content, inspect details and preview | Visual default for the supported policy profile; source alternative; outline and find; tables/images/callouts at cursor; save/saving/unsaved/conflict states |
+| Details | Set owner, dates and required collection metadata | Labelled fields and date controls; immutable ID explanation; preserve advanced unknown fields |
+| Review | Inspect exact changes and approve or return | Compare against approved version; include metadata/shared-clause changes; show missing sections, placeholders, assets and references; explain blockers |
+| Publish | Choose approved versions, inspect output/impact and confirm | Actual rendered preview; destination; replacements/removals; progress; verified local result or actionable recovery |
+| Reviews | Prioritise maintenance | Published dates by default; draft dates labelled separately; overdue/due-soon filters; open document; complete register |
+| Brand | Change shared presentation and inspect impact | Logo/fonts/page furniture; actual rendered sample; affected approved documents; content revision unchanged on presentation rebuild |
+| Tools/recovery | Import, back up, restore or resume | Preview consequences; preserve original data; automatically surface interrupted work with safe next actions |
 
-Design for the administrator. Demote developer/recovery density.
+These are planned interaction requirements. Controls should be exposed only when their complete supported journey works.
 
----
+## Publication interaction
 
-## 4. Visual direction
+The primary flow is Select approved documents → Preview and check → Publish. Generate transaction IDs internally. Preparation, staging, sealing, archiving and readiness are internal operations with progress, not separate decisions the administrator must execute.
 
-### 4.1 Brand personality
+Show exactly which frozen version will be distributed. Preview the same build bytes that will be published. Confirm destination and any changed/removed staff files. On failure, explain which steps completed, what staff can currently access and whether resume or restoration is safe. Put hashes, journals and renderer paths in technical details.
 
-Calm, precise, trustworthy — **clinic policy binder meets modern local app**. Quiet confidence, not startup hype. Feels like working on **paper documents** inside a clear tool chrome.
+## Editing and recovery
 
-### 4.2 Colour
+Support ordinary punctuation and multiline paste with explicit conversion diagnostics. Unsupported content should remain as protected blocks when feasible; otherwise explain the affected operation and preserve the source.
 
-Define tokens (names matter more than exact hex; pick final values in Figma):
+Guard navigation with unsaved edits. Autosave does not replace an explicit saved/conflict indicator. External changes require reload, preserved copy or reconciliation against inspected bytes. Render/conversion progress needs safe cancellation; do not imply cancellation rolls back already committed output.
 
-| Token | Role |
-| --- | --- |
-| `canvas-app` | Soft cool grey-blue app background (not flat pure white; not warm cream) |
-| `canvas-doc` | Near-white document surface with subtle warmth *only on the page*, like paper |
-| `ink` | Near-black blue-slate for body text |
-| `ink-muted` | Secondary labels, helper text |
-| `brand` | Deep teal (product already signals ~`#245b59` — refine, don’t go purple) |
-| `brand-strong` | Darker teal for primary buttons / key focus |
-| `accent` | Single restrained accent for “needs attention” (overdue review) — amber/ochre, not neon |
-| `danger` | Clear red for destructive / blocking errors |
-| `border` | Low-contrast hairline; avoid heavy card chrome |
-| `success` | Muted green for “published / saved” status only |
+Distinguish approval revocation from withdrawal of a published document. A withdrawal journey must explain and verify staff-file changes while retaining history.
 
-**Avoid:** purple–indigo gradients, glow, glassmorphism, dark mode as default, terracotta-on-cream “AI brochure” look, dense newspaper hairline layouts.
+## Accessibility and language
 
-### 4.3 Typography
+Provide keyboard navigation, visible focus, a skip link, labelled controls, announced status/errors and reduced motion. Meet WCAG AA contrast; never communicate status by colour alone. Prefer one primary action per context, with destructive actions clearly labelled and confirmed.
 
-Two families, purposeful:
+Use Australian English and plain labels such as “Approve this version”. Avoid raw JSON, digest entry and internal command names in normal flows. Say “Runs locally; folder sync is managed separately”. Do not claim files remain only on this PC when a user chooses synced folders.
 
-- **UI:** distinctive geometric sans (not Inter/Roboto/Arial/system default). Candidates for Figma: *Figtree*, *Satoshi*, *General Sans*, or *Source Sans 3*.
-- **Document reading:** readable serif or humanist face for the policy canvas only. Candidates: *Source Serif 4*, *Literata*, *Newsreader*.
+No account control, multi-user avatars or staff portal is required under the current product scope.
 
-Scale (suggest):
-
-- App title / brand mark: large, restrained (hero of shell, not of every panel)
-- Screen title: ~22–28px
-- Section title: ~16–18px semibold
-- Body UI: 14–15px
-- Document body: 16–18px, generous line-height (~1.55–1.7)
-- Meta / captions: 12–13px muted
-
-### 4.4 Shape and depth
-
-- Corner radius: modest (6–10px controls; document page may be 0–4px)
-- Shadows: almost none; one soft elevation for floating inspector or modal only
-- **Default: no cards.** Borders/backgrounds only when they group an interactive task. Never card the hero/workspace open state.
-- Dense toolbars OK in the editor; avoid pill clusters and stat strips.
-
-### 4.5 Motion
-
-2–3 intentional motions only:
-
-1. Panel / inspector slide or fade (150–200ms)
-2. Document mode switch (source ↔ visual) crossfade
-3. Subtle saved/status confirmation (no bounce)
-
-Respect `prefers-reduced-motion`: instant transitions.
-
----
-
-## 5. Information architecture
-
-### 5.1 App shell (always)
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│ Brand  Workspace name          Review due · Status   Account│
-├──────────┬──────────────────────────────────────────────────┤
-│          │  Context bar (document title · mode · dirty)     │
-│  Nav     ├──────────────────────────────────────────────────┤
-│  - Lib   │                                                  │
-│  - Doc*  │              Main stage                          │
-│  - Gov   │                                                  │
-│  - Pub   │                                                  │
-│  - Brand │                                                  │
-│  - Ops   │                                                  │
-│          │                                                  │
-└──────────┴──────────────────────────────────────────────────┘
-```
-
-\* Doc is not a permanent nav item — it appears when a document is open, or the main stage replaces library.
-
-**Primary nav (left, fixed, ~220px collapse to icons):**
-
-1. **Library** — find and open documents  
-2. **Reviews** — due / overdue dashboard  
-3. **Publish** — stage, commit, rebuild (only when workspace open)  
-4. **Brand & templates** — themes, templates, output profiles  
-5. **Workspace** — open/create paths, collections (setup)  
-6. **Tools** — import DOCX, backup/restore, recovery (secondary)
-
-Top bar: **PolicyLoop** wordmark (brand-first), current workspace name, compact review badge, offline/local indicator (“On this PC”).
-
-### 5.2 Screens to design in Figma
-
-Design these as separate frames (desktop 1280×800 and 1440×900). Do **not** invent mobile.
-
-| Frame ID | Name | One job |
-| --- | --- | --- |
-| F1 | Welcome / no workspace | Choose or create private + staff folders |
-| F2 | Library | Search, filter by collection, open/create document |
-| F3 | Document — visual edit | Word-like editing with restrained toolbar |
-| F4 | Document — source edit | Monospace Markdown + diagnostics |
-| F5 | Document — metadata | Required fields, validation, unknown keys retained notice |
-| F6 | Governance | Checkpoint, review, candidate, approve / return / withdraw |
-| F7 | History & compare | Revision list + side-by-side or linediff |
-| F8 | Publish | Plan → stage → seal → commit/resume (stepper) |
-| F9 | Brand | Theme tokens + live sample preview (not a settings dump) |
-| F10 | Reviews dashboard | Due/overdue list + export register |
-| F11 | Tools — Import | DOCX review acceptance |
-| F12 | Tools — Backup | Export / verify / restore |
-| F13 | Empty / error / blocked states | Shared patterns |
-
-Optional: F14 **Component picker** modal; F15 **Conflict / external edit** reconciliation.
-
----
-
-## 6. Screen briefs (what Figma must show)
-
-### F1 — Welcome
-
-**Composition:** one calm composition, not a dashboard. Brand “PolicyLoop” is the strongest text. One short supporting line: e.g. “Author, approve and publish policies on this computer.”  
-
-**Content budget (first viewport):** brand, one headline, one sentence, one CTA group (“Open workspace” / “Create workspace”), and a single quiet illustration or abstract of folders/documents (real metaphor, not purple blobs).
-
-**Fields:** Private source folder, Staff output folder (visually separated — emphasise they must not overlap). Create needs workspace name.
-
-**No:** stats, feature grids, marketing cards.
-
-### F2 — Library
-
-**Left or top:** collection filter + search (title, ID, path).  
-**Main:** list or compact table — title, ID, collection, review status chip, modified.  
-**Primary CTA:** New document (uses collection default template).  
-**Secondary:** open, rename/move (advanced under “…”).
-
-Selection opens the document in F3/F4. Duplicate ID warning is visible, not buried.
-
-### F3 — Visual editor
-
-**Layout:** toolbar (single row, wrap if needed) + page canvas centred on `canvas-app`.  
-
-**Toolbar groups (left → right):** text styles (paragraph, H2–H3) · marks (bold, italic, strike, code, link) · lists · insert (table, image, component — opens popovers) · undo/redo · switch to Source.  
-
-**Canvas:** looks like a single A4-ish page or continuous page with comfortable margins. Document title can appear as layout chrome if product generates title from metadata — clarify in UI as “Title from metadata”.
-
-**Footer status:** Saved / Unsaved · Autosave on/off · “Unsupported syntax — use source” when blocked.
-
-Unsupported features: disabled controls with tooltip (“Not available in visual mode”).
-
-### F4 — Source editor
-
-Same shell; monospace editor full width of main stage; optional right rail for diagnostics (validation errors as a list with jump-to if possible later).
-
-### F5 — Metadata
-
-Form, not a spreadsheet dump. Required fields marked. Protected fields (e.g. id) read-only with explanation. “Apply” is explicit; warn that YAML formatting may normalise. Show “Unknown fields preserved” trust message.
-
-### F6 — Governance
-
-**Stepper or vertical timeline:** Draft → Checkpoint → In review → Candidate → Approved.  
-
-Each step: one primary button, short plain-language help. Actor name field labelled “Recorded as (local name — not a login)”.  
-
-Danger actions (withdraw, supersede) use danger styling + confirm modal.  
-
-Hide SHA digests behind “Technical details” disclosure.
-
-### F7 — History
-
-Two-pane: revision list | comparison. Restore as draft is secondary, confirmed.
-
-### F8 — Publish
-
-**Horizontal stepper:** Select approved revisions → Prepare → Stage artefacts → Seal & archive → Ready → Commit (or Resume).  
-
-Show staff output path once, prominently. Block draft publishing with a clear empty/error state. PDF steps mention bundled Typst when available (“Using built-in Typst”) vs browse for executable (advanced).
-
-### F9 — Brand
-
-Split view: token controls (brand name, accent, type sizes, alert colours) | live preview of a sample policy page. One “Save theme” CTA. Inheritance/extends as advanced.
-
-### F10 — Reviews
-
-Simple list sorted by urgency. Chips: Overdue / Due soon / OK. Actions: open document, export CSV. No charts required for 1.0.
-
-### F11–F12 — Tools
-
-Wizard-style, fewer buttons visible at once. Import: review Markdown + warnings + accept/discard. Backup: destination → export → verify.
-
----
-
-## 7. Interaction patterns (specify in components)
-
-1. **Primary / secondary / tertiary / danger** button styles — one primary per view.  
-2. **Confirm modal** for publish, withdraw, restore, overwrite risks.  
-3. **Toast or inline status** for save success; **alert region** for failures (keep `role="alert"`).  
-4. **Dirty document guard** when switching docs/closing workspace.  
-5. **Empty states** with one sentence + one CTA.  
-6. **Technical disclosure** (`Advanced`) for hashes, paths, journals.  
-7. **Path picker** — prefer “Choose folder…” over raw path as the main control; show resolved path as text beneath.
-
----
-
-## 8. Content & tone
-
-- Australian English: organise, colour, favour, cancelled.  
-- Plain language: “Approve this version” not “Finalise candidate digest”.  
-- Local-first honesty: “Files stay on this PC”; never imply cloud sync success.  
-- No emoji in chrome.  
-- Pre-1.0 may show a discreet “Preview” badge — not “Pre-alpha · Local workspace” shouting in the hero.
-
----
-
-## 9. Accessibility requirements (must be designed in)
-
-- Skip to main content.  
-- Visible focus rings (use brand colour, 2–3px).  
-- Contrast: body text and UI labels WCAG AA minimum.  
-- Do not rely on colour alone for review status (chip text + icon).  
-- Hit targets ≥ 24px (prefer 32px for primary toolbar).  
-- Logical tab order: nav → context → main → inspector.
-
----
-
-## 10. Deliverables checklist for the Figma agent
-
-- [ ] Cover page with brand direction and token sheet  
-- [ ] App shell (expanded + collapsed nav)  
-- [ ] Frames F1–F13 at 1440×900  
-- [ ] Component library: buttons, inputs, chips, list row, toolbar, stepper, modal, empty state, alert  
-- [ ] Document editor toolbar + page canvas (visual + source)  
-- [ ] Publish stepper happy path  
-- [ ] One dark-error / conflict example (external edit)  
-- [ ] Annotation layer: which controls are 1.0 vs later  
-- [ ] Redlines: spacing 4/8/12/16/24/32, nav width, max content width for doc (~720–760px text measure)
-
----
-
-## 11. Out of scope for this design pass
-
-- Mobile / tablet layouts  
-- Multi-user avatars, comments, @mentions  
-- Marketing website  
-- Custom illustration system beyond one welcome visual  
-- Replicating every current engineering button on the home screen  
-
-Ops/recovery commands may exist under **Tools → Advanced** as a structured list; they must not dominate F1–F3.
-
----
-
-## 12. Reference constraints from product
-
-- Private source ≠ staff output (show separation visually on F1 and F8).  
-- Never imply drafts are visible to staff.  
-- Approval ≠ publish.  
-- Theme change rebuilds presentation of **approved** content.  
-- Markdown remains the source of truth — visual editor is a lens, not a parallel file format.
-
----
-
-## 13. Handoff note
-
-Implementers will map these frames onto the existing Tauri/React panels (`WorkspacePanel`, editor, `GovernancePanel`, `PublicationPanel`, etc.). Design should **re-chunk** that functionality, not 1:1 restyle the accordion stack.

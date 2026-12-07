@@ -1,58 +1,55 @@
-# Architecture and technology stack
+# Architecture
 
-## Stack
+Baseline: main at 7786d99951f59c9c144ef5b1d268653ee793bd19 (1 December 2026). See [status](STATUS.md) for gaps and [decisions](DECISIONS.md) before changing accepted boundaries.
 
-| Layer | Choice |
-|---|---|
-| Desktop | Tauri 2, Windows-first |
-| Core | Rust, Cargo workspace, Serde |
-| UI | React, TypeScript, Tailwind CSS, shadcn/ui |
-| Editor | Tiptap/ProseMirror open-source extensions |
-| Source | CommonMark + GFM + controlled extensions, YAML frontmatter |
-| Parser | Evaluate Comrak / markdown-rs and Tiptap Markdown in phase 0 |
-| Rendering | Typst for PDF; semantic HTML + CSS |
-| Theme | YAML design tokens, shared assets, Typst layouts |
-| Index | SQLite, rebuildable, local app data |
-| Monitoring | notify, debounced plus explicit rescans |
-| CLI | Clap |
-| Diagnostics | tracing, structured typed errors |
-| Import | Optional Pandoc executable, no core dependency |
-| Storage | Ordinary filesystem, no server |
+## Implemented structure
 
-Pin compatible versions after proof of concept; do not assume commercial editor features are available. Evaluate Typst library vs bundled CLI; prefer simplest reliable offline integration.
+| Layer | Implementation |
+| --- | --- |
+| Desktop | Tauri 2; Windows-first packaging |
+| UI/editor | React, TypeScript, Tiptap/ProseMirror and plain CSS |
+| Domain | crates/core: workspace, guarded writes, revisions, approval, dependencies, publication, recovery, import and backup |
+| Format | crates/format: pulldown-cmark adapters, semantic models, HTML and generated Typst |
+| Desktop boundary | src-tauri/src/main.rs: commands and a mutex-protected workspace session |
+| CLI | crates/core/src/bin/policyloop.rs; shares core operations |
+| PDF | Trusted local Typst CLI, bundled for the experimental Windows release |
+| Index | Disposable SQLite projection with native watcher invalidation and periodic rescans |
+| Source | UTF-8 Markdown, YAML metadata and ordinary asset/configuration files |
 
-## Boundaries
+The repository has three independent Cargo manifests, not a root Cargo workspace. Tailwind/shadcn are not installed. Current native strict/rich models and TypeScript editor projections differ; full editor/native parity is not established.
 
-Proposed layout: crates/core (domain, schema, lifecycle), crates/format (parse/serialise), crates/publish (render, dependencies, journal), crates/cli, src-tauri (IPC), src (React/editor), tests/fixtures. Start with fewer crates if useful; boundaries matter more than crate count. Tauri commands validate inputs and scope paths; CLI shares the same core. No duplicated lifecycle rules in UI.
+## Authority and persistence
 
-Markdown → format adapter → typed semantic tree → resolve dependencies → render Typst/HTML. Editor JSON maps to/from the same semantic model. Parser parity is tested; headless publishing must not require a running WebView. Unknown constructs preserved or editing blocked with diagnostics.
+Document content is authoritative in Markdown. Approved candidates freeze source, metadata and substantive dependency bytes/hashes. Approval and publication records, histories and exact output archives are durable. Editor JSON and SQLite are derived and must be rebuildable.
 
-## Workspace layout
+Private source contains workspace.yaml, content/, collections/, components/, themes/, assets/, automations/, history/, publications/ and .policyloop/ operational records. Consult workspace.rs for the exact created layout. Staff output is a separate root outside private source. IDs remain stable across paths.
 
-    workspace.yaml
-    content/policies/example.md
-    collections/policies.yaml
-    components/
-    themes/corporate/theme.yaml
-    themes/corporate/styles.css
-    layouts/policy.typ
-    assets/
-    automations/
-    history/<document-id>/<revision-id>/
-    publications/manifests/
-    publications/archives/
-    .policyloop/journal/
+Main currently stores the index at .policyloop/index.sqlite inside private source. Moving it to local app cache outside synced roots is planned; draft PR #1 contains a candidate implementation. Do not describe that branch behaviour as merged.
 
-Staff output is a separate configured root, not a child of private source. SQLite and temporary render files live outside synced workspace. Use stable IDs independent of paths; reject duplicate IDs. Relative references resolve within authorised roots.
+Guarded writes compare expected hashes, stage temporary files and retain recovery records. The local cooperative writer lock does not exclude another device or a hostile process. External permissions and synchronisation are outside the app's control.
 
-## Persistence and publication
+## Rendering and publication
 
-Use local workspace lock, compare source hash before writes, same-directory temp files and platform-appropriate safe replacement. Preserve recovery copies. Cloud folders are not transactional; prohibit concurrent writers across devices. Detect external changes and offer reload or save copy. Snapshot approved source, resolved substantive components, assets and metadata. Record content revision, theme/layout hashes, renderer version, fonts, build ID, output hashes and timestamps in manifest. Archive exact outputs. Build into staging, validate, journal, replace output, then commit manifest; recover interrupted steps idempotently. Batch is per-document atomic where filesystem permits, not globally atomic; report partial success. Stable filenames do not guarantee stable Drive links.
+Approved preview expands captured components/assets before rendering. Draft preview and approval preflight currently differ and have image/include blockers recorded in STATUS. The intended common pipeline is source snapshot → dependency resolution → semantic model → HTML/Typst → validated output.
 
-## Theme and automation
+Publication uses private plans, staging, archives, readiness checks and explicit staff writes. Replacement, changed-set lifecycle and recovery paths exist; their presence does not establish full crash/disk-full acceptance. Publication is not a globally atomic cloud transaction. Preserve exact old output and surface partial completion.
 
-YAML tokens control typography, colour, spacing, page layout, logo and table/callout styling. Templates inherit base theme with collection overrides. Validate tokens and preview actual PDF. Dependency graph distinguishes substantive content from presentation; changes to templates that alter meaning require review. Automation triggers manual, publish, review due and scheduled CLI; actions rebuild, register export, backup and local notifications. Idempotency keys, bounded retries, dry run and audit events. No background execution when machine is off.
+PDF planning, staging and provenance verification currently compile repeatedly. Renderer identity currently hashes path, file length and version output rather than binary bytes. These are implementation limitations requiring investigation, not desired long-term contracts.
 
-## Security
+## Planned improvements
 
-Private source and output ACLs are managed externally; app cannot guarantee cloud permissions. Disable arbitrary scripts and remote asset fetch by default. Constrain Typst file access and HTML sanitisation, block traversal and unsafe symlinks, cap renderer resources. Logs are local operational history, not tamper-proof audit records.
+These proposals require implementation and evidence; they do not change existing storage schemas:
+
+- One dependency-resolution and rendering pipeline for working and approved snapshots.
+- A versioned shared semantic contract and explicit source-preservation strategy.
+- Application services for user intentions such as review, approve, preview, publish and recover; the UI should not orchestrate transaction primitives.
+- A document summary combining working, review, approval and current-distribution states with allowed actions.
+- Bounded background jobs, progress and safe cancellation for rendering/conversion; avoid holding the session mutex across all expensive work.
+- Freeze presentation inputs, preview a verified build and distribute those same archived bytes.
+
+Keep domain rules shared by CLI and desktop. Refactor by responsibility before adding more crates or a universal plugin system.
+
+## Security boundary
+
+Treat content and imports as untrusted. Escape generated output; do not evaluate raw content as scripts or Typst. Constrain paths, assets and resource use. Pandoc remains optional and is not OS-sandboxed. Local records are operational history, not authenticated signatures or tamper-proof audit records.
+

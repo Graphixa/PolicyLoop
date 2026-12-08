@@ -199,3 +199,19 @@ describe('shared tight-list semantic parity', () => {
     expect(() => toTightListItems({type:'doc',content:[{type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'First'}]},{type:'paragraph',content:[{type:'text',text:'Second'}]}]}]}]})).toThrow();
   });
 });
+
+
+describe('everyday policy authoring', () => {
+ it.each(['Support 100% of staff & families / carers.', 'Dose: 2.5% + 1 = 3.5%; cost $20.', '1. First step.\n\n   Explain the step.\n\n2. Next step.'])('preserves punctuation and procedure paragraphs: %s', body => {
+  const editor=create(body);
+  try {
+   const emitted=assertRoundTrip(editor);
+   expect(emitted).toContain(body.startsWith('1.') ? 'Explain the step.' : body);
+   const reopened=create(emitted);
+   try { expect(reopened.getJSON()).toEqual(editor.getJSON()); } finally { reopened.destroy(); }
+  } finally { editor.destroy(); }
+ });
+ it('rejects a trailing paragraph after nested substeps until the native model supports it', () => {
+  expect(richVisualEligibility('1. Parent\n   - Child\n\n   After child.')).toBe(false);
+ });
+});

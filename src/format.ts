@@ -1,3 +1,4 @@
+import { marked, type Token, type Tokens } from 'marked';
 import { parseDocument } from 'yaml';
 
 export type SourceDocument = { frontmatter: string; body: string };
@@ -13,56 +14,47 @@ export function joinSource(doc: SourceDocument): string {
   return doc.frontmatter + doc.body;
 }
 
-// Conservative spike: only simple paragraphs and ATX headings are editable visually.
-// Everything else remains editable in source mode until conformance tests exist.
-export function visualEligibility(body: string): boolean {
-  return body.split(/\r?\n/).every(line =>
-    /^(?:#{1,6} )?[\p{L}\p{N} .,;:!?()'’–—-]*$/u.test(line)
-    && !/^\s*(?:[-+] |\d+[.)] | {4}|---+$)/.test(line)
-    && !/^\s/.test(line)
-    && !/^:::/.test(line)
-    && !/^(?:-\s*){3,}$/.test(line)
-    && !/^-+$/.test(line)
-    && !/^#{1,6} $/.test(line)
-    && !/ {2,}$/.test(line));
+// Use the editor's Markdown lexer to distinguish text from unsupported structures.
+// Byte/model checks in roundtrip.ts remain the final guard before applying any edit.
+function eligible(body: string, rich: boolean): boolean {
+  if (body.length > 4 * 1024 * 1024 || /^\s*(?:::|\{\{include:)/m.test(body)) return false;
+  if (/^\s*\|/m.test(body) || /&(?:#\d+|#x[0-9a-f]+|[a-z]+);/i.test(body)) return false;
+  function visit(tokens: Token[], depth: number, inline = false): boolean {
+    if (depth > 16) return false;
+    return tokens.every(token => {
+      switch (token.type) {
+        case 'space': return true;
+        case 'heading':
+          return /^#{1,6}\s+\S/.test(token.raw) && visit(token.tokens ?? [], depth + 1, true);
+        case 'paragraph':
+          return visit(token.tokens ?? [], depth + 1, true);
+        case 'text':
+          if (token.tokens) return visit(token.tokens ?? [], depth + 1, true);
+          // Unmatched formatting delimiters remain source-only until their escaping is proven.
+          return !/[*_`~]/.test(token.text);
+        case 'escape': return rich;
+        case 'strong': case 'em': case 'del':
+          return rich && visit(token.tokens ?? [], depth + 1, true);
+        case 'codespan': return rich;
+        case 'link':
+          return rich && /^(https?:\/\/[^\s<>]+|mailto:[^\s<>]+)$/.test(token.href)
+            && !token.title && visit(token.tokens ?? [], depth + 1, true);
+        case 'list':
+          return rich && !inline && (token as Tokens.List).items.every(item => {
+            let nested = false;
+            return !item.task && item.tokens.every(child => {
+              if (child.type === 'list') nested = true;
+              else if (nested && child.type !== 'space') return false;
+              return visit([child], depth + 1);
+            });
+          });
+        default: return false;
+      }
+    });
+  }
+  const tokens = marked.lexer(body, { gfm: true });
+  return Object.keys(tokens.links).length === 0 && visit(tokens, 0);
 }
 
-// Narrow rich subset: canonical emphasis, strong, nested strong/emphasis, strike, code and simple links.
-// Plain-text paste continues to use visualEligibility, not this gate.
-const richAtom=String.raw`[\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?`;
-function stripRichMarks(body:string):string{
- let previous='';
- let current=body;
- while(current!==previous){
-  previous=current;
-  current=current
-   .replace(new RegExp(String.raw`(?<!\*)\*\*\*(${richAtom})\*\*\*(?!\*)`,'gu'),'$1')
-   .replace(new RegExp(String.raw`(?<!\*)\*\*((?:${richAtom}|(?<!\*)\*(${richAtom})\*(?!\*))+)\*\*(?!\*)`,'gu'),'$1')
-   .replace(new RegExp(String.raw`(?<!\*)\*((?:${richAtom}|(?<!\*)\*\*(${richAtom})\*\*(?!\*))+)\*(?!\*)`,'gu'),'$1')
-   .replace(new RegExp(String.raw`(?<!~)~~(${richAtom})~~(?!~)`,'gu'),'$1')
-   .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
-   .replace(new RegExp(String.raw`\[(${richAtom})\]\((https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)(?:\s+"[^"\n]*")?\)`,'gu'),'$1');
- }
- return current;
-}
-export function richVisualEligibility(body:string):boolean {
- const unmarked=stripRichMarks(body);
- // Visual mode stays tight-only. Nested indent must sit between parent marker end and content column
- // (covers CommonMark content-column nests and Tiptap's two-space nests under ordered items).
- type Frame={itemIndent:number;contentCol:number};
- const stack:Frame[]=[];
- return unmarked.split(/\r?\n/).every(line => {
-   const item = /^( {0,24})(- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
-   if (!item){stack.length=0;return visualEligibility(line);}
-   const indent=item[1].length;
-   while(stack.length&&indent<=stack[stack.length-1].itemIndent)stack.pop();
-   if(indent!==0){
-    if(!stack.length)return false;
-    const parent=stack[stack.length-1];
-    if(indent<parent.itemIndent+2||indent>parent.contentCol)return false;
-   }
-   if(!visualEligibility(item[3])||item[3].startsWith('#'))return false;
-   stack.push({itemIndent:indent,contentCol:indent+item[2].length});
-   return true;
- });
-}
+export function visualEligibility(body: string): boolean { return eligible(body, false); }
+export function richVisualEligibility(body: string): boolean { return eligible(body, true); }

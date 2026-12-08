@@ -3,14 +3,14 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import type { Editor } from '@tiptap/core';
-import { visualEligibility } from '../format';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { applyVisualBody } from '../roundtrip';
 
 export type VisualResult = { ok: true; body: string } | { ok: false; error: string };
 export type VisualHandle = { flush: () => VisualResult | null };
 
 const urlPattern = /^(https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)$/;
-const safeLinkText = /^[\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?$/u;
+const safeLinkText = /^(?!\s*$)[^\u0000-\u001f\u007f]+$/u;
 
 type InsertId = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bulletList' | 'orderedList' | 'link' | 'image';
 type InsertOption = { id: InsertId; label: string; hint: string; keywords: string };
@@ -152,15 +152,16 @@ export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: b
           setNotice('Only plain text can be pasted here. Use Source view for anything else.');
           return true;
         }
-        const plain = text.replace(/\r\n?/g, '\n').trim();
-        if (plain.length > 262144 || !visualEligibility(plain) || /^#/m.test(plain)) {
+        const plain = text.replace(/\r\n?/g, '\n');
+        if (plain.length > 262144 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(plain)) {
           setNotice('That text includes formatting the visual editor cannot keep safely. Paste it in Source view instead.');
           return true;
         }
         setNotice('');
         const paragraphs = plain.split(/\n{2,}/).map((p) => p.replace(/\n/g, ' '));
-        if (paragraphs.length === 1) view.dispatch(view.state.tr.insertText(paragraphs[0]));
-        else editor?.commands.insertContent(paragraphs.map((p) => ({ type: 'paragraph', content: [{ type: 'text', text: p }] })));
+        const nodes = paragraphs.map(p => view.state.schema.nodes.paragraph.create(null, p ? view.state.schema.text(p) : undefined));
+        // An open slice merges its first/last paragraph at the selection while retaining internal breaks.
+        view.dispatch(view.state.tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 1, 1)).scrollIntoView());
         return true;
       },
       handleDrop(_view, event) {

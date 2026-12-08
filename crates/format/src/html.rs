@@ -14,6 +14,7 @@ fn inline(nodes:&[Inline],out:&mut String,depth:usize,assets:&std::collections::
    Inline::Code{text}=>out.push_str(&format!("<code>{}</code>",escape(text))),
    Inline::FootnoteReference{label}=>{let n=refs.entry(label.clone()).or_default();*n+=1;out.push_str(&format!("<sup id=\"fnref-{}-{}\"><a href=\"#fn-{}\">[{}]</a></sup>",escape(label),n,escape(label),escape(label)));},
    Inline::HardBreak=>out.push_str("<br>"),
+   Inline::ParagraphBreak=>return Err("Paragraph break outside list item".into()),
    Inline::SoftBreak=>out.push(' '),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let tag=match node{Inline::Emphasis{..}=>"em",Inline::Strong{..}=>"strong",_=>"del"};
@@ -87,9 +88,11 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
   }
   if let Some(item)=&block.list{
    out.push_str("<li>");
-   if item.loose{out.push_str("<p>");}
-   inline(&block.children,&mut out,0,assets,&mut refs)?;
-   if item.loose{out.push_str("</p>");}
+   for paragraph in block.children.split(|n|matches!(n,Inline::ParagraphBreak)){
+    if item.loose{out.push_str("<p>");}
+    inline(paragraph,&mut out,0,assets,&mut refs)?;
+    if item.loose{out.push_str("</p>");}
+   }
    if out.len()>16*1024*1024{return Err("HTML output size limit".into());}
    continue;
   }

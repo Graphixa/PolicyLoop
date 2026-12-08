@@ -16,6 +16,7 @@ fn nodes(items:&[Inline],depth:usize,assets:&std::collections::BTreeMap<String,V
     let (index,content)=notes.get(label).ok_or("Missing footnote definition")?;
     if seen.insert(label.clone()){format!("#footnote[{content}] <pl-note-{index}>")}else{format!("#footnote(<pl-note-{index}>)")}
    },
+   Inline::ParagraphBreak=>return Err("Paragraph break outside list item".into()),
    Inline::SoftBreak=>" ".into(),Inline::HardBreak=>"#linebreak()".into(),
    Inline::Emphasis{children}|Inline::Strong{children}|Inline::Strike{children}=>{
     let function=match item{Inline::Emphasis{..}=>"emph",Inline::Strong{..}=>"strong",_=>"strike"};
@@ -87,7 +88,11 @@ pub fn render_with_assets(doc:&RichDocument,theme:&crate::presentation::Presenta
    for (i,row) in t.rows.iter().enumerate(){if row.len()!=t.alignments.len(){return Err("Invalid table row".into());}for cell in row{out.push_str(&format!("[{}], ",nodes(cell,0,assets,&notes,&mut seen)?));}if i==0{out.push_str("), ");}}
    out.push_str(")\n\n");if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;
   }
-  if block.list.is_some(){out.push_str(&format!("[{}",nodes(&block.children,0,assets,&notes,&mut seen)?));if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;}
+  if block.list.is_some(){
+   let paragraphs=block.children.split(|n|matches!(n,Inline::ParagraphBreak)).map(|p|nodes(p,0,assets,&notes,&mut seen)).collect::<Result<Vec<_>,_>>()?;
+   out.push_str(&format!("[{}",paragraphs.join("\n\n")));
+   if out.len()>16*1024*1024{return Err("Typst output size limit".into());}continue;
+  }
 
   let common=containers.iter().zip(&block.containers).take_while(|(a,b)|a==b).count();
   if common!=containers.len()||common!=block.containers.len(){

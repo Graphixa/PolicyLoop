@@ -268,7 +268,8 @@ impl WriterGuard {
         }
         let snapshot = self.read_document(path)?;
         self.validate_managed_document(path, &snapshot.text, true)?;
-        crate::approval::ensure_approvable_source(&snapshot.text)?;
+        let source_path = format!("content/{}", path.to_str().ok_or_else(|| other("Invalid source path"))?.replace('\\', "/"));
+        self.approvable_dependencies(&source_path, &snapshot.text)?;
         let reuse = match self.latest_revision(&id)? {
             Some((number, hash)) if hash == snapshot.hash && self.review_request(&id, number)?.is_none() => Some(number),
             _ => None,
@@ -874,6 +875,101 @@ mod tests {
 
     fn html_only(name: &str) -> OutputProfile {
         OutputProfile { schema_version: 1, name: name.into(), pdf: false, html: true }
+    }
+
+    #[test]
+    fn representative_policy_dependency_journey() {
+        let (temp, guard) = workspace();
+        let source_root = temp.path().join("private");
+        let image = include_bytes!("../../../tests/fixtures/policy-journey/diagram.png");
+        fs::write(source_root.join("assets/diagram.png"), image).unwrap();
+        fs::write(source_root.join("components/clause.md"), include_str!("../../../tests/fixtures/policy-journey/clause.md")).unwrap();
+        let path = Path::new("journey.md");
+        let source = include_str!("../../../tests/fixtures/policy-journey/policy.md");
+        let saved = guard.create_managed_document(path, source).unwrap();
+        assert_eq!(guard.read_document(path).unwrap().text, source);
+        let preview = guard.preview_document(path, "default").unwrap();
+        assert!(preview.html.contains("data:image/png;base64,"));
+        assert!(preview.html.contains("Shared approved clause."));
+        assert!(preview.html.contains("</p><p>Check understanding"));
+        assert!(staff_files(&temp).is_empty());
+        let number = guard.send_for_approval(path, saved.hash, "Admin").unwrap();
+        guard.approve_document(path, saved.hash, "Admin").unwrap();
+        let candidate = guard.approval_candidate("SYN-POL-001", number).unwrap();
+        assert_eq!(candidate.dependencies.len(), 2);
+        let approved = guard.preview_approved("SYN-POL-001", number, "default").unwrap();
+        assert_eq!(preview.html, approved.html);
+        let first=guard.publish_document(path, saved.hash, &PublishOptions::default()).unwrap();
+        let backup=temp.path().join("backup");
+        let inventory=guard.export_backup(&backup,&temp.path().join("staff")).unwrap();
+        inventory.verify_complete(&backup).unwrap();
+        let restored=crate::backup::restore_backup(&backup,&temp.path().join("restored"),&temp.path().join("staff")).unwrap();
+        let restored_guard=WriterGuard::acquire(&restored).unwrap();
+        assert_eq!(restored_guard.preview_approved("SYN-POL-001",number,"default").unwrap().html,approved.html);
+        drop(restored_guard);
+        guard.create_theme("rebrand",Theme::parse("schema_version: 1\ntokens:\n  brand: Synthetic rebrand\n  accent: '#123456'\n  body_size: 12\n  heading_size: 20").unwrap()).unwrap();
+        guard.prepare_publication_rebuild(&first.transaction_id,"rebrand","rebrand",None).unwrap();
+        for entry in guard.committed_publication(&first.transaction_id).unwrap().manifest.entries{
+            guard.stage_approved_html("rebrand",&entry.output_name,"rebrand").unwrap();
+        }
+        guard.seal_publication_stage("rebrand").unwrap();
+        guard.archive_sealed_stage("rebrand").unwrap();
+        guard.reserve_publication_replacement(&first.transaction_id,"rebrand",None).unwrap();
+        guard.execute_publication_replacement("rebrand",None).unwrap();
+        assert_eq!(guard.published_documents("2026-12-08").unwrap()[0].version,1);
+        let before=staff_files(&temp);
+        assert!(before.values().any(|b|String::from_utf8_lossy(b).contains("Synthetic rebrand")));
+        guard.replace_managed_document(path, saved.hash, &source.replace("Support 100%", "PRIVATE DRAFT 100%")).unwrap();
+        fs::write(source_root.join("components/clause.md"), "PRIVATE CLAUSE").unwrap();
+        fs::remove_file(source_root.join("assets/diagram.png")).unwrap();
+        assert!(guard.preview_document(path, "default").is_err());
+        let frozen = guard.preview_approved("SYN-POL-001", number, "default").unwrap();
+        assert_eq!(frozen.html, approved.html);
+        assert!(!frozen.html.contains("PRIVATE"));
+        assert_eq!(staff_files(&temp), before);
+        assert!(guard.prepare_publication_rebuild("rebrand","blocked","default",None).is_err());
+        let name=before.keys().next().unwrap();
+        fs::remove_file(temp.path().join("staff").join(name)).unwrap();
+        guard.restore_missing_committed_artifact("rebrand",name,None).unwrap();
+        assert_eq!(staff_files(&temp),before);
+    }
+
+    #[test]
+    fn missing_dependencies_and_changed_candidates_fail_without_staff_writes() {
+        let (temp, guard) = workspace();
+        let root = temp.path().join("private");
+        let path = Path::new("a.md");
+        let saved = guard.create_managed_document(path, &source("A", "{{include:components/clause.md}}")).unwrap();
+        assert!(guard.send_for_approval(path, saved.hash, "Admin").is_err());
+        fs::write(root.join("components/clause.md"), "Captured clause.").unwrap();
+        let number = guard.send_for_approval(path, saved.hash, "Admin").unwrap();
+        guard.capture_approval_candidate(path, number, saved.hash, "Admin").unwrap();
+        let digest = guard.approval_candidate_digest("A", number).unwrap();
+        fs::write(root.join("components/clause.md"), "Changed clause.").unwrap();
+        assert!(guard.finalise_approval("A", number, digest, "Admin").is_err());
+        assert!(guard.approved_snapshot("A", number).is_err());
+        assert!(staff_files(&temp).is_empty());
+    }
+
+    #[test]
+    fn representative_policy_compiles_with_real_typst_when_available() {
+        let Some(typst) = crate::render::pinned_typst_executable() else {
+            assert!(std::env::var_os("POLICYLOOP_REQUIRE_TYPST").is_none(), "Pinned Typst is required for this acceptance run");
+            eprintln!("skipping representative PDF journey: pinned Typst unavailable");
+            return;
+        };
+        let (temp, guard) = workspace();
+        fs::write(temp.path().join("private/assets/diagram.png"), include_bytes!("../../../tests/fixtures/policy-journey/diagram.png")).unwrap();
+        fs::write(temp.path().join("private/components/clause.md"), include_str!("../../../tests/fixtures/policy-journey/clause.md")).unwrap();
+        let path=Path::new("journey.md");
+        let saved=guard.create_managed_document(path, include_str!("../../../tests/fixtures/policy-journey/policy.md")).unwrap();
+        assert!(guard.compile_draft_pdf(path,"default",&typst).unwrap().starts_with(b"%PDF-"));
+        guard.send_for_approval(path,saved.hash,"Admin").unwrap();
+        guard.approve_document(path,saved.hash,"Admin").unwrap();
+        let result=guard.publish_document(path,saved.hash,&PublishOptions{renderer:Some(typst),..Default::default()}).unwrap();
+        assert_eq!(result.files.len(),2);
+        assert!(result.files.iter().any(|f|f.ends_with(".pdf")));
+        assert!(guard.interrupted_publications().unwrap().is_empty());
     }
 
     #[test]

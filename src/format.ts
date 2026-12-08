@@ -43,6 +43,7 @@ function eligible(body: string, rich: boolean): boolean {
           return rich && !inline && (token as Tokens.List).items.every(item => {
             let nested = false;
             return !item.task && item.tokens.every(child => {
+              if (!['text', 'paragraph', 'space', 'list'].includes(child.type)) return false;
               if (child.type === 'list') nested = true;
               else if (nested && child.type !== 'space') return false;
               return visit([child], depth + 1);

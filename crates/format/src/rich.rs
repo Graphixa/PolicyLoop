@@ -139,7 +139,7 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone(),table:None});}
             Event::End(TagEnd::Item) if in_item&&stack.is_empty()=>{if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty list item".into());}blocks.push(block);}in_item=false;}
             Event::End(TagEnd::List(_)) if list.is_some()&&!in_item&&current.is_none()=>{list=parents.pop();in_item=list.is_some();}
-            // Loose list items wrap content in Paragraph; keep one paragraph per item.
+            // Retain paragraph boundaries within loose items instead of flattening procedure steps.
             Event::Start(Tag::Paragraph) if in_item&&current.as_ref().is_some_and(|b|b.list.is_some())=>{
                 let block=current.as_mut().unwrap();
                 if !block.children.is_empty(){block.children.push(Inline::ParagraphBreak);}
@@ -539,8 +539,13 @@ mod procedure_tests {
  use super::*;
  #[test]
  fn multi_paragraph_steps_keep_paragraphs_substeps_and_numbering(){
-  for body in ["1. First step.\n\n   Explain the step.\n\n   - Substep.\n2. Next step.", "- First paragraph.\n\n  Second paragraph.\n\n- Next item."] {
+  let fixtures:Vec<serde_json::Value>=serde_json::from_str(include_str!("../../../tests/fixtures/procedure-parity.json")).unwrap();
+  for fixture in fixtures {
+   let body=fixture["body"].as_str().unwrap();
    let doc=parse("Procedure",body).unwrap();
+   assert_eq!(parse("Procedure",fixture["canonical"].as_str().unwrap()).unwrap(),doc);
+   let paragraphs:Vec<String>=doc.blocks.iter().flat_map(|b|b.children.split(|n|matches!(n,Inline::ParagraphBreak)).map(|p|p.iter().map(|n|match n{Inline::Text{text}=>text.as_str(),_=>panic!("Unexpected fixture inline")}).collect::<String>())).collect();
+   assert_eq!(serde_json::to_value(paragraphs).unwrap(),fixture["paragraphs"]);
    let saved=serialise(&doc).unwrap();
    assert_eq!(parse("Procedure",&saved).unwrap(),doc);
    let html=crate::html::render(&doc).unwrap();

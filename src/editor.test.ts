@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { policyLists, replacedListOptions } from './policyLists';
 import { Markdown } from '@tiptap/markdown';
 import { describe, expect, it } from 'vitest';
 import { splitSource, joinSource, visualEligibility, richVisualEligibility } from './format';
 
 const create = (body: string) => new Editor({
-  extensions: [StarterKit, Markdown], content: body, contentType: 'markdown',
+  extensions: [StarterKit.configure(replacedListOptions), ...policyLists, Markdown], content: body, contentType: 'markdown',
 });
 describe('visual editor conformance spike', () => {
   it.each(['## Purpose\n\nA simple policy.', 'First paragraph.\n\nSecond paragraph.', '## Café\n\nAustralian English – example.'])('preserves semantic nodes: %s', body => {
@@ -157,7 +158,7 @@ describe('guarded visual lists', () => {
     try { expect(applyVisualBody(editor, body)).toBe(body); }
     finally { editor.destroy(); }
   });
-  it.each(['- [ ] Task', '- **unclosed', '- <b>HTML</b>', '   - Ambiguous'])('rejects unsupported list syntax: %s', body => {
+  it.each(['- [ ] Task', '- **unclosed', '- <b>HTML</b>', '   - Ambiguous', '- First\n\n  ## Heading inside item'])('rejects unsupported list syntax: %s', body => {
     expect(() => assertVisualEntry(body)).toThrow();
   });
   it('checks nested list model fidelity before applying', () => {
@@ -189,11 +190,11 @@ describe('shared tight-list semantic parity', () => {
   });
   it('admits nested lists that Tiptap preserves without renumbering or reindent', () => {
     expect(() => assertVisualEntry('- Parent\n  - Child\n- Next')).not.toThrow();
-    expect(() => assertVisualEntry('1. First\n  - Child\n2. Next')).not.toThrow();
+    expect(() => assertVisualEntry('1. First\n   - Child\n2. Next')).not.toThrow();
   });
-  it('rejects ordered nests that visual mode would renumber or reindent', () => {
-    expect(() => assertVisualEntry('3. First\n   - Child\n4. Next')).toThrow();
-    expect(() => assertVisualEntry('1. First\n   - Child\n2. Next')).toThrow();
+  it('preserves ordered starts and rejects ambiguous under-indented substeps', () => {
+    expect(() => assertVisualEntry('3. First\n   - Child\n4. Next')).not.toThrow();
+    expect(() => assertVisualEntry('1. First\n  - Child\n2. Next')).toThrow();
   });
   it('rejects complex item content rather than flattening it', () => {
     expect(() => toTightListItems({type:'doc',content:[{type:'bulletList',content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'First'}]},{type:'paragraph',content:[{type:'text',text:'Second'}]}]}]}]})).toThrow();
@@ -213,5 +214,24 @@ describe('everyday policy authoring', () => {
  });
  it('rejects a trailing paragraph after nested substeps until the native model supports it', () => {
   expect(richVisualEligibility('1. Parent\n   - Child\n\n   After child.')).toBe(false);
+ });
+});
+
+
+import procedures from '../tests/fixtures/procedure-parity.json';
+describe('shared procedure paragraph corpus', () => {
+ it.each(procedures)('retains native-compatible paragraph order: $body', fixture => {
+  const editor=create(fixture.body);
+  try {
+   const emitted=assertRoundTrip(editor);
+   expect(emitted).toBe(fixture.canonical);
+   const reopened=create(emitted);
+   try {
+    expect(reopened.getJSON()).toEqual(editor.getJSON());
+    const paragraphs:string[]=[];
+    reopened.state.doc.descendants(node => {if(node.type.name==='paragraph') paragraphs.push(node.textContent);});
+    expect(paragraphs).toEqual(fixture.paragraphs);
+   } finally {reopened.destroy();}
+  } finally {editor.destroy();}
  });
 });

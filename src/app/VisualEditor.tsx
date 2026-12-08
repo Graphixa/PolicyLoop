@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { policyLists, replacedListOptions } from '../policyLists';
 import { Markdown } from '@tiptap/markdown';
 import type { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -106,7 +107,8 @@ export const VisualEditor = forwardRef<VisualHandle, { body: string; readOnly: b
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ blockquote: false, codeBlock: false, horizontalRule: false, hardBreak: false, underline: false, trailingNode: false, link: { openOnClick: false } }),
+      StarterKit.configure({ ...replacedListOptions, blockquote: false, codeBlock: false, horizontalRule: false, hardBreak: false, underline: false, trailingNode: false, link: { openOnClick: false } }),
+      ...policyLists,
       Markdown,
     ],
     content: body,

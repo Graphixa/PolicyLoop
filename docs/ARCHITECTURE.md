@@ -14,7 +14,7 @@ Content is Markdown/YAML. Editor JSON is derived; approval candidates, revision 
 
 Working preview captures validated current components and image bytes. Approval preflight validates HTML and Typst using the same captured bytes that become the candidate. Final approval rejects changed dependencies. Approved preview/publication uses immutable source and dependency pins, never current draft assets. The shared preparation path is render::prepare_render_source; dependency expansion and image rebasing remain in dependencies.rs. Images are bounded and container-checked; full pixel decoding is not claimed.
 
-Frontend capability checks use the same Marked lexer version already used by Tiptap, followed by existing source/model round-trip checks. The native rich parser and shared fixtures define the renderer contract. Unsupported visual content remains in Source. Future broader editing must extend both paths with conformance evidence; accepting a lexer token alone is not native compatibility proof.
+Frontend capability checks use the same Marked lexer version already used by Tiptap, followed by existing source/model round-trip checks. The shared policyLists adapter preserves list paragraphs, ordered starts and CommonMark content-column indentation; its canonical Markdown is checked against the native procedure corpus. The native rich parser and shared fixtures define the renderer contract. Unsupported visual content remains in Source. Future broader editing must extend both paths with conformance evidence; accepting a lexer token alone is not native compatibility proof.
 
 ## Workspace and safety
 

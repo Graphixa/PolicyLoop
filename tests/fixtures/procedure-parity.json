@@ -1,0 +1,21 @@
+[
+  {
+    "body": "1. First step.\n\n   Explain the step.\n\n   - Substep.\n2. Next step.",
+    "paragraphs": [
+      "First step.",
+      "Explain the step.",
+      "Substep.",
+      "Next step."
+    ],
+    "canonical": "1. First step.\n\n   Explain the step.\n   - Substep.\n\n2. Next step."
+  },
+  {
+    "body": "- First paragraph.\n\n  Second paragraph.\n\n- Next item.",
+    "paragraphs": [
+      "First paragraph.",
+      "Second paragraph.",
+      "Next item."
+    ],
+    "canonical": "- First paragraph.\n\n  Second paragraph.\n\n- Next item."
+  }
+]

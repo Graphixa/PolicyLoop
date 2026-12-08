@@ -26,7 +26,6 @@ rustc-ice-*.txt
 # Local dependencies and build output
 /node_modules/
 /dist/
-/src-tauri/icons/icon.ico
 /src-tauri/gen/schemas/
 
 .github

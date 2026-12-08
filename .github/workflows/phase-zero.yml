@@ -33,7 +33,6 @@ jobs:
       - run: node --version && npm --version
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - run: node scripts/generate-spike-icon.mjs
       - run: rustc --version && cargo --version
       - run: cargo test --manifest-path crates/core/Cargo.toml
       - run: cargo check --manifest-path src-tauri/Cargo.toml

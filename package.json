@@ -12,8 +12,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "tauri": "tauri",
-    "pretauri": "node scripts/generate-spike-icon.mjs"
+    "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "5.3.0",

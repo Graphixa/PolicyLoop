@@ -1,5 +1,7 @@
 # Quality and release criteria
 
+Current recovery verification: [8 December evidence](acceptance/2026-12-08-recovery.md). Current acceptance requirements: [coverage](acceptance/COVERAGE.md) and [native Windows journey](acceptance/WINDOWS_JOURNEY.md). The dated results below remain historical evidence; they do not describe the latest CI run.
+
 ## Test layers
 
 Rust unit tests for schema, state transitions, hashes, path validation and dependency graph. Integration tests use temporary workspaces and fault-injected filesystem/render adapters. Frontend tests cover editor commands, metadata and diagnostics. End-to-end tests exercise create → edit → approve → publish → rebrand → restore. Use golden semantic trees and PDF text/layout checks; do not require byte-identical PDFs across renderer/font versions.

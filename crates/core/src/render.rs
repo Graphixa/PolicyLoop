@@ -7,29 +7,17 @@ pub struct Preview{pub source_hash:[u8;32],pub html:String,pub typst:String}
 impl WriterGuard{
  pub fn preview_document(&self,path:&Path,theme:&str)->io::Result<Preview>{
   let snapshot=self.read_document(path)?;
-  self.render_snapshot(&snapshot.text,snapshot.hash,theme)
+  let source_path=format!("content/{}",path.to_str().ok_or_else(||io::Error::other("Invalid source path"))?.replace('\\',"/"));
+  let pins=self.discover_dependency_snapshot(&source_path,&snapshot.text)?;
+  self.render_snapshot_with_pins(&snapshot.text,snapshot.hash,theme,&source_path,&pins)
  }
  /// Render captured approved bytes, never the working document.
  pub fn preview_approved(&self,id:&str,number:u64,theme:&str)->io::Result<Preview>{
   let (candidate,_)=self.approved_snapshot(id,number)?;
-  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some((&candidate.source_path,&candidate.dependencies)))
+  self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,&candidate.source_path,&candidate.dependencies)
  }
- fn render_snapshot(&self,source:&str,source_hash:[u8;32],theme:&str)->io::Result<Preview>{
-  self.render_snapshot_with_pins(source,source_hash,theme,None)
- }
- fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,pins:Option<(&str,&[crate::dependencies::PinnedDependency])>)->io::Result<Preview>{
-  let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
-  let mut lines=source.split_inclusive('\n');
-  if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
-  let mut closed=false;
-  for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
-  if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
-  let body:String=lines.collect();
-  let (body,assets)=match pins{
-   Some((path,p))=>crate::dependencies::expand_pinned_render_source(path,&body,p)?,
-   None=>(body,std::collections::BTreeMap::new())
-  };
-  let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
+ fn render_snapshot_with_pins(&self,source:&str,source_hash:[u8;32],theme:&str,source_path:&str,pins:&[crate::dependencies::PinnedDependency])->io::Result<Preview>{
+  let (doc,assets)=prepare_render_source(source_path,source,pins)?;
   let mut themes=self.load_themes()?;
   if theme=="default"&&!themes.contains_key("default"){
    themes.insert("default".into(),crate::theme::Theme{
@@ -57,6 +45,22 @@ impl WriterGuard{
   Ok(Preview{source_hash,html:policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?,typst:policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(io::Error::other)?})
  }
 }
+/// Parse and resolve the same captured bytes for preview, approval and publication.
+/// No workspace reads occur here: working previews capture first; approved output uses durable pins.
+pub(crate) fn prepare_render_source(source_path:&str,source:&str,pins:&[crate::dependencies::PinnedDependency])->io::Result<(rich::RichDocument,std::collections::BTreeMap<String,Vec<u8>>)>{
+ let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
+ let mut lines=source.split_inclusive('\n');
+ if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
+ let mut closed=false;
+ for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
+ if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
+ let body:String=lines.collect();
+ let (body,assets)=crate::dependencies::expand_pinned_render_source(source_path,&body,pins)?;
+ for bytes in assets.values(){policyloop_format::raster::validate_container(bytes).map_err(io::Error::other)?;}
+ let doc=rich::parse(&title,&body).map_err(io::Error::other)?;
+ Ok((doc,assets))
+}
+
 #[cfg(test)]
 mod tests{
  use super::*;
@@ -93,7 +97,7 @@ impl WriterGuard{
  /// The explicitly configured executable must be trusted.
  pub fn compile_approved_pdf(&self,id:&str,number:u64,theme:&str,executable:&Path)->io::Result<Vec<u8>>{
   let (candidate,approval)=self.approved_snapshot(id,number)?;
-  let preview=self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,Some((&candidate.source_path,&candidate.dependencies)))?;
+  let preview=self.render_snapshot_with_pins(&candidate.source,candidate.hash,theme,&candidate.source_path,&candidate.dependencies)?;
   compile_preview_pdf(&preview,executable,Some(approval.approved_at_unix))
  }
  pub fn compile_draft_pdf(&self,path:&Path,theme:&str,executable:&Path)->io::Result<Vec<u8>>{

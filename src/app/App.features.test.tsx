@@ -310,3 +310,34 @@ describe('editor insert slash menu and restore-point comparison (UX-03)', () => 
     expect((await api.readDocument('draft.md')).text).not.toContain('Extra line.');
   });
 });
+
+
+describe('plain-text paste into a policy', () => {
+ it('keeps punctuation and paragraph boundaries through save and reopen', async () => {
+  const api=new FakeBackend();
+  api.seed('paste.md',sampleSource('PASTE-1','Paste policy','clinical','2027-06-01','Initial paragraph.'));
+  await mount(api);
+  await click('Library');
+  await click('Paste policy');
+  const content=host.querySelector<HTMLElement>('.tiptap')!;
+  const editor=(content as HTMLElement & {editor: Editor}).editor;
+  await act(async () => { editor.commands.focus('end'); });
+  const paste=new Event('paste',{bubbles:true,cancelable:true});
+  Object.defineProperty(paste,'clipboardData',{value:{files:[],getData:(type:string)=>type==='text/plain'?' 100% of staff & families / carers.\n\nSecond paragraph: $20 + 5%.':''}});
+  await act(async () => { content.dispatchEvent(paste); });
+  await settle(50);
+  const doc=host.querySelector<HTMLElement>('.pl-doc:not([hidden])')!;
+  await act(async () => {doc.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}));});
+  await settle(50);
+  const saved=(await api.readDocument('paste.md')).text;
+  expect(saved).toContain('Initial paragraph. 100% of staff & families / carers.');
+  expect(saved).toContain('\n\nSecond paragraph: $20 + 5%.');
+  expect(host.textContent).not.toContain('cannot keep safely');
+  await click('Close Paste policy');
+  await click('Library');
+  await click('Paste policy');
+  const reopened=host.querySelector<HTMLElement>('.pl-doc:not([hidden]) .tiptap')!;
+  expect(reopened.textContent).toContain('Initial paragraph. 100% of staff & families / carers.');
+  expect(reopened.querySelectorAll('p')).toHaveLength(2);
+ });
+});

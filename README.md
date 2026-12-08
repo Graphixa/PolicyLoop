@@ -2,7 +2,9 @@
 
 Local-first document authoring, governance and publishing. Write policies in a Word-like semantic editor, store readable Markdown in ordinary folders, centrally manage branding, approve revisions and publish read-only PDFs or HTML to existing cloud folders.
 
-**Status:** pre-1.0. Desktop, CLI and core lifecycle code exist; Phase 0–6 roadmap parents remain open until acceptance evidence is complete. See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+**Status:** pre-1.0. Desktop, CLI and core lifecycle code exist; Recovery milestones remain open until acceptance evidence is complete. See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+
+See [documentation ownership](docs/README.md), [current status](docs/STATUS.md) and [acceptance coverage](docs/acceptance/COVERAGE.md).
 
 ## Developer entry points
 

@@ -15,6 +15,7 @@ pub enum Inline {
     FootnoteReference { label: String },
     HardBreak,
     SoftBreak,
+    ParagraphBreak,
 }
 #[derive(Debug,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -138,14 +139,15 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone(),table:None});}
             Event::End(TagEnd::Item) if in_item&&stack.is_empty()=>{if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty list item".into());}blocks.push(block);}in_item=false;}
             Event::End(TagEnd::List(_)) if list.is_some()&&!in_item&&current.is_none()=>{list=parents.pop();in_item=list.is_some();}
-            // Loose list items wrap content in Paragraph; keep one paragraph per item.
+            // Retain paragraph boundaries within loose items instead of flattening procedure steps.
             Event::Start(Tag::Paragraph) if in_item&&current.as_ref().is_some_and(|b|b.list.is_some())=>{
                 let block=current.as_mut().unwrap();
-                if !block.children.is_empty(){return Err("Multi-paragraph list items unsupported".into());}
+                if !block.children.is_empty(){block.children.push(Inline::ParagraphBreak);}
                 if let Some(item)=block.list.as_mut(){item.loose=true;}
                 if let Some(item)=list.as_mut(){item.loose=true;}
             }
             Event::End(TagEnd::Paragraph) if in_item&&current.as_ref().is_some_and(|b|b.list.is_some())&&stack.is_empty()=>{}
+            Event::Start(Tag::Paragraph) if in_item&&current.is_none()=>return Err("Paragraph after nested list unsupported".into()),
             Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![],list:None,table:None});},
             Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![],list:None,table:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
@@ -210,7 +212,7 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["- item\n\n  second paragraph","<script>bad</script>",":::note","[ref]: /local","- [x] task","## Heading {#anchor}","[unused]: https://example.com","Paragraph\n\n[unused]: /local","[used]: /local\n\n[used]"]{
+        for source in ["<script>bad</script>",":::note","[ref]: /local","- [x] task","## Heading {#anchor}","[unused]: https://example.com","Paragraph\n\n[unused]: /local","[used]: /local\n\n[used]"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
         assert!(parse("Test", "Ordinary [bracketed] text.").is_ok());
@@ -259,6 +261,8 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
                 Inline::SoftBreak=>"\n".into(),
+                Inline::ParagraphBreak if depth==0=>"\n\n".into(),
+                Inline::ParagraphBreak=>return Err("Nested paragraph break".into()),
             };
             out.push_str(&part);
             if out.len()>4*1024*1024{return Err("Serialised document exceeds size limit".into());}
@@ -287,10 +291,12 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
             blocks.push(lines.join("\n"));previous_list=None;previous_group=None;continue;
         }
         if let Some(item)=&block.list{
-            if block.level.is_some()||block.alert.is_some()||body.contains('\n'){return Err("Unsupported list item".into());}
+            if block.level.is_some()||block.alert.is_some(){return Err("Unsupported list item".into());}
             let marker=item.start.map(|n|format!("{n}.")).unwrap_or("-".into());
             if item.depth>8||item.depth>indents.len(){return Err("Invalid list depth".into());}
              indents.truncate(item.depth);let indent:usize=indents.iter().sum();indents.push(marker.len()+1);
+             let continuation=format!("\n{}"," ".repeat(indent+marker.len()+1));
+             let body=body.replace('\n',&continuation);
              let line=format!("{}{marker} {body}"," ".repeat(indent));
             if previous_list==Some(item.group)||item.depth>0||previous_list.is_some()&&previous_depth>0{
                 let last:&mut String=blocks.last_mut().ok_or("Missing list")?;
@@ -526,4 +532,30 @@ mod shared_semantic_parity {
             assert_eq!(parse(title, &serialise(&doc).unwrap()).unwrap(), doc);
         }
     }
+}
+
+#[cfg(test)]
+mod procedure_tests {
+ use super::*;
+ #[test]
+ fn multi_paragraph_steps_keep_paragraphs_substeps_and_numbering(){
+  let fixtures:Vec<serde_json::Value>=serde_json::from_str(include_str!("../../../tests/fixtures/procedure-parity.json")).unwrap();
+  for fixture in fixtures {
+   let body=fixture["body"].as_str().unwrap();
+   let doc=parse("Procedure",body).unwrap();
+   assert_eq!(parse("Procedure",fixture["canonical"].as_str().unwrap()).unwrap(),doc);
+   let paragraphs:Vec<String>=doc.blocks.iter().flat_map(|b|b.children.split(|n|matches!(n,Inline::ParagraphBreak)).map(|p|p.iter().map(|n|match n{Inline::Text{text}=>text.as_str(),_=>panic!("Unexpected fixture inline")}).collect::<String>())).collect();
+   assert_eq!(serde_json::to_value(paragraphs).unwrap(),fixture["paragraphs"]);
+   let saved=serialise(&doc).unwrap();
+   assert_eq!(parse("Procedure",&saved).unwrap(),doc);
+   let html=crate::html::render(&doc).unwrap();
+   assert!(html.contains("</p><p>"));
+   let typst=crate::typst::render(&doc).unwrap();
+   assert!(typst.contains("\n\n"));
+  }
+ }
+ #[test]
+ fn trailing_parent_paragraph_is_rejected_rather_than_reordered(){
+  assert!(parse("Procedure","1. Parent\n   - Child\n\n   After child.").is_err());
+ }
 }

@@ -1,12 +1,13 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { policyLists, replacedListOptions } from './policyLists';
 import { Markdown } from '@tiptap/markdown';
 import { richVisualEligibility } from './format';
 
 // Check source-to-editor and editor-to-source transitions. ProseMirror parity alone
 // cannot identify source syntax already lost during the initial Markdown parse.
 function create(body: string): Editor {
-  return new Editor({ extensions: [StarterKit, Markdown], content: body, contentType: 'markdown' });
+  return new Editor({ extensions: [StarterKit.configure(replacedListOptions), ...policyLists, Markdown], content: body, contentType: 'markdown' });
 }
 
 export function assertVisualEntry(body: string): void {

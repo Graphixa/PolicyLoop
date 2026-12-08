@@ -18,7 +18,7 @@ Australian English. Use synthetic documents until release acceptance is complete
 - **Set review date** changes the document, so a published document becomes a new draft until it is approved and published again.
 - **Properties** in the document inspector lets you edit scalar custom properties, add new scalar keys, run **Check properties** diagnostics, or export a read-only copy with **Download .md copy**. Opening arbitrary local Markdown files outside the workspace is retired (ADR-018) so workspace root boundaries, asset paths and history stay protected.
 - Use **Preview as PDF** in the document header to proof any open document with Typst `0.13.1` before approval or publishing (see [PDF publishing](#pdf-publishing)).
-- Insert tables, imported PNG/JPEG/GIF images (via **+ Insert > Image**, `/image` in Visual mode, or **Import image…** in Source tools) and `{{include:…}}` component references cleanly into your policy. Scan working references before replacing a unique include.
+- Insert tables, imported PNG/JPEG/GIF images (via **+ Insert > Image**, `/image` in Visual mode, or **Import image…** in Source tools) and `{{include:…}}` component references cleanly into your policy. Scan working references before replacing a unique include. Draft preview and approval resolve current image/include dependencies; approved output retains captured bytes. Missing or invalid dependencies block the affected operation. Tables and images still use Source editing rather than a complete visual-editing workflow.
 
 ## Approval and publishing
 

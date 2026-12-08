@@ -1,31 +1,38 @@
-# PolicyLoop — agent and developer instructions
+# PolicyLoop contributor instructions
 
-Read README.md, docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/DOCUMENT_FORMAT.md, user_stories.md, docs/ROADMAP.md and docs/QUALITY.md before implementation. Read docs/DECISIONS.md before changing architecture.
+## Start with the requested task
 
-## Working protocol
+Follow the user's requested scope. When no task is specified, choose the earliest unblocked item in [the roadmap](docs/ROADMAP.md). Inspect the affected code and tests before editing; documentation is not proof that a capability works.
 
-1. Select the earliest unblocked roadmap task; state its ID, acceptance criteria and dependencies.
-2. Inspect existing code and tests. Implement a small vertical slice, not speculative scaffolding.
-3. Add regression tests, run relevant checks and report exact results and failures.
-4. Update roadmap checkboxes only when acceptance criteria are demonstrated; record evidence and remaining blockers.
-5. Update relevant docs and decision records when contracts change. Never claim a test passed if not run.
+Read [README](README.md) and [documentation ownership](docs/README.md), then use this routing table.
 
-## Non-negotiable invariants
+| Task | Read |
+| --- | --- |
+| Product or lifecycle | [Product](docs/PRODUCT.md), [user stories](user_stories.md) |
+| Architecture or persistence | [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md) |
+| Parsing, editor or export | [Format contract](docs/DOCUMENT_FORMAT.md), shared fixtures in tests/fixtures |
+| UI or interaction | [Interaction design](docs/DESIGN.md), affected panels; [visual tokens](docs/DESIGN.md) for styling |
+| Setup, verification or release | [Setup](docs/SETUP.md), [quality](docs/QUALITY.md), [release readiness](docs/RELEASE_READINESS.md) |
 
-- Markdown is authoritative; JSON editor state and SQLite indexes are disposable.
-- Never silently lose unsupported syntax, metadata, assets or external edits.
-- One active author/publisher per workspace; no distributed locking claims.
-- Never publish a draft or mutate an approved snapshot. Theme-only builds use approved content and pinned substantive dependencies.
-- Separate private source and public output; reject overlapping paths and traversal/symlink escapes. Never publish drafts, history or secrets.
-- Preserve prior published bytes on render failure; journal replacement and recover interrupted operations.
-- No mandatory server, telemetry, cloud API, proprietary editor extension or Office dependency.
-- Treat documents, templates and imported automation as untrusted; no arbitrary execution by default.
-- Use Australian English in UI and documentation; code identifiers follow ecosystem conventions.
+[Current status](docs/STATUS.md) records the reviewed baseline and known gaps. Historical files under docs/archive are evidence only; do not follow their old next-action instructions.
 
-## Engineering
+## Preserve these invariants
 
-Rust owns filesystem, lifecycle, validation and publishing; React/Tiptap owns presentation and editing. Keep domain logic independent of Tauri. Use typed errors, bounded input, explicit schema versions, dependency injection for filesystem/render tests. Avoid unnecessary dependencies; check licences against repository licence. Pin toolchains and lockfiles. No real clinic or patient data in fixtures. Never add credentials. Do not change licence or introduce paid dependencies without maintainer approval.
+- Markdown is authoritative for document content; editor JSON and search indexes are derived. Approval, history and publication records are durable data, including records encoded as JSON.
+- Never silently discard unsupported syntax, metadata, assets or external edits. Preserve unsupported content or block the affected operation with an actionable diagnostic.
+- One active author/publisher per workspace. Local locks do not provide distributed exclusion.
+- Publish approved snapshots only. Never mutate them; presentation rebuilds retain pinned substantive dependencies and exclude newer drafts.
+- Keep private source separate from staff output. Reject overlapping roots, traversal and symlink escapes; keep drafts, history and secrets private.
+- Preserve prior output on render failure; journal publication changes and retain recoverable evidence.
+- No mandatory server, telemetry, cloud API, proprietary editor extension or Office installation. Treat imported files, templates and automation as untrusted; no arbitrary execution by default.
+- Use synthetic data and Australian English. Never commit credentials or real clinic/patient documents.
 
-## Completion
+## Implement and verify
 
-A task is done only with acceptance evidence, tests, documentation and no known silent data-loss path. Report files changed, commands run, risks and next task. If a requirement conflicts with an invariant, stop and record a decision request.
+Rust owns filesystem, validation, governance and publication. Keep domain logic independent of Tauri; React/Tiptap owns presentation and editing. Prefer a small complete user journey over speculative scaffolding. Bound inputs, version durable schemas, and check dependency licences against GPL-3.0. Do not change the licence or add paid dependencies without maintainer approval.
+
+Use the actual manifest-scoped commands in SETUP.md; there is no root Cargo workspace. Run relevant checks and record commands, outcomes and any unavailable tools. Add regression coverage for behavioural changes; documentation-only work needs link, consistency and scope checks rather than application tests.
+
+When contracts change, update the owning document and relevant fixtures. Do not claim implementation, passing tests or desktop acceptance without evidence. If the requested behaviour genuinely conflicts with an invariant or accepted decision, explain the conflict and obtain the missing product decision; historical notes alone do not require stopping.
+
+Report the result, validation, material limitations and remaining acceptance work. Link the relevant roadmap item when applicable; do not mark a milestone complete from implementation alone.

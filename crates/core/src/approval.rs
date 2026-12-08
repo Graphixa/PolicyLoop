@@ -14,12 +14,11 @@ impl WriterGuard{
   let current=self.read_document(path)?;
   if current.hash!=expected{return Err(io::Error::other("Document changed externally"));}
   self.validate_managed_document(path,&current.text,true)?;
-  ensure_approvable_source(&current.text)?;
   let id=crate::library::metadata_field(&current.text,"id").ok_or_else(||io::Error::other("Missing ID"))?;
   let request=self.review_request(&id,number)?.ok_or_else(||io::Error::other("No review request"))?;
   if request.hash!=expected||self.returned(&id,number)?{return Err(io::Error::other("Review is stale or returned"));}
   let source_path=format!("content/{}",path.to_str().ok_or_else(||io::Error::other("Invalid source path"))?.replace('\\',"/"));
-  let dependencies=self.discover_dependency_snapshot(&source_path,&current.text)?;
+  let dependencies=self.approvable_dependencies(&source_path,&current.text)?;
   let candidate=ApprovalCandidate{schema_version:1,id:id.clone(),number,source_path,source:current.text,hash:expected,approver:approver.into(),captured_at_unix:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(io::Error::other)?.as_secs(),dependencies};
   let bytes=serde_json::to_vec(&candidate).map_err(io::Error::other)?;
   if bytes.len()>80*1024*1024{return Err(io::Error::other("Candidate size limit"));}
@@ -47,20 +46,16 @@ impl WriterGuard{
  }
 }
 
-/// Reject candidates that cannot be rendered to HTML and Typst. Approval must
-/// not finalise source that only fails later at publish time.
-pub(crate) fn ensure_approvable_source(source:&str)->io::Result<()>{
- let title=crate::library::metadata_field(source,"title").ok_or_else(||io::Error::other("Missing title"))?;
- let mut lines=source.split_inclusive('\n');
- if lines.next().map(str::trim_end)!=Some("---"){return Err(io::Error::other("Missing frontmatter"));}
- let mut closed=false;
- for line in lines.by_ref(){if line.trim_end()=="---"{closed=true;break;}}
- if !closed{return Err(io::Error::other("Unclosed frontmatter"));}
- let body:String=lines.collect();
- let doc=policyloop_format::rich::parse(&title,&body).map_err(|e|io::Error::other(format!("Unrenderable source: {e}")))?;
- policyloop_format::html::render(&doc).map_err(|e|io::Error::other(format!("Unrenderable HTML: {e}")))?;
- policyloop_format::typst::render(&doc).map_err(|e|io::Error::other(format!("Unrenderable PDF source: {e}")))?;
- Ok(())
+impl WriterGuard {
+ /// Resolve once, validate HTML and Typst with those bytes, then return exactly the pins to capture.
+ pub(crate) fn approvable_dependencies(&self,source_path:&str,source:&str)->io::Result<Vec<PinnedDependency>>{
+  let pins=self.discover_dependency_snapshot(source_path,source)?;
+  let (doc,assets)=crate::render::prepare_render_source(source_path,source,&pins)?;
+  let settings=policyloop_format::presentation::Presentation::default();
+  policyloop_format::html::render_with_assets(&doc,&settings,&assets).map_err(|e|io::Error::other(format!("Unrenderable HTML: {e}")))?;
+  policyloop_format::typst::render_with_assets(&doc,&settings,&assets).map_err(|e|io::Error::other(format!("Unrenderable PDF source: {e}")))?;
+  Ok(pins)
+ }
 }
 
 #[cfg(test)]

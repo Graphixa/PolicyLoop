@@ -1,53 +1,26 @@
 # Architecture and technology stack
 
-## Stack
+## Existing boundaries
 
-| Layer | Choice |
-|---|---|
-| Desktop | Tauri 2, Windows-first |
-| Core | Rust, Cargo workspace, Serde |
-| UI | React, TypeScript, CSS design tokens |
-| Editor | Tiptap/ProseMirror open-source extensions |
-| Source | CommonMark + GFM + controlled extensions, YAML frontmatter |
-| Parser | `pulldown-cmark` (Rust) + Tiptap Markdown |
-| Rendering | Typst for PDF; semantic HTML + CSS |
-| Theme | YAML design tokens, shared assets, Typst layouts |
-| Index | Bounded direct filesystem scan (disposable; no SQLite cache) |
-| Monitoring | Explicit and interval library refresh (no filesystem watcher) |
-| CLI | Native argument dispatch (`policyloop` binary) |
-| Diagnostics | Structured typed errors (`io::Error` / `Result`) |
-| Import | Optional Pandoc executable, no core dependency |
-| Storage | Ordinary filesystem, no server |
+There is **no root Cargo workspace**. The three independent manifests are crates/format/Cargo.toml (parser and HTML/Typst generation), crates/core/Cargo.toml (filesystem, governance, workflows, publishing and CLI) and src-tauri/Cargo.toml (desktop integration). Use [SETUP.md](SETUP.md) for manifest-scoped commands.
 
-Pin compatible versions after proof of concept; do not assume commercial editor features are available. Evaluate Typst library vs bundled CLI; prefer simplest reliable offline integration.
+The React/Tiptap application lives under src/app; src/main.tsx chooses real Tauri IPC in the desktop and a synthetic fake backend in development browser previews only. A browser preview cannot validate native filesystem, dialog, shell or renderer integration.
 
-## Boundaries
+Rust owns lifecycle, path validation, persistence and publication. workflow.rs orchestrates existing primitives and derives state/version from append-only records; UI state is not a second governance database. Library lookup uses bounded direct filesystem scans and explicit/interval refresh. SQLite and the native watcher were retired; do not restore them without measurements demonstrating a need.
 
-Proposed layout: crates/core (domain, schema, lifecycle), crates/format (parse/serialise), crates/publish (render, dependencies, journal), crates/cli, src-tauri (IPC), src (React/editor), tests/fixtures. Start with fewer crates if useful; boundaries matter more than crate count. Tauri commands validate inputs and scope paths; CLI shares the same core. No duplicated lifecycle rules in UI.
+Content is Markdown/YAML. Editor JSON is derived; approval candidates, revision history, publication journals/manifests and archives are durable records even when encoded as JSON. Do not delete them as caches. Workspace schema 1 is supported; changing the manifest version is not a migration.
 
-Markdown → format adapter → typed semantic tree → resolve dependencies → render Typst/HTML. Editor JSON maps to/from the same semantic model. Parser parity is tested; headless publishing must not require a running WebView. Unknown constructs preserved or editing blocked with diagnostics.
+## Dependency/render path
 
-## Workspace layout
+Working preview captures validated current components and image bytes. Approval preflight validates HTML and Typst using the same captured bytes that become the candidate. Final approval rejects changed dependencies. Approved preview/publication uses immutable source and dependency pins, never current draft assets. The shared preparation path is render::prepare_render_source; dependency expansion and image rebasing remain in dependencies.rs. Images are bounded and container-checked; full pixel decoding is not claimed.
 
-    workspace.yaml
-    content/policies/example.md
-    collections/policies.yaml
-    components/
-    themes/corporate/theme.yaml
-    themes/corporate/styles.css
-    layouts/policy.typ
-    assets/
-    automations/
-    history/<document-id>/<revision-id>/
-    publications/manifests/
-    publications/archives/
-    .policyloop/journal/
+Frontend capability checks use the same Marked lexer version already used by Tiptap, followed by existing source/model round-trip checks. The shared policyLists adapter preserves list paragraphs, ordered starts and CommonMark content-column indentation; its canonical Markdown is checked against the native procedure corpus. The native rich parser and shared fixtures define the renderer contract. Unsupported visual content remains in Source. Future broader editing must extend both paths with conformance evidence; accepting a lexer token alone is not native compatibility proof.
 
-Staff output is a separate configured root, not a child of private source. Temporary render files live outside synced workspace. Use stable IDs independent of paths; reject duplicate IDs. Relative references resolve within authorised roots.
+## Workspace and safety
 
-## Persistence and publication
+Private source contains workspace.yaml, content/, collections/, components/, assets/, themes/, layouts/, automations/, history/, publications/ and private runtime/recovery records. Staff output is a separately configured root. Reject overlap, traversal and symlink escapes. One administrator publishes per workspace; local locks are not distributed locks.
 
-Use local workspace lock, compare source hash before writes, same-directory temp files and platform-appropriate safe replacement. Preserve recovery copies. Cloud folders are not transactional; prohibit concurrent writers across devices. Detect external changes and offer reload or save copy. Snapshot approved source, resolved substantive components, assets and metadata. Record content revision, theme/layout hashes, renderer version, fonts, build ID, output hashes and timestamps in manifest. Archive exact outputs. Build into staging, validate, journal, replace output, then commit manifest; recover interrupted steps idempotently. Batch is per-document atomic where filesystem permits, not globally atomic; report partial success. Stable filenames do not guarantee stable Drive links.
+Approved snapshots are immutable. Stage and archive output before journalled commitment; retain previous output on render failure and recover partial filesystem operations explicitly. Cloud folders are not transactional and local publication does not establish remote delivery. Presentation rebuilds retain pinned substantive content and block unresolved changes. Headless operations use the same core and do not require a WebView.
 
 ### Interrupted-publishing IPC
 

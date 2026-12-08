@@ -114,11 +114,49 @@ fn jpeg_dimensions(bytes:&[u8])->Result<(u32,u32),String>{
     if !ended{return Err("Missing PNG ending".into());}
    },
    "image/jpeg"=>{if !bytes.ends_with(b"\xff\xd9")||!bytes.windows(2).any(|w|w==b"\xff\xda"){return Err("Incomplete JPEG scan".into());}},
-   "image/gif"=>{if bytes.len()<14||bytes.last()!=Some(&0x3b){return Err("Incomplete GIF container".into());}},
+   "image/gif"=>validate_gif_frames(bytes)?,
    _=>return Err("Unsupported raster".into())
   }Ok(size)
+ }
+ /// Count GIF frames without decoding pixels; reject animated budgets that explode memory.
+ fn validate_gif_frames(bytes:&[u8])->Result<(),String>{
+  if bytes.len()<14||bytes.last()!=Some(&0x3b){return Err("Incomplete GIF container".into());}
+  let packed=bytes[10];
+  let mut i=13;
+  if packed&0x80!=0{let gct=3*(1usize<<(1+(packed&7)));if i+gct>bytes.len(){return Err("Truncated GIF colour table".into());}i+=gct;}
+  let (w,h)=dimensions(bytes)?;
+  let mut frames=0u32;
+  while i<bytes.len(){
+   match bytes[i]{
+    0x3b=>{i+=1;break;}
+    0x21=>{
+     i+=2;if i>bytes.len(){return Err("Truncated GIF extension".into());}
+     loop{let n=*bytes.get(i).ok_or("Truncated GIF sub-block")? as usize;i+=1;if n==0{break;}i=i.checked_add(n).ok_or("GIF overflow")?;if i>bytes.len(){return Err("Truncated GIF sub-block".into());}}
+    }
+    0x2c=>{
+     frames+=1;if frames>64||u64::from(frames)*u64::from(w)*u64::from(h)>64_000_000{return Err("GIF frame resource limit".into());}
+     if i+10>bytes.len(){return Err("Truncated GIF image descriptor".into());}
+     let local=bytes[i+9];i+=10;
+     if local&0x80!=0{let lct=3*(1usize<<(1+(local&7)));i=i.checked_add(lct).ok_or("GIF overflow")?;if i>bytes.len(){return Err("Truncated GIF colour table".into());}}
+     i+=1; // LZW minimum code size
+     loop{let n=*bytes.get(i).ok_or("Truncated GIF image data")? as usize;i+=1;if n==0{break;}i=i.checked_add(n).ok_or("GIF overflow")?;if i>bytes.len(){return Err("Truncated GIF image data".into());}}
+    }
+    _=>return Err("Invalid GIF block".into()),
+   }
+  }
+  if frames==0||i!=bytes.len(){return Err("Incomplete GIF container".into());}
+  Ok(())
  }
  #[cfg(test)]mod container_tests{
   use super::*;
   #[test]fn rejects_header_only_images(){assert!(validate_container(b"GIF89a\x10\x00\x20\x00").is_err());assert!(validate_container(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01").is_err());}
+  #[test]fn rejects_excessive_gif_frames(){
+   // Logical 256x256 screen with 65 empty-looking image descriptors → frame budget.
+   let mut bytes=b"GIF89a\x00\x01\x00\x01\x00\x00\x00".to_vec();
+   for _ in 0..65{
+    bytes.extend_from_slice(&[0x2c,0,0,0,0,1,0,1,0,0,2,0]); // descriptor + min code + empty data
+   }
+   bytes.push(0x3b);
+   assert!(validate_container(&bytes).is_err());
+  }
  }

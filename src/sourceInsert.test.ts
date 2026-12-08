@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {markdownTable,markdownImage,appendSourceBlock} from './sourceInsert';
+import {markdownTable,markdownImage,appendSourceBlock,markdownAlert} from './sourceInsert';
 describe('structured source insertion',()=>{
  it('escapes table delimiters and preserves shape',()=>{
   expect(markdownTable(['A','B'],[['x|y','**literal**']])).toBe('| A | B |\n| --- | --- |\n| x\\|y | \\*\\*literal\\*\\* |');
@@ -24,8 +24,22 @@ it('appends blocks without changing original bytes or CRLF convention',()=>{
  expect(appendSourceBlock('Old\n\n','A')).toBe('Old\n\nA\n');
 });
 
-import { markdownComponent, replaceComponentReference } from './sourceInsert';
+describe('source alert authoring',()=>{
+ it('serialises single and multi-paragraph alerts',()=>{
+  expect(markdownAlert('WARNING',['Check equipment'])).toBe('> [!WARNING]\n> Check equipment');
+  expect(markdownAlert('NOTE',['First','Second'])).toBe('> [!NOTE]\n> First\n>\n> Second');
+ });
+ it('rejects empty or multiline paragraphs',()=>{
+  expect(()=>markdownAlert('NOTE',[])).toThrow();
+  expect(()=>markdownAlert('NOTE',['line\nbreak'])).toThrow();
+ });
+});
+
+import { markdownComponent, replaceComponentReference, listWorkingComponentReferences } from './sourceInsert';
 describe('component reference authoring',()=>{
+ it('lists standalone working references outside fences',()=>{
+  expect(listWorkingComponentReferences('{{include:components/a.md}}\n\n```\n{{include:components/b.md}}\n```\n{{include:components/c.md}}\n')).toEqual(['components/a.md','components/c.md']);
+ });
  it('creates a standalone canonical reference',()=>{expect(markdownComponent('components/clinical/example.md')).toBe('{{include:components/clinical/example.md}}');});
  it.each(['../components/a.md','components/../a.md','components//a.md','components/a.md\n','components/a.md}}','https://example.test/a.md','components/a.docx'])('rejects invalid path %s',path=>{expect(()=>markdownComponent(path)).toThrow();});
  it('replaces a unique reference while retaining CRLF and unrelated bytes',()=>{

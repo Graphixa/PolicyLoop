@@ -53,7 +53,7 @@ impl Presentation{
  use super::*;
  #[test]fn note_accent_follows_theme(){
   let doc=crate::rich::parse("Test","> [!NOTE]\n> Example").unwrap();
-  let mut theme=Presentation::default();theme.accent="#123456".into();
+  let theme=Presentation{accent:"#123456".into(),..Default::default()};
   assert!(crate::html::render_with_theme(&doc,&theme).unwrap().contains("border-left: 3px solid #123456"));
   assert!(crate::typst::render_with_theme(&doc,&theme).unwrap().contains("stroke: 0.5pt + rgb(\"#123456\")"));
  }

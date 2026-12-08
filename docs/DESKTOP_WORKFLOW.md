@@ -1,27 +1,15 @@
-# Desktop workflow (pre-alpha)
+# Desktop workflow (pre-1.0)
 
 Use synthetic documents only until runtime acceptance is complete. Open separate private and staff roots. Only one cooperating writer may use the workspace; prevent external edits during publication. Local actor names are recorded assertions, not authentication.
 
-## Author and review
+**Current interface.** The main screens (**Home**, **Library**, **Published**, **Review dates**, document tabs with **Preview as PDF**, the **Publish** wizard and **Settings**) orchestrate document workflow, recovery, branding, templates, backup, DOCX import and local automation. See [USER_GUIDE.md](USER_GUIDE.md) and [UX_BRIEF.md](UX_BRIEF.md). These flows are verified with automated tests and the in-app browser against synthetic data, not yet in a running Tauri window.
 
-Create a collection and a managed document. Edit source or use the visual editor only for supported syntax. Visual list controls offer bullet and numbered lists and indent/outdent. Only canonical tight-list source that passes exact-source and editor-model checks is admitted; unsupported or non-canonical lists remain in source mode. Runtime conformance is pending. The metadata form supports scalar string mappings; applying changes normalises YAML formatting but preserves body bytes. Save explicitly, validate metadata, create a checkpoint and request review. Capture a candidate for that checkpoint, inspect the revision and candidate digest, and explicitly finalise approval. Approval does not write staff files.
+## Retired legacy panels and v1 desktop scope (ADR-018)
 
-## Configure and preview
+The legacy stacked-panel interface (`Show advanced tools` under **Settings > Maintenance**) is retired. All everyday authoring, approval, single-document and batch publishing, move/rename, recovery, backup, import and automation workflows run inside the main desktop application:
 
-Create a theme and output profile in private configuration. Generate HTML/Typst source previews or a private PDF preview from saved source. PDF generation requires a trusted local Typst executable; packaging and offline acceptance remain outstanding.
+- **Single `staff` profile model:** v1 uses a single `staff` output profile (migrated to `staff-pdf` via **Enable PDF publishing** under **Settings > General > Publishing** or the **Publish** dialog when adding PDFs to an existing web-only workspace). Custom multi-profile CRUD/forking remains available in the `policyloop` CLI (`CONFIGURATION.md`), not the desktop UI.
+- **Draft PDF proofing:** use **Preview as PDF** in the open document header to generate a temporary PDF in the app-cache/temp preview folder (`policyloop-draft-previews`, never the staff folder) and reveal it in Explorer; raw `.typ` source preview is retired.
+- **Deprecated desktop actions:** low-level forensic publication inspection (`publication_stage_inspect` / replacement event logs), raw-buffer `create_document` / historical-revision approval selection, and standalone `.md` file open outside the workspace are retired from the desktop UI.
 
-## Publish
-
-Enter a unique transaction ID, profile, theme and explicit approved document/revision selections. Prepare the private plan. Stage each artifact, inspect staging, seal, archive and verify readiness. For a new publication, inspect staff artifacts and explicitly commit. Existing staff files must not be overwritten by first-time publication.
-
-For a replacement, enter the previous committed transaction, check and reserve replacement, inspect progress and execute with exclusive external access. Presentation rebuilds require unchanged substantive dependencies. If interrupted, inspect before resuming. Do not delete journals or archives to bypass errors. Missing artifact restoration is restricted to verified, still-approved output. PDF verification requires deterministic rebuilds; a mismatch blocks distribution.
-
-## Import and backup
-
-DOCX conversion uses optional trusted local Pandoc. Review converted Markdown, warnings and media names before accepting a digest-bound private draft. Media contents and formatting require manual inspection after import. Export private backups to new directories and verify them. Close the workspace before restoring into a new private root; staff output is not restored.
-
-## Limitations
-
-Controls are implementation-stage, not runtime-verified. Long operations are synchronous. No automatic publication, authenticated approval, guaranteed cloud permissions or tamper-proof audit history. Do not use live clinical data for testing.
-
-The source insertion panel can append a reusable component reference using a workspace-relative `components/...md` path. Insertion validates syntax only; it does not establish target existence or approval. Existing dependency discovery and approval capture remain authoritative. Reference replacement is currently available in source mode.
+Long operations are synchronous. No automatic publication, authenticated approval, guaranteed cloud permissions or tamper-proof audit history. Never use live clinical data for testing.

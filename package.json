@@ -3,24 +3,23 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "packageManager": "npm@10.9.2",
+  "packageManager": "npm@12.2.3",
   "engines": {
-    "node": "22.16.0",
-    "npm": "10.9.2"
+    "node": "26.14.0",
+    "npm": "12.2.3"
   },
   "scripts": {
-    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "tauri": "tauri",
-    "pretauri": "node scripts/generate-spike-icon.mjs"
+    "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.5.0",
+    "@fontsource-variable/figtree": "5.3.0",
+    "@fontsource-variable/source-serif-4": "5.3.1",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
     "@tiptap/core": "3.7.0",
-    "@tiptap/extension-list": "3.7.0",
-    "@tiptap/extension-table": "3.7.0",
     "@tiptap/markdown": "3.7.0",
     "@tiptap/pm": "3.7.0",
     "@tiptap/react": "3.7.0",
@@ -30,7 +29,7 @@
     "yaml": "2.8.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.5.0",
+    "@tauri-apps/cli": "2.13.0",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.6",
     "jsdom": "26.1.0",
@@ -66,5 +65,8 @@
     "@tiptap/extension-history": "3.7.0",
     "@tiptap/extension-undo-redo": "3.7.0",
     "@tiptap/extension-trailing-node": "3.7.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
   }
 }

@@ -6,6 +6,6 @@ describe('renderer-neutral model', () => {
   });
   it('rejects unsupported blocks and marks', () => {
     expect(() => toSemantic('Policy',{type:'doc',content:[{type:'table'}]})).toThrow();
-    expect(() => toSemantic('Policy',{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Link',marks:[{type:'link'}]}]}]})).toThrow();
+    expect(() => toSemantic('Policy',{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Bold',marks:[{type:'bold'}]}]}]})).toThrow();
   });
 });

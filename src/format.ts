@@ -13,107 +13,56 @@ export function joinSource(doc: SourceDocument): string {
   return doc.frontmatter + doc.body;
 }
 
-export function isDocumentLink(path: string): boolean {
-  return path.endsWith('.md') && isRelativePath(path);
-}
-
-function isRelativePath(path: string): boolean {
-  return path.split('/').every(segment =>
-    segment !== '.' && segment !== '..' && /^[A-Za-z0-9._-]+$/.test(segment));
-}
-
-export function isImageReference(path: string, alt: string): boolean {
-  return path.startsWith('assets/') && /\.(?:png|jpe?g)$/.test(path) && isRelativePath(path)
-    && Boolean(alt.trim()) && /^[\p{L}\p{N} .,;:!?()'’–—-]+$/u.test(alt)
-    && !/www\./i.test(alt);
-}
-
-// Gate the spike subset before handing source to the editor codec.
+// Conservative spike: only simple paragraphs and ATX headings are editable visually.
+// Everything else remains editable in source mode until conformance tests exist.
 export function visualEligibility(body: string): boolean {
-  if (body.includes('\0')) return false;
-  let inFence = false;
-  let tableWidth = 0;
-  const listParents: {column: number; contentColumn: number}[] = [];
-  return body.split(/\r?\n/).every((raw, index, lines) => {
-    if (inFence) {
-      if (raw === '```') {
-        inFence = false;
-        return true;
-      }
-      return !/^ {0,3}```/.test(raw)
-        && !/www\.|@|:\/\//i.test(raw)
-        && !/^\s*(?::::|\{\{include:)/.test(raw);
-    }
-    if (raw.startsWith('|') && raw.endsWith('|')) {
-      const cells = raw.slice(1, -1).split('|').map(cell => cell.trim());
-      if (!tableWidth) {
-        const rule = lines[index + 1];
-        if ((index > 0 && lines[index - 1].trim()) || !rule?.startsWith('|') || !rule.endsWith('|')) return false;
-        const rules = rule.slice(1, -1).split('|');
-        if (rules.length !== cells.length || rules.some(cell => !/^:?-{3,}:?$/.test(cell.trim()))) return false;
-        tableWidth = cells.length;
-      }
-      return cells.length === tableWidth && cells.every(cell =>
-        !/[\\|]/.test(cell) && (cell === '' || /^:?-{3,}:?$/.test(cell) || visualEligibility(cell)));
-    }
-    if (tableWidth && raw.trim()) return false;
-    tableWidth = 0;
-    const image = /^!\[([^\[\]]+)\]\(([^()]+)\)$/.exec(raw);
-    if (image) {
-      listParents.length = 0;
-      return (index === 0 || !lines[index - 1].trim())
-        && (index === lines.length - 1 || !lines[index + 1].trim())
-        && isImageReference(image[2], image[1]);
-    }
-    if (/^```[A-Za-z0-9_-]*$/.test(raw)) {
-      listParents.length = 0;
-      inFence = true;
-      return true;
-    }
-    if (/^ *(?:(?:- *){3,}|(?:\* *){3,})$/.test(raw)) return false;
-    const item = /^( {0,32})([-*]|\d{1,9}[.)]) (?:\[[ xX]\] )?([^\s#].*)$/.exec(raw);
-    if (item) {
-      const column = item[1].length;
-      while (listParents.length && listParents[listParents.length - 1].column >= column) listParents.pop();
-      const parent = listParents[listParents.length - 1];
-      if (column >= 4 && parent?.contentColumn !== column) return false;
-      listParents.push({column, contentColumn: column + item[2].length + 1});
-    } else if (raw.trim()) {
-      listParents.length = 0;
-    }
-    const line = item?.[3] ?? raw;
-    const plain = line.replace(/(?<!!)\[([^\[\]*~`]+)\]\(([^()]+)\)/g, (match, label: string, path: string) =>
-        isDocumentLink(path) ? label : match)
-      .replace(/(?<!`)`[^`\s](?:[^`]*[^`\s])?`(?!`)/g, 'x')
-      .replace(/~~([^~]+)~~/g, '$1');
-    return /^(?:#{1,6} )?[\p{L}\p{N} .*,;:!?()'’–—-]*$/u.test(plain)
-    && !/www\.|@|:\/\//i.test(line)
-    && !/^\s*(?:[-+] |\d+[.)](?: |$)| {4}|---+$)/.test(line)
-    && !/^\*(?: |$)/.test(line)
+  return body.split(/\r?\n/).every(line =>
+    /^(?:#{1,6} )?[\p{L}\p{N} .,;:!?()'’–—-]*$/u.test(line)
+    && !/^\s*(?:[-+] |\d+[.)] | {4}|---+$)/.test(line)
     && !/^\s/.test(line)
     && !/^:::/.test(line)
+    && !/^(?:-\s*){3,}$/.test(line)
     && !/^-+$/.test(line)
     && !/^#{1,6} $/.test(line)
-    && !/ {2,}$/.test(line);
-  }) && !inFence;
+    && !/ {2,}$/.test(line));
 }
 
-// Narrow rich subset: canonical emphasis, strong and strikethrough spans.
+// Narrow rich subset: canonical emphasis, strong, nested strong/emphasis, strike, code and simple links.
 // Plain-text paste continues to use visualEligibility, not this gate.
+const richAtom=String.raw`[\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?`;
+function stripRichMarks(body:string):string{
+ let previous='';
+ let current=body;
+ while(current!==previous){
+  previous=current;
+  current=current
+   .replace(new RegExp(String.raw`(?<!\*)\*\*\*(${richAtom})\*\*\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!\*)\*\*((?:${richAtom}|(?<!\*)\*(${richAtom})\*(?!\*))+)\*\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!\*)\*((?:${richAtom}|(?<!\*)\*\*(${richAtom})\*\*(?!\*))+)\*(?!\*)`,'gu'),'$1')
+   .replace(new RegExp(String.raw`(?<!~)~~(${richAtom})~~(?!~)`,'gu'),'$1')
+   .replace(/`([\p{L}\p{N}][\p{L}\p{N} ._/-]*)`/gu,'$1')
+   .replace(new RegExp(String.raw`\[(${richAtom})\]\((https?:\/\/[^\s)"<>]+|mailto:[^\s)"<>]+)(?:\s+"[^"\n]*")?\)`,'gu'),'$1');
+ }
+ return current;
+}
 export function richVisualEligibility(body:string):boolean {
- const plain=body.replace(/(?<!\*)\*\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*\*(?!\*)/gu,'$1')
-  .replace(/(?<!\*)\*([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)\*(?!\*)/gu,'$1');
- const unmarked=plain.replace(/(?<!~)~~([\p{L}\p{N}](?:[\p{L}\p{N} .,;:!?()'’–—-]*[\p{L}\p{N}])?)~~(?!~)/gu,'$1');
- // Permit only canonical tight list lines. Exact Markdown and model round-trip
- // checks still decide whether a particular list is editable.
+ const unmarked=stripRichMarks(body);
+ // Visual mode stays tight-only. Nested indent must sit between parent marker end and content column
+ // (covers CommonMark content-column nests and Tiptap's two-space nests under ordered items).
+ type Frame={itemIndent:number;contentCol:number};
+ const stack:Frame[]=[];
  return unmarked.split(/\r?\n/).every(line => {
-   const item = /^( {0,24})(?:- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
-   // visualEligibility permits asterisks for the broader spike. Rich entry still
-   // rejects any mark that the canonical patterns above did not remove.
-   const plain = item?.[2] ?? line;
-   if (/[*~]/.test(plain)) return false;
-   if (!item) return visualEligibility(line);
-   return item[1].length % 2 === 0 && visualEligibility(item[2])
-     && !item[2].startsWith('#');
+   const item = /^( {0,24})(- |[1-9]\d{0,5}\. )(.+)$/.exec(line);
+   if (!item){stack.length=0;return visualEligibility(line);}
+   const indent=item[1].length;
+   while(stack.length&&indent<=stack[stack.length-1].itemIndent)stack.pop();
+   if(indent!==0){
+    if(!stack.length)return false;
+    const parent=stack[stack.length-1];
+    if(indent<parent.itemIndent+2||indent>parent.contentCol)return false;
+   }
+   if(!visualEligibility(item[3])||item[3].startsWith('#'))return false;
+   stack.push({itemIndent:indent,contentCol:indent+item[2].length});
+   return true;
  });
 }

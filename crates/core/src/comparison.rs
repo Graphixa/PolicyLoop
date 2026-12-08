@@ -5,6 +5,7 @@ pub struct Change {
     pub before: Option<String>,
     pub after: Option<String>,
 }
+
 pub fn compare(before: &str, after: &str) -> Result<Vec<Change>, String> {
     if before.len().saturating_add(after.len()) > 8 * 1024 * 1024 {
         return Err("Comparison too large".into());

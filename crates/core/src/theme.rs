@@ -46,7 +46,12 @@ pub fn resolve_theme(name:&str,themes:&BTreeMap<String,Theme>)->io::Result<Theme
   if t.tokens.heading_size.is_some(){out.heading_size=t.tokens.heading_size;}
   out.alert_accents.extend(t.tokens.alert_accents.clone());
   out.container_accents.extend(t.tokens.container_accents.clone());
-  for (key,style) in &t.tokens.boxes{let entry=out.boxes.entry(key.clone()).or_default();if style.background.is_some(){entry.background=style.background.clone();}if style.border_pt.is_some(){entry.border_pt=style.border_pt;}if style.padding_pt.is_some(){entry.padding_pt=style.padding_pt;}}
+  for (key,style) in &t.tokens.boxes{
+   let entry=out.boxes.entry(key.clone()).or_default();
+   if style.background.is_some(){entry.background=style.background.clone();}
+   if style.border_pt.is_some(){entry.border_pt=style.border_pt;}
+   if style.padding_pt.is_some(){entry.padding_pt=style.padding_pt;}
+  }
   Ok(out)
  }
  let out=visit(name,themes,&mut Vec::new())?;

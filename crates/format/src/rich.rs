@@ -39,7 +39,7 @@ pub struct Footnote{pub label:String,pub paragraphs:Vec<RichBlock>}
 fn valid_footnote_label(s:&str)->bool{!s.is_empty()&&s.len()<=80&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b"_-".contains(&b))}
 
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
-pub struct ListItem{pub group:u32,pub start:Option<u64>,#[serde(default,skip_serializing_if="is_zero_depth")] pub depth:usize}
+pub struct ListItem{pub group:u32,pub start:Option<u64>,#[serde(default,skip_serializing_if="is_zero_depth")] pub depth:usize,#[serde(default,skip_serializing_if="std::ops::Not::not")] pub loose:bool}
 fn is_zero_depth(depth:&usize)->bool{*depth==0}
 #[derive(Debug,PartialEq,Serialize,Deserialize)]
 pub struct Table{pub alignments:Vec<String>,pub rows:Vec<Vec<Vec<Inline>>>}
@@ -62,7 +62,7 @@ pub fn parse(title:&str,body:&str)->Result<RichDocument,String>{
    if line!=line.trim(){return Err("Indented directive unsupported".into());}
    flush(title,&mut chunk,&stack,&mut blocks,&mut alert_offset,&mut footnotes)?;
    match line{
-    ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().map_or(false,|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
+    ":::"=>{let closed=stack.pop().ok_or("Unexpected directive close")?;if !blocks.last().is_some_and(|b|b.containers.contains(&closed)){return Err("Empty container".into());}},
     ":::example"|":::definition"=>{if stack.len()>=8||id>=128{return Err("Container limit".into());}id+=1;stack.push(Container{id,kind:if line==":::example"{ContainerKind::Example}else{ContainerKind::Definition}});},
     _=>return Err("Unknown directive".into()),
    }
@@ -127,13 +127,25 @@ fn parse_plain(title: &str, body: &str, validate_references:bool) -> Result<Rich
             Event::End(TagEnd::TableHead|TagEnd::TableRow) if current.is_none()&&row.is_some()=>{let t=table.as_mut().ok_or("Missing table")?;let r=row.take().unwrap();if r.len()!=t.alignments.len()||t.rows.len()>=512{return Err("Table shape or row limit".into());}t.rows.push(r);}
             Event::End(TagEnd::Table) if row.is_none()&&current.is_none()=>{let t=table.take().ok_or("Missing table")?;if t.rows.is_empty(){return Err("Empty table".into());}blocks.push(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:None,table:Some(t)});}
             Event::Start(Tag::List(start)) if alert.is_none()&&definition.is_none()&&table.is_none()&&stack.is_empty()=>{
-                 if let Some(parent)=list.take(){if !in_item||parents.len()>=8{return Err("Invalid list nesting".into());}if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty parent item".into());}blocks.push(block);}parents.push(parent);}
+                 if let Some(parent)=list.take(){
+                    if !in_item||parents.len()>=8{return Err("Invalid list nesting".into());}
+                    if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty parent item".into());}blocks.push(block);}
+                    parents.push(parent);
+                }
                  else if current.is_some(){return Err("List inside block".into());}
-                 list_group+=1;list=Some(ListItem{group:list_group,start,depth:parents.len()});in_item=false;
+                 list_group+=1;list=Some(ListItem{group:list_group,start,depth:parents.len(),loose:false});in_item=false;
              }
             Event::Start(Tag::Item) if list.is_some()&&!in_item&&current.is_none()=>{in_item=true;current=Some(RichBlock{level:None,children:vec![],alert:None,alert_group:None,containers:vec![],list:list.clone(),table:None});}
             Event::End(TagEnd::Item) if in_item&&stack.is_empty()=>{if let Some(block)=current.take(){if block.children.is_empty(){return Err("Empty list item".into());}blocks.push(block);}in_item=false;}
             Event::End(TagEnd::List(_)) if list.is_some()&&!in_item&&current.is_none()=>{list=parents.pop();in_item=list.is_some();}
+            // Loose list items wrap content in Paragraph; keep one paragraph per item.
+            Event::Start(Tag::Paragraph) if in_item&&current.as_ref().is_some_and(|b|b.list.is_some())=>{
+                let block=current.as_mut().unwrap();
+                if !block.children.is_empty(){return Err("Multi-paragraph list items unsupported".into());}
+                if let Some(item)=block.list.as_mut(){item.loose=true;}
+                if let Some(item)=list.as_mut(){item.loose=true;}
+            }
+            Event::End(TagEnd::Paragraph) if in_item&&current.as_ref().is_some_and(|b|b.list.is_some())&&stack.is_empty()=>{}
             Event::Start(Tag::Paragraph) if current.is_none()=>{if alert.is_some(){alert_paragraphs+=1;}current=Some(RichBlock{level:None,children:Vec::new(),alert,alert_group:alert.map(|_|group),containers:vec![],list:None,table:None});},
             Event::Start(Tag::Heading{level,id,classes,attrs}) if current.is_none()&&alert.is_none()&&definition.is_none()&&id.is_none()&&classes.is_empty()&&attrs.is_empty()=>current=Some(RichBlock{level:Some(level as u8),children:Vec::new(),alert:None,alert_group:None,containers:vec![],list:None,table:None}),
             Event::End(TagEnd::Paragraph)|Event::End(TagEnd::Heading(_)) if stack.is_empty()=>{let block=current.take().ok_or("Unexpected block end")?;if let Some(note)=definition.as_mut(){note.paragraphs.push(block);}else{blocks.push(block);}},
@@ -198,9 +210,10 @@ mod tests{
     }
     #[test]
     fn rejects_unimplemented_blocks(){
-        for source in ["<script>bad</script>",":::note","[ref]: /local"]{
+        for source in ["- item\n\n  second paragraph","<script>bad</script>",":::note","[ref]: /local","- [x] task","## Heading {#anchor}","[unused]: https://example.com","Paragraph\n\n[unused]: /local","[used]: /local\n\n[used]"]{
             assert!(parse("Test",source).is_err(),"{source}");
         }
+        assert!(parse("Test", "Ordinary [bracketed] text.").is_ok());
     }
 }
 
@@ -234,7 +247,14 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
                     let title=title.replace('\\',"\\\\").replace('"',"\\\"").replace('&',"&amp;");
                     let prefix=if matches!(node,Inline::Image{..}){"!"}else{""};
                     let mut result=format!("{prefix}[{}](<{dest}> \"{title}\")",inline(children,depth+1)?);
-                    if let Inline::Image{width_percent,alignment,caption,..}=node{let mut attrs=Vec::new();if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}if let Some(value)=caption{attrs.push(format!("caption={}",encode_caption(value)?));}if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}}result
+                    if let Inline::Image{width_percent,alignment,caption,..}=node{
+                        let mut attrs=Vec::new();
+                        if let Some(width)=width_percent{if !(1..=100).contains(width){return Err("Invalid image width".into());}attrs.push(format!("width={width}%"));}
+                        if let Some(a)=alignment{attrs.push(format!("align={}",a.name()));}
+                        if let Some(value)=caption{attrs.push(format!("caption={}",encode_caption(value)?));}
+                        if !attrs.is_empty(){result.push_str(&format!("{{{}}}",attrs.join(" ")));}
+                    }
+                    result
                 },
                 Inline::FootnoteReference{label}=>{if !valid_footnote_label(label){return Err("Invalid footnote label".into());}format!("[^{label}]")},
                 Inline::HardBreak=>"  \n".into(),
@@ -272,7 +292,11 @@ pub fn serialise(doc:&RichDocument)->Result<String,String>{
             if item.depth>8||item.depth>indents.len(){return Err("Invalid list depth".into());}
              indents.truncate(item.depth);let indent:usize=indents.iter().sum();indents.push(marker.len()+1);
              let line=format!("{}{marker} {body}"," ".repeat(indent));
-            if previous_list==Some(item.group)||item.depth>0||previous_list.is_some()&&previous_depth>0{let last:&mut String=blocks.last_mut().ok_or("Missing list")?;last.push('\n');last.push_str(&line);}else{blocks.push(line);}
+            if previous_list==Some(item.group)||item.depth>0||previous_list.is_some()&&previous_depth>0{
+                let last:&mut String=blocks.last_mut().ok_or("Missing list")?;
+                last.push_str(if item.loose||item.depth==0&&doc.blocks.iter().any(|b|b.list.as_ref().is_some_and(|l|l.group==item.group&&l.loose)){"\n\n"}else{"\n"});
+                last.push_str(&line);
+            }else{blocks.push(line);}
             previous_list=Some(item.group);previous_depth=item.depth;previous_group=None;continue;
         }
         previous_list=None;
@@ -425,6 +449,14 @@ fn decode_caption(value:&str)->Result<String,String>{
 }
 
 #[cfg(test)]mod flat_list_tests{use super::*;#[test]fn flat_lists_roundtrip(){for body in ["- One\n- **Two**","3. First\n4. Second"]{let doc=parse("Test",body).unwrap();assert_eq!(doc.blocks.len(),2);assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);}}}
+#[cfg(test)]mod loose_list_tests{use super::*;#[test]fn loose_lists_roundtrip(){
+ let doc=parse("Test","- One\n\n- **Two**").unwrap();
+ assert!(doc.blocks.iter().all(|b|b.list.as_ref().is_some_and(|l|l.loose)));
+ assert_eq!(parse("Test",&serialise(&doc).unwrap()).unwrap(),doc);
+ let html=crate::html::render(&doc).unwrap();
+ assert!(html.contains("<li><p>"),"{html}");
+ assert!(crate::typst::render(&doc).unwrap().contains("#list("));
+}}
 
 #[cfg(test)]mod table_tests{use super::*;#[test]fn table_roundtrip(){let d=parse("Test","| Name | Value |\n| :--- | ---: |\n| **A** | B |").unwrap();assert_eq!(d.blocks[0].table.as_ref().unwrap().rows.len(),2);assert_eq!(parse("Test",&serialise(&d).unwrap()).unwrap(),d);}}
 
@@ -450,6 +482,48 @@ mod shared_tight_list_parity {
             }).collect();
             assert_eq!(serde_json::json!(items), fixture["items"]);
             assert_eq!(parse("Synthetic", &serialise(&doc).unwrap()).unwrap(), doc);
+        }
+    }
+}
+
+#[cfg(test)]
+mod shared_rich_inline_parity {
+    use super::*;
+    #[test]
+    fn parses_and_serialises_frontend_corpus() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/rich-inline-parity.json")).unwrap();
+        for fixture in fixtures {
+            let body = fixture["body"].as_str().unwrap();
+            let doc = parse("Synthetic", body).unwrap();
+            assert!(crate::html::render(&doc).is_ok(), "{body}");
+            assert!(crate::typst::render(&doc).is_ok(), "{body}");
+            assert_eq!(parse("Synthetic", &serialise(&doc).unwrap()).unwrap(), doc, "{body}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod shared_semantic_parity {
+    use super::*;
+    #[test]
+    fn matches_frontend_semantic_corpus() {
+        let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../tests/fixtures/semantic-parity.json")).unwrap();
+        for fixture in fixtures {
+            let title = fixture["title"].as_str().unwrap();
+            let body = fixture["body"].as_str().unwrap();
+            let doc = parse(title, body).unwrap();
+            let blocks: Vec<_> = doc.blocks.iter().map(|block| {
+                let text = match block.children.as_slice() {
+                    [Inline::Text { text }] => text,
+                    _ => panic!("Unexpected inline structure in semantic-parity fixture"),
+                };
+                match block.level {
+                    Some(level) => serde_json::json!({ "type": "heading", "level": level, "text": text }),
+                    None => serde_json::json!({ "type": "paragraph", "text": text }),
+                }
+            }).collect();
+            assert_eq!(serde_json::json!(blocks), fixture["blocks"]);
+            assert_eq!(parse(title, &serialise(&doc).unwrap()).unwrap(), doc);
         }
     }
 }

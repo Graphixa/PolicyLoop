@@ -8,7 +8,7 @@ The default Tauri configuration deliberately disables bundling. A release build 
 
 ## Workspace versions
 
-Schema 1 is the only supported workspace version. Migration planning rejects all other version pairs; no conversion is performed. Preserve a verified portable backup before any future schema migration. Never edit the version number to bypass an unsupported schema error.
+Schema 1 is the only supported workspace version. Opening rejects any schema version other than 1; no schema conversion is implemented. Preserve a verified portable backup before any future schema migration. Never edit the version number to bypass an unsupported schema error.
 
 ## Troubleshooting
 
@@ -32,4 +32,8 @@ Run `powershell -File scripts/build-windows-release.ps1 -TypstDirectory <dir> -T
 ### Bundled renderer staging
 Windows release packaging requires an explicitly supplied local Typst distribution, independently verified SHA-256 and expected version. Supply `-TypstDirectory`, `-TypstSha256` and `-TypstVersion` to `scripts/build-windows-release.ps1`. The directory must contain `typst.exe` and its upstream `LICENSE`. No executable is downloaded by the script.
 
-**Recorded install identity (2026-12-01):** after MSI install, `C:\Program Files\PolicyLoop\renderer\typst.exe` executes as `typst 0.13.1` and `renderer\LICENSE` is present. Publication UI exposes **Use bundled Typst** (`bundled_typst` IPC). In-app draft PDF still requires selecting that path (or pasting the absolute executable). Upstream third-party notices review and offline package/font acceptance remain required. Converter diagnostics may contain private source information and must not be sent to staff output.
+**Recorded install identity (2026-12-01):** after MSI install, `C:\Program Files\PolicyLoop\renderer\typst.exe` executes as `typst 0.13.1` and `renderer\LICENSE` is present. That recorded installation predates ADR-017/018. Current desktop discovery is automatic, with **Choose Typst location…** in Settings > General > Publishing and **Preview as PDF** in the document header. Native-window acceptance of this current path remains outstanding. Upstream third-party notices review and offline package/font acceptance remain required. Converter diagnostics may contain private source information and must not be sent to staff output.
+
+## Current acceptance tracking
+
+Use [the native Windows journey](acceptance/WINDOWS_JOURNEY.md) and [user-story coverage](acceptance/COVERAGE.md). Committed application icons now exist; do not treat the removed spike icon script as a current blocker. Retain offline installation, signing, licence/font review and real failure tests as open gates. Automated command-layer tests and real Typst compilation do not establish native-window or clean-machine acceptance.

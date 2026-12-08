@@ -249,3 +249,8 @@ Ops/recovery commands may exist under **Tools → Advanced** as a structured lis
 - Approval ≠ publish.  
 - Theme change rebuilds presentation of **approved** content.  
 - Markdown remains the source of truth — visual editor is a lens, not a parallel file format.
+
+
+## Documentation ownership
+
+This file retains the executable YAML design-token contract used by src/designTokens.test.ts. [The documentation map](README.md) distinguishes intended interaction design from current implementation and acceptance evidence. The Home/Library interface already exists; consult [STATUS.md](STATUS.md) before treating a design section as new implementation work.

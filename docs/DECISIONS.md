@@ -3,7 +3,7 @@
 ## Accepted product decisions
 
 - ADR-001: local-first single-author application; ordinary folders, no mandatory server.
-- ADR-002: Markdown authoritative, YAML metadata, JSON transient, SQLite rebuildable.
+- ADR-002: Markdown authoritative, YAML metadata, derived editor JSON disposable. Clarification (2026-12-08): this never authorises deleting durable governance/publication records encoded as JSON; the unused SQLite cache was retired on 3 December.
 - ADR-003: Tauri 2/Rust/React/TypeScript/Tiptap; Typst PDF and HTML/CSS digital output.
 - ADR-004: central design tokens and templates; separate content and presentation versions.
 - ADR-005: private source and separate staff publication root; external cloud ACLs.
@@ -31,3 +31,7 @@
 - Decision request (2026-12-03, UX-03/UX-05 frontend completion): enabling `blockquote` or `horizontalRule` inside the Tiptap visual editor requires first extending `crates/format` + `src/format.ts` / `src/roundtrip.ts` round-trip gates so source bytes and canonical syntax cannot be lost; additionally, implementing a document-level "Used in" inspector tab and enumerating saved workspace automations requires backend commands (`component_impact` currently accepts only `components/` and `assets/`, and no `list_automations` Tauri command exists).
 
 Record date, status, context, alternatives, decision, consequences and evidence for each resolved ADR. Do not silently change accepted decisions.
+
+## Implementation clarification (2026-12-08)
+
+Recovery work applies ADR-007 to preview and approval: discover dependencies once, expand/validate the captured bytes, retain exactly those pins for candidate capture and reject changes before final approval. Working preview captures current bytes; approved output reads frozen bytes. Native list paragraphs extend the existing format without migrating Markdown or durable approval schemas. No accepted ADR-017/018 behaviour is reversed.

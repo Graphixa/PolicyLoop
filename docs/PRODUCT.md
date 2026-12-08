@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Windows desktop (Tauri); browser development preview uses synthetic data.
 
 ## Purpose
 

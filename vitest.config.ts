@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitest/config';
 export default defineConfig({
-  test: { server: { deps: { inline: [/^@tiptap\//] } } },
+  test: {
+    setupFiles: ['./src/test-setup.ts'],
+    server: { deps: { inline: [/^@tiptap\//] } },
+  },
   resolve: { conditions: ['module', 'browser', 'development'] },
 });
